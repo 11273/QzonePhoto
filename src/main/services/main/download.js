@@ -45,6 +45,12 @@ import { DOWNLOAD_TASK_SORT, sortDownloadTasks } from '@shared/download-task-sor
 import { RollingDownloadThroughput } from '@shared/download-throughput.mjs'
 import { registerLocalMedia } from '@main/utils/local-media-registry'
 import {
+  startFeedArchive,
+  executeFeedArchive,
+  feedArchiveDirectory,
+  setFeedArchiveAuth
+} from './feed-archive.mjs'
+import {
   AdaptiveDownloadConcurrency,
   AUTO_DOWNLOAD_INITIAL,
   AUTO_DOWNLOAD_MAX,
@@ -176,6 +182,7 @@ export class DownloadService {
 
   // 清空内存数据
   clearMemoryData() {
+    this.feedArchiveHeaders = null
     this.activeTasks.clear()
     this.downloadingTasks.clear()
     this.cancelTokens.clear()
@@ -682,6 +689,24 @@ export class DownloadService {
     await this.db.write()
     this.triggerUpdate([task.id])
     return { taskId: task.id }
+  }
+
+  async startFeedArchive(input, headers) {
+    return startFeedArchive(this, input, headers)
+  }
+
+  setFeedArchiveAuth(headers) {
+    setFeedArchiveAuth(this, headers)
+  }
+
+  async openFeedArchive(taskId) {
+    const task = this.getTaskFromDB(taskId)
+    if (!task || task.type !== 'feed-archive') return { error: '归档任务不存在' }
+    const index = path.join(feedArchiveDirectory(task), 'index.html')
+    if (!(await fs.promises.stat(index).catch(() => null))?.isFile())
+      return { error: '归档页面尚未生成，请稍后重试' }
+    const error = await shell.openPath(index)
+    return error ? { error: '系统无法打开归档页面' } : { success: true }
   }
 
   async updateContactBackupTask({ taskId, progress = 0, detail = '' } = {}) {
@@ -1423,6 +1448,7 @@ export class DownloadService {
 
   // 执行下载 - 优化版本
   async executeDownload(task) {
+    if (task.type === 'feed-archive') return executeFeedArchive(this, task)
     this.transientRetries ||= new Map()
     this.downloadingTasks.add(task.id)
     task.status = TASK_STATUS.DOWNLOADING
@@ -1997,6 +2023,19 @@ export class DownloadService {
   async deleteTask(taskId, deleteFile = false) {
     const task = this.activeTasks.get(taskId) || this.getTaskFromDB(taskId)
     if (task) {
+      if (task.type === 'feed-archive') {
+        const run = this.cancelTokens.get(taskId)
+        run?.cancel('归档任务已删除')
+        this.activeTasks.delete(taskId)
+        const index = this.db.data.tasks.findIndex((item) => item.id === taskId)
+        if (index !== -1) this.db.data.tasks.splice(index, 1)
+        await run?.archiveDone
+        if (deleteFile)
+          await fs.promises.rm(feedArchiveDirectory(task), { recursive: true, force: true })
+        await this.saveDatabase()
+        this.triggerUpdate([{ id: taskId, deleted: true }])
+        return
+      }
       // 取消正在下载的任务
       if (task.status === TASK_STATUS.DOWNLOADING) {
         const cancelToken = this.cancelTokens.get(taskId)
@@ -2055,6 +2094,7 @@ export class DownloadService {
     // cancellation settles prevents an immediate resume from starting a duplicate.
     await this.saveDatabase()
     this.triggerUpdate(changedTaskIds)
+    await Promise.all([...this.cancelTokens.values()].map((run) => run.archiveDone))
   }
 
   async clearTasks() {

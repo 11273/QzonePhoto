@@ -53,7 +53,7 @@ app
           })
         }
       }
-      const { getShuoshuo } = require(path.join(dir, 'user.cjs'))
+      const { getShuoshuo, getShuoshuoDetail } = require(path.join(dir, 'user.cjs'))
       for (const [uin, secret] of [
         ['o10001', 'synthetic-secret'],
         ['o10002', 'next-secret']
@@ -78,11 +78,33 @@ app
         assert.equal((await getShuoshuo('o10001', 'synthetic-secret')).code, expectedCode)
       }
       status = 200
+      body = JSON.stringify({ code: 0, tid: 'long-post', content: '完整长文'.repeat(500) })
+      const detail = await getShuoshuoDetail('o10001', 'synthetic-secret', '10001', 'long-post')
+      assert.equal(detail.content.length, 2000)
+      assert.match(cookie, /p_skey=synthetic-secret/)
+      assert.doesNotMatch(cookie, /stale-secret/)
+      body = JSON.stringify({ code: 0 })
+      assert.equal(
+        (await getShuoshuoDetail('o10001', 'synthetic-secret', '10001', 'long-post')).code,
+        -1
+      )
+      body = JSON.stringify({ code: -10805, message: 'permission denied' })
+      assert.equal(
+        (await getShuoshuoDetail('o10001', 'synthetic-secret', '10001', 'long-post')).code,
+        -10805
+      )
+      status = 503
+      await assert.rejects(
+        getShuoshuoDetail('o10001', 'synthetic-secret', '10001', 'long-post'),
+        /503/
+      )
+      status = 200
       let result = { code: 0, data: {} }
       for (const channel of [
         'auth:listenScanResult',
         'photo:getPhotoList',
         'user:getShuoshuo',
+        'user:getShuoshuoDetail',
         'app:fetchNotices'
       ]) {
         ipcMain.handle(channel, () => result)
@@ -147,6 +169,8 @@ app
       )
       result = { code: 0, data: { code: 0, msglist: [] } }
       assert.deepEqual(await evaluate('QzoneAPI.getShuoshuo({})'), result.data)
+      result = { code: 0, data: { code: 0, tid: 'long-post', content: '完整长文' } }
+      assert.deepEqual(await evaluate('QzoneAPI.getShuoshuoDetail({tid:"long-post"})'), result.data)
       assert.doesNotMatch(errors.join('\n'), /synthetic-secret|stale-secret|o10001|"reason"/)
       console.log(
         'ELECTRON_API_RUNTIME_OK: cookie isolation, account switching, QR states, bridge errors, passive failures, auth expiry, recovery'

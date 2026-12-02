@@ -1,0 +1,238 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {
+  archiveImageUrl,
+  buildFeedArchiveFiles,
+  normalizeFeedArchive
+} from '../src/shared/feed-archive.mjs'
+import {
+  collectHomeArchive,
+  collectShuoshuoArchive,
+  mergeArchiveFeeds,
+  expandArchiveLongText
+} from '../src/renderer/src/utils/feedArchive.js'
+
+const feed = (tid, extra = {}) => ({
+  tid,
+  name: '测试用户',
+  contentText: `第 ${tid} 条\n正文`,
+  abstime: 1700000000,
+  ...extra
+})
+test('HTML archive preserves pure text, long text, times, image order and full mention text', () => {
+  const snapshot = normalizeFeedArchive(
+    {
+      feeds: [
+        feed('text', {
+          contentText: `${'完整文字'.repeat(1000)}\n@{uin:42,nick:小明,who:1} <script>alert(1)</script>`,
+          media: []
+        }),
+        feed('images', {
+          media: [{ origin: 'https://a.qpic.cn/first' }, { origin: 'https://a.qpic.cn/second' }]
+        })
+      ]
+    },
+    new Date('2026-12-02T08:00:00Z')
+  )
+  const files = buildFeedArchiveFiles(snapshot, {
+    'image-000001': { file: 'images/image-000001.jpg' },
+    'image-000002': { file: 'images/image-000002.png' }
+  })
+  assert.match(files.html, /完整文字完整文字/)
+  assert.match(files.html, /@小明 &lt;script&gt;alert\(1\)&lt;\/script&gt;/)
+  assert.match(files.html, /2023\/11\/15 06:13:20/)
+  assert.ok(
+    files.html.indexOf('src="images/image-000001.jpg"') <
+      files.html.indexOf('src="images/image-000002.png"')
+  )
+  assert.doesNotMatch(files.html, /<script|src="https?:|onerror=|<iframe/)
+  const data = JSON.parse(files.json)
+  assert.equal(data.complete, true)
+  assert.ok(data.records[0].content.length > 4000)
+  assert.equal(data.records[0].publishedAt, 1700000000000)
+  assert.doesNotMatch(files.json, /qpic\.cn/)
+})
+
+test('archive only downloads trusted image addresses and never treats a video stream as its cover', () => {
+  for (const url of [
+    'file:///etc/passwd',
+    'http://127.0.0.1/test',
+    'https://a.qpic.cn.evil.test/a',
+    'https://evil.test/a',
+    'https://user:password@a.qpic.cn/a',
+    'https://a.qpic.cn:1234/a'
+  ])
+    assert.equal(archiveImageUrl(url), '')
+  const snapshot = normalizeFeedArchive({
+    feeds: [
+      feed('media', {
+        media: [
+          { url: 'https://a.qpic.cn/same', thumb: 'https://a.qpic.cn/thumb' },
+          { origin: 'https://a.qpic.cn/same' },
+          { type: 'video', url: 'https://a.qq.com/full.mp4' },
+          {
+            type: 'video',
+            thumb: 'https://a.qpic.cn/video-cover',
+            url: 'https://a.qq.com/full.mp4'
+          },
+          { origin: 'https://evil.test/tracker.png' }
+        ]
+      })
+    ]
+  })
+  assert.equal(snapshot.assets.length, 2)
+  assert.equal(snapshot.feeds[0].media.length, 5)
+  assert.equal(snapshot.feeds[0].media[0].assetId, snapshot.feeds[0].media[1].assetId)
+  const files = buildFeedArchiveFiles(snapshot, { 'image-000001': { file: '../../outside.jpg' } })
+  assert.doesNotMatch(files.html, /src="\.\.\//)
+  assert.match(files.html, /图片暂未保存/)
+  assert.match(files.html, /视频动态保存了可用封面/)
+  assert.equal(JSON.parse(files.json).complete, false)
+})
+
+test('text-only archives complete without images, retain unknown times and deduplicate records', () => {
+  const snapshot = normalizeFeedArchive({
+    feeds: [feed('one', { abstime: 0, feedstime: '2008年以前' }), feed('one')]
+  })
+  const files = buildFeedArchiveFiles(snapshot)
+  assert.equal(snapshot.feeds.length, 1)
+  assert.equal(files.missing, 0)
+  assert.equal(JSON.parse(files.json).complete, true)
+  assert.match(files.html, /2008年以前/)
+  assert.match(files.html, /0 \/ 0 张图片/)
+  assert.throws(() => normalizeFeedArchive({ feeds: [] }), /没有可归档/)
+})
+
+test('collector follows all homepage pages and keeps text-only records beyond the visible page', async () => {
+  const offsets = []
+  const result = await collectHomeArchive({
+    delayMs: 0,
+    normalize: (item) => item,
+    load: async ({ start }) => {
+      offsets.push(start)
+      return {
+        code: 0,
+        feeds:
+          start === 0
+            ? [feed('pinned'), feed('first')]
+            : start === 20
+              ? [feed('pinned'), feed('second')]
+              : [feed('oldest')],
+        pager: { start: start + 20 },
+        hasMore: start < 40
+      }
+    }
+  })
+  assert.deepEqual(offsets, [0, 20, 40])
+  assert.deepEqual(
+    result.feeds.map((item) => item.tid),
+    ['pinned', 'first', 'second', 'oldest']
+  )
+  assert.equal(result.complete, true)
+})
+
+test('page errors and repeated cursors yield an explicitly partial archive rather than silently losing records', async () => {
+  for (const failure of ['error', 'stalled']) {
+    const result = await collectHomeArchive({
+      delayMs: 0,
+      normalize: (item) => item,
+      load: async ({ start }) => {
+        if (!start) return { code: 0, feeds: [feed('kept')], pager: { start: 20 }, hasMore: true }
+        if (failure === 'error') throw new Error('network unavailable')
+        return { code: 0, feeds: [feed('kept')], pager: { start: 20 }, hasMore: true }
+      }
+    })
+    assert.equal(result.complete, false)
+    assert.equal(result.feeds.length, 1)
+    assert.equal(result.warnings.length, 1)
+    assert.match(buildFeedArchiveFiles(normalizeFeedArchive(result)).html, /没有读完全部动态/)
+  }
+  await assert.rejects(
+    collectHomeArchive({
+      normalize: (item) => item,
+      load: async () => ({ code: 403, message: '没有读取权限' })
+    }),
+    /没有读取权限/
+  )
+})
+
+test('cancel during an outstanding page cannot start an export or issue another request', async () => {
+  const controller = new AbortController()
+  let completePage
+  let requests = 0
+  const pending = collectHomeArchive({
+    signal: controller.signal,
+    delayMs: 0,
+    normalize: (item) => item,
+    load: () => {
+      requests++
+      return new Promise((resolve) => {
+        completePage = resolve
+      })
+    }
+  })
+  controller.abort()
+  completePage({ code: 0, feeds: [feed('one')], hasMore: true, pager: { start: 20 } })
+  await assert.rejects(pending, { name: 'AbortError' })
+  assert.equal(requests, 1)
+})
+
+test('archive supplements older text-only posts and replaces truncated homepage records without duplication', async () => {
+  const offsets = []
+  const history = await collectShuoshuoArchive({
+    delayMs: 0,
+    normalize: (raw) => raw,
+    load: async ({ pos }) => {
+      offsets.push(pos)
+      return {
+        code: 0,
+        total: 3,
+        msglist: pos === 0 ? [feed('post-1'), feed('post-2')] : [feed('oldest-text')]
+      }
+    }
+  })
+  assert.deepEqual(offsets, [0, 2])
+  assert.equal(history.complete, true)
+  const records = mergeArchiveFeeds(
+    [
+      feed('homepage-key', {
+        appid: 311,
+        uin: '42',
+        contentText: 'truncated',
+        topicId: '42_post-1__1'
+      }),
+      feed('album', { appid: 4 })
+    ],
+    [
+      feed('post-1', { uin: '42', contentText: 'complete text' }),
+      feed('old-text', { abstime: 1000000000 })
+    ]
+  )
+  assert.equal(records.length, 3)
+  assert.equal(records[0].contentText, 'complete text')
+  assert.equal(records[0].tid, 'homepage-key')
+  assert.equal(records[2].tid, 'old-text')
+})
+
+test('only truncated posts request the official detail and a detail failure is explicitly incomplete', async () => {
+  const posts = [
+    feed('full'),
+    feed('long', { archiveNeedsDetail: true, archivePostId: 'long-post' })
+  ]
+  const requests = []
+  const warnings = await expandArchiveLongText(posts, {
+    load: async (tid) => {
+      requests.push(tid)
+      return { code: 0, content: '完整长文'.repeat(500) }
+    }
+  })
+  assert.deepEqual(requests, ['long-post'])
+  assert.deepEqual(warnings, [])
+  assert.equal(posts[1].contentText.length, 2000)
+  const failed = await expandArchiveLongText(posts, {
+    load: async () => {
+      throw new Error('unavailable')
+    }
+  })
+  assert.match(failed[0], /1 条长说说全文暂未读取成功/)
+})

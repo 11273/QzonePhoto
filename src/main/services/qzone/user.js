@@ -5,6 +5,7 @@ import {
   getVisitorDetail,
   getVisitorMore,
   getShuoshuo,
+  getShuoshuoDetail,
   getScheduledShuoshuo
 } from '@main/api'
 
@@ -32,6 +33,10 @@ export class QzoneUserService {
 
   async getShuoshuo({ targetUin, pos, num }, { uin, p_skey }) {
     return await getShuoshuo(uin, p_skey, targetUin, pos, num)
+  }
+
+  async getShuoshuoDetail({ targetUin, tid }, { uin, p_skey }) {
+    return getShuoshuoDetail(uin, p_skey, targetUin, tid)
   }
 
   async getScheduledShuoshuo({ pos, num }, { uin, p_skey }) {

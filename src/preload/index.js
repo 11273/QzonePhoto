@@ -132,6 +132,7 @@ try {
     getVisitorMore: (data, meta) => callReadable(IPC_USER.VISITOR_MORE, data, meta),
     // 获取说说列表（含评论IP、设备型号）
     getShuoshuo: (data, meta) => callReadable(IPC_USER.SHUOSHUO, data, meta),
+    getShuoshuoDetail: (data, meta) => callReadable(IPC_USER.SHUOSHUO_DETAIL, data, meta),
     // 获取当前账号的定时说说（只读）
     getScheduledShuoshuo: (data, meta) => callReadable(IPC_USER.SCHEDULED_SHUOSHUO, data, meta),
     // 同步给内置 QQ 空间网页窗口使用，避免打开用户主页时重复登录
@@ -150,6 +151,14 @@ try {
       addTask: (options) => ipcClient.call(IPC_DOWNLOAD.ADD_TASK, options),
       addAlbum: (albumData) => ipcClient.call(IPC_DOWNLOAD.ADD_ALBUM, albumData),
       addFeeds: (feedsData) => ipcClient.call(IPC_DOWNLOAD.ADD_FEEDS, feedsData),
+      startFeedArchive: (snapshot) =>
+        ipcClient.call(
+          IPC_DOWNLOAD.START_FEED_ARCHIVE,
+          snapshot,
+          {},
+          { throwOnResponseError: true, responseCheck: () => null }
+        ),
+      openFeedArchive: (taskId) => ipcClient.call(IPC_DOWNLOAD.OPEN_FEED_ARCHIVE, { taskId }),
       startContactBackup: (options) => ipcClient.call(IPC_DOWNLOAD.START_CONTACT_BACKUP, options),
       updateContactBackup: (data) => ipcClient.call(IPC_DOWNLOAD.UPDATE_CONTACT_BACKUP, data),
       finishContactBackup: (data) => ipcClient.call(IPC_DOWNLOAD.FINISH_CONTACT_BACKUP, data),

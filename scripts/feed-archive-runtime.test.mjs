@@ -1,0 +1,321 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs/promises'
+import http from 'node:http'
+import net from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+import { compileFunction } from 'node:vm'
+import { fileURLToPath } from 'node:url'
+import { setTimeout as delay } from 'node:timers/promises'
+import test from 'node:test'
+import { build } from 'esbuild'
+import axios from 'axios'
+import { RollingDownloadThroughput } from '../src/shared/download-throughput.mjs'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+const boundaries = {
+  electron:
+    'export const app = {}, dialog = {}, shell = { openPath: async (file) => __runtime.opened.push(file) && "" }',
+  axios:
+    'export default new Proxy(__runtime.axios, { apply(target, self, args) { return target({ ...args[0], proxy: false, httpAgent: __runtime.agent }) } })',
+  '@electron-toolkit/utils': 'export const is = { dev: false }',
+  '@main/core/logger': 'export default { error() {}, warn() {} }',
+  '@main/services/app-telemetry':
+    'export const reportHealthEvent = () => {}; export const telemetryBuckets = {}'
+}
+const bundle = await build({
+  entryPoints: [path.join(root, 'src/main/services/main/download.js')],
+  bundle: true,
+  write: false,
+  platform: 'node',
+  format: 'cjs',
+  packages: 'external',
+  alias: { '@main': path.join(root, 'src/main'), '@shared': path.join(root, 'src/shared') },
+  plugins: [
+    {
+      name: 'archive-loopback',
+      setup(build) {
+        build.onResolve({ filter: /.*/ }, ({ path }) =>
+          Object.hasOwn(boundaries, path) ? { path, namespace: 'boundary' } : undefined
+        )
+        build.onLoad({ filter: /.*/, namespace: 'boundary' }, ({ path }) => ({
+          contents: boundaries[path],
+          loader: 'js'
+        }))
+      }
+    }
+  ]
+})
+
+const waitUntil = async (condition) => {
+  for (let count = 0; count < 800; count++) {
+    if (await condition()) return
+    await delay(10)
+  }
+  assert.fail('archive did not reach the expected state')
+}
+const png = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/6N8AAAAASUVORK5CYII=',
+  'base64'
+)
+const setup = async (t) => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'qzone-feed-archive-'))
+  const requests = []
+  const controls = { fail: true, large: false }
+  const server = http.createServer((req, res) => {
+    requests.push({ url: req.url, cookie: req.headers.cookie || '' })
+    if (req.url === '/denied' && controls.fail) {
+      res.writeHead(403)
+      res.end('denied')
+      return
+    }
+    if (req.url === '/redirect') {
+      res.writeHead(302, { Location: 'http://127.0.0.1/private' })
+      res.end()
+      return
+    }
+    res.writeHead(200, { 'content-type': 'image/png' })
+    res.end(
+      controls.large && req.url.includes('large')
+        ? Buffer.concat([png, Buffer.alloc(128 * 1024)])
+        : png
+    )
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const agent = new http.Agent({ keepAlive: true })
+  agent.createConnection = () => net.connect({ host: '127.0.0.1', port: server.address().port })
+  const runtime = { agent, axios, opened: [] }
+  const module = { exports: {} }
+  compileFunction(bundle.outputFiles[0].text, ['require', 'module', 'exports', '__runtime'])(
+    createRequire(import.meta.url),
+    module,
+    module.exports,
+    runtime
+  )
+  const service = Object.assign(Object.create(module.exports.DownloadService.prototype), {
+    db: { data: { tasks: [], settings: {}, batches: [] }, write: async () => {} },
+    dbInitialized: true,
+    downloadPath: directory,
+    currentUin: '10001',
+    activeTasks: new Map(),
+    downloadingTasks: new Set(),
+    cancelTokens: new Map(),
+    downloadThroughput: new RollingDownloadThroughput(),
+    taskThroughputs: new Map(),
+    concurrency: 3,
+    maxActiveTasksInMemory: 1000,
+    updateTrigger: () => {}
+  })
+  t.after(async () => {
+    service.processQueue = () => {}
+    await service.cancelAll()
+    service.speedLimiter?.setRate(0)
+    clearTimeout(service._writeTimeout)
+    clearTimeout(service.queueWakeTimer)
+    agent.destroy()
+    server.closeAllConnections()
+    await new Promise((resolve) => server.close(resolve))
+    await fs.rm(directory, { recursive: true, force: true })
+  })
+  const start = (media = [], extra = {}) =>
+    service.startFeedArchive(
+      {
+        title: '归档回归',
+        feeds: [
+          {
+            tid: 'text',
+            name: '测试',
+            contentText: '纯文字\n完整正文',
+            abstime: 1700000000,
+            media: []
+          },
+          {
+            tid: 'photos',
+            name: '测试',
+            contentText: '<img onerror=alert(1)>',
+            abstime: 1700000100,
+            media
+          }
+        ],
+        ...extra
+      },
+      { uin: '10001', p_skey: 'synthetic-only' }
+    )
+  return {
+    service,
+    requests,
+    controls,
+    start,
+    directory,
+    opened: runtime.opened,
+    task: (id) => service.getTaskFromDB(id)
+  }
+}
+
+test('real archive queue writes text and verified images locally; no cookie or remote media reaches HTML/JSON', async (t) => {
+  const app = await setup(t)
+  const result = await app.start([
+    { origin: 'http://a.qpic.cn/first.jpg' },
+    { origin: 'http://a.qpic.cn/second.jpg' }
+  ])
+  await waitUntil(() => app.task(result.taskId)?.status === 'completed')
+  const html = await fs.readFile(path.join(result.directory, 'index.html'), 'utf8')
+  const records = JSON.parse(
+    await fs.readFile(path.join(result.directory, '动态记录.json'), 'utf8')
+  )
+  assert.equal(records.records.length, 2)
+  assert.equal(records.complete, true)
+  assert.match(html, /纯文字\n完整正文/)
+  assert.match(html, /&lt;img onerror=alert\(1\)&gt;/)
+  assert.doesNotMatch(html, /src="http|synthetic-only|p_skey|<script/)
+  for (const media of records.records.flatMap((item) => item.media))
+    assert.deepEqual(await fs.readFile(path.join(result.directory, media.file)), png)
+  assert.equal(app.requests.length, 2)
+  assert.ok(app.requests.every((request) => request.cookie.includes('synthetic-only')))
+  assert.equal((await app.service.openFeedArchive(result.taskId)).success, true)
+  assert.equal(app.opened[0], path.join(result.directory, 'index.html'))
+})
+
+test('text-only archive finishes without networking and preserves the JSON metadata', async (t) => {
+  const app = await setup(t)
+  const result = await app.start()
+  await waitUntil(() => app.task(result.taskId)?.status === 'completed')
+  assert.equal(app.requests.length, 0)
+  assert.equal(app.task(result.taskId).progress, 100)
+  assert.match(await fs.readFile(path.join(result.directory, 'index.html'), 'utf8'), /2 条动态/)
+})
+
+test('a failed image keeps a readable partial archive; retry only downloads missing images', async (t) => {
+  const app = await setup(t)
+  const result = await app.start([
+    { origin: 'http://a.qpic.cn/ok' },
+    { origin: 'http://a.qpic.cn/denied' }
+  ])
+  await waitUntil(
+    () => app.task(result.taskId)?.status === 'error' && !app.service.downloadingTasks.size
+  )
+  assert.ok(app.task(result.taskId).progress < 100)
+  assert.match(await fs.readFile(path.join(result.directory, 'index.html'), 'utf8'), /完整正文/)
+  assert.equal((await app.service.openFeedArchive(result.taskId)).success, true)
+  app.controls.fail = false
+  await app.service.retryTask(result.taskId)
+  await waitUntil(() => app.task(result.taskId)?.status === 'completed')
+  assert.equal(app.requests.filter((item) => item.url === '/ok').length, 1)
+  assert.equal(app.requests.filter((item) => item.url === '/denied').length, 2)
+  assert.equal(
+    JSON.parse(await fs.readFile(path.join(result.directory, '动态记录.json'), 'utf8')).complete,
+    true
+  )
+})
+
+test('shared limit, prompt pause, immediate resume and returning to unlimited preserve files and queue state', async (t) => {
+  const app = await setup(t)
+  app.controls.large = true
+  await app.service.setSpeedLimit(32 * 1024)
+  const result = await app.start([{ origin: 'http://a.qpic.cn/large' }])
+  await waitUntil(() => app.service.getSpeedLimiter().queue.length > 0)
+  const started = performance.now()
+  await app.service.pauseTask(result.taskId)
+  await app.service.resumeTask(result.taskId)
+  await app.service.setSpeedLimit(0)
+  await waitUntil(() => app.task(result.taskId)?.status === 'completed')
+  assert.ok(performance.now() - started < 1500)
+  assert.equal(app.requests.length, 2)
+  assert.equal(app.service.cancelTokens.size, 0)
+  assert.equal(app.service.getSpeedLimiter().queue.length, 0)
+  const images = await fs.readdir(path.join(result.directory, 'images'))
+  assert.deepEqual(images, ['image-000001.png'])
+  assert.deepEqual(
+    await fs.readFile(path.join(result.directory, 'images', images[0])),
+    Buffer.concat([png, Buffer.alloc(128 * 1024)])
+  )
+})
+
+test('redirects to local services are refused, and deleting an active archive cannot recreate it', async (t) => {
+  const app = await setup(t)
+  const result = await app.start([{ origin: 'http://a.qpic.cn/redirect' }])
+  await waitUntil(
+    () => app.task(result.taskId)?.status === 'error' && !app.service.downloadingTasks.size
+  )
+  assert.equal(
+    app.requests.some((item) => item.url === '/private'),
+    false
+  )
+  app.controls.large = true
+  await app.service.setSpeedLimit(1024)
+  const active = await app.start([{ origin: 'http://a.qpic.cn/large' }])
+  await waitUntil(() => app.service.getSpeedLimiter().queue.length > 0)
+  await app.service.deleteTask(active.taskId, true)
+  await delay(40)
+  assert.equal(app.task(active.taskId), null)
+  assert.equal(await fs.stat(active.directory).catch(() => null), null)
+  assert.equal(app.service.downloadingTasks.size, 0)
+})
+
+test('archive and ordinary image downloads consume one shared total bandwidth budget', async (t) => {
+  const app = await setup(t)
+  app.controls.large = true
+  await app.service.setSpeedLimit(128 * 1024)
+  const started = performance.now()
+  const archive = await app.start([{ origin: 'http://a.qpic.cn/large-archive' }])
+  const task = app.service.createTask({
+    url: 'http://a.qpic.cn/large-normal',
+    filename: 'normal.png',
+    directory: app.directory,
+    type: 'image'
+  })
+  app.service.db.data.tasks.push(task)
+  app.service.activeTasks.set(task.id, task)
+  app.service.processQueue()
+  await waitUntil(() =>
+    [archive.taskId, task.id].every((id) => app.task(id)?.status === 'completed')
+  )
+  const elapsed = performance.now() - started
+  assert.ok(elapsed >= (((png.length + 128 * 1024) * 2) / (128 * 1024)) * 970, String(elapsed))
+  assert.ok(elapsed < 5000)
+  assert.equal(app.service.getSpeedLimit(), 128 * 1024)
+  t.diagnostic(`archive + image at total 128KB/s: ${Math.round(elapsed)}ms`)
+})
+
+test('a paused archive resumes from its persisted records after memory is reloaded', async (t) => {
+  const app = await setup(t)
+  app.controls.large = true
+  await app.service.setSpeedLimit(32 * 1024)
+  const result = await app.start([
+    { origin: 'http://a.qpic.cn/small' },
+    { origin: 'http://a.qpic.cn/large' }
+  ])
+  await waitUntil(
+    () => app.task(result.taskId)?.downloaded >= 1 && app.service.getSpeedLimiter().queue.length > 0
+  )
+  await app.service.cancelAll()
+  app.service.clearMemoryData()
+  app.service.loadActiveTasks()
+  app.service.setFeedArchiveAuth({ uin: '10001', p_skey: 'synthetic-only' })
+  await app.service.resumeTask(result.taskId)
+  await app.service.setSpeedLimit(0)
+  await waitUntil(() => app.task(result.taskId)?.status === 'completed')
+  assert.equal(app.requests.filter((item) => item.url === '/small').length, 1)
+  assert.equal(app.requests.filter((item) => item.url === '/large').length, 2)
+  assert.equal(
+    (await fs.readdir(result.directory)).some((name) => name.startsWith('.qzone-archive')),
+    false
+  )
+})
+
+test('unavailable originals fall back to a verified local image with an explicit quality note', async (t) => {
+  const app = await setup(t)
+  const result = await app.start([
+    { origin: 'http://a.qpic.cn/denied', thumb: 'http://a.qpic.cn/thumbnail' }
+  ])
+  await waitUntil(() => app.task(result.taskId)?.status === 'completed')
+  assert.deepEqual(
+    app.requests.map((item) => item.url),
+    ['/denied', '/thumbnail']
+  )
+  assert.match(
+    await fs.readFile(path.join(result.directory, 'index.html'), 'utf8'),
+    /已保存可用预览图/
+  )
+})

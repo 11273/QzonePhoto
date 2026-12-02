@@ -59,9 +59,15 @@ app
               )
             }
             // Hidden native windows can drop sendInputEvent after macOS resize/zoom.
-            // Exercise the actual Vue keyboard handler without requiring OS foreground focus.
+            // Other hidden Electron fixtures can move focus between CDP evaluations.
+            // Focus and dispatch to the visible custom input in one renderer turn.
             await window.webContents.executeJavaScript(
-              `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }))`
+              `(() => {
+                const input = [...document.querySelectorAll('.limit-custom input')].find(element => element.getBoundingClientRect().width > 0);
+                if (!input) throw new Error('Custom rate input is not visible');
+                input.focus();
+                input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+              })()`
             )
             await window.webContents.executeJavaScript('window.checkRateEnterSaved()')
             if (mode === 'upload' && width === 1080 && zoom === 1) {

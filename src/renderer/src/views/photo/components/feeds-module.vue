@@ -3,6 +3,15 @@
     <ModuleHeader :title="activeSourceTitle" :subtitle="headerCountText">
       <template #actions>
         <AppActionButton
+          v-if="activeKey === 'home' && supportsFeedArchive"
+          ui-size="compact"
+          :disabled="archiving || loading"
+          title="保存主页动态的文字、时间和图片，断网也能查看"
+          @click="archiveHomeFeeds"
+        >
+          <FileDown :size="14" />离线归档
+        </AppActionButton>
+        <AppActionButton
           v-if="totalMediaCount && activeSource.kind !== 'messageBoard'"
           variant="primary"
           ui-size="compact"
@@ -12,7 +21,11 @@
           <Download :size="14" />
           {{ downloadingAll ? '加入下载…' : `下载全部 ${totalMediaCount}` }}
         </AppActionButton>
-        <AppRefreshButton :loading="loading" :disabled="loading" @click="handleRefresh" />
+        <AppRefreshButton
+          :loading="loading"
+          :disabled="loading || archiving"
+          @click="handleRefresh"
+        />
       </template>
     </ModuleHeader>
 
@@ -649,6 +662,21 @@
       </div>
     </el-scrollbar>
 
+    <el-dialog
+      :model-value="archiving"
+      title="正在整理主页动态"
+      width="440px"
+      class="ds-dialog"
+      :close-on-click-modal="false"
+      :before-close="cancelArchiveCollection"
+    >
+      <p role="status" aria-live="polite">已读取 {{ archiveCount }} 条动态</p>
+      <p class="archive-collection-hint">
+        会继续读取更早的动态。整理完成后，图片会在下载管理中保存，可以暂停或继续。
+      </p>
+      <template #footer><el-button @click="cancelArchiveCollection">取消</el-button></template>
+    </el-dialog>
+
     <MediaPreview
       :visible="previewVisible"
       :items="previewItems"
@@ -697,7 +725,8 @@ import {
   MoreHorizontal,
   Pin,
   PinOff,
-  Trash2
+  Trash2,
+  FileDown
 } from '@lucide/vue'
 import FeedComment from '@renderer/components/FeedComment/index.vue'
 import RichText from '@renderer/components/RichText/index.vue'
@@ -743,9 +772,26 @@ import {
 import { CONTENT_LOAD_STATUS, classifyContentLoadFailure } from '@shared/content-load-state'
 import { feedMutationErrorText, feedMutationResult } from '@renderer/utils/feed-mutations.mjs'
 import { loadLastYearFeedRange } from '@shared/last-year-feed-state'
+import {
+  collectHomeArchive,
+  collectShuoshuoArchive,
+  mergeArchiveFeeds,
+  expandArchiveLongText,
+  feedArchivePayload
+} from '@renderer/utils/feedArchive'
+import { useDownloadStore } from '@renderer/store/download.store'
 
 const userStore = useUserStore()
 const privacyStore = usePrivacyStore()
+const downloadStore = useDownloadStore()
+const archiving = ref(false)
+const supportsFeedArchive = typeof window.QzoneAPI?.download?.startFeedArchive === 'function'
+const archiveCount = ref(0)
+let archiveController = null
+const cancelArchiveCollection = () => {
+  archiveController?.abort()
+  archiving.value = false
+}
 const emit = defineEmits(['enter-friend'])
 const leftRef = inject('leftRef', ref(null))
 const hostUinOverride = inject('hostUinOverride', null)
@@ -3266,6 +3312,97 @@ const copyFeedContent = async (feed) => {
 }
 
 // ============= 下载 =============
+const archiveHomeFeeds = async () => {
+  if (archiving.value) return
+  archiving.value = true
+  archiveCount.value = 0
+  const controller = new AbortController()
+  archiveController = controller
+  const hostUin = activeHostUin.value
+  const friendMode = isFriendContext.value
+  try {
+    const result = await collectHomeArchive({
+      load: (page) =>
+        window.QzoneAPI.getHomeFeeds(
+          { hostUin, ...page },
+          friendMode ? { skipAuthCheck: true } : undefined
+        ),
+      normalize: (raw) => (isJunk(raw) ? null : normalize(raw)),
+      signal: controller.signal,
+      onProgress: ({ count }) => {
+        archiveCount.value = count
+      }
+    })
+    try {
+      const history = await collectShuoshuoArchive({
+        load: (page) =>
+          window.QzoneAPI.getShuoshuo(
+            { targetUin: hostUin, ...page },
+            friendMode ? { skipAuthCheck: true } : undefined
+          ),
+        normalize: (raw) => ({
+          ...normalizeShuoshuo(raw),
+          archiveNeedsDetail: Boolean(Number(raw.has_more_con)),
+          archivePostId: raw.tid
+        }),
+        signal: controller.signal,
+        onProgress: ({ count }) => {
+          archiveCount.value = result.feeds.length + count
+        }
+      })
+      const warnings = await expandArchiveLongText(history.feeds, {
+        signal: controller.signal,
+        load: (tid) =>
+          window.QzoneAPI.getShuoshuoDetail(
+            { targetUin: hostUin, tid },
+            friendMode ? { skipAuthCheck: true } : undefined
+          )
+      })
+      result.feeds = mergeArchiveFeeds(result.feeds, history.feeds)
+      result.complete = result.complete && history.complete && !warnings.length
+      result.warnings.push(...history.warnings, ...warnings)
+    } catch {
+      if (controller.signal.aborted) return
+      result.complete = false
+      result.warnings.push('较早的历史说说暂未读取完整，请稍后重新归档。')
+    }
+    if (controller.signal.aborted) return
+    if (!result.feeds.length) {
+      ElMessage.info('当前没有可归档的主页动态')
+      return
+    }
+    if (!result.complete) {
+      await ElMessageBox.confirm(
+        `已读取 ${result.feeds.length} 条动态，但后续内容暂未读完。是否先保存已读取的部分？`,
+        '部分动态未读全',
+        { confirmButtonText: '保存已读取内容', cancelButtonText: '暂不保存', type: 'warning' }
+      )
+    }
+    if (controller.signal.aborted || hostUin !== activeHostUin.value) return
+    const archive = await window.QzoneAPI.download.startFeedArchive({
+      title: friendMode ? '好友主页动态' : '我的主页动态',
+      ownerName: result.feeds[0]?.name || '',
+      ...result,
+      feeds: result.feeds.map(feedArchivePayload)
+    })
+    if (!archive?.taskId) throw new Error(archive?.error || '归档任务没有创建成功')
+    if (controller.signal.aborted) {
+      await window.QzoneAPI.download.deleteTask({ taskId: archive.taskId, deleteFile: true })
+      return
+    }
+    downloadStore.showDownloadManager = true
+    ElMessage.success(`已整理 ${archive.feedCount} 条动态，正在保存本地图片`)
+  } catch (error) {
+    if (controller.signal.aborted || error === 'cancel' || error === 'close') return
+    ElMessage.error(`归档失败：${error.message || '请稍后重试'}`)
+  } finally {
+    if (archiveController === controller) {
+      archiving.value = false
+      archiveController = null
+    }
+  }
+}
+
 const isFeedDownloading = (tid) => downloadingFeedIds.value.has(tid)
 const setFeedDownloading = (tid, downloading) => {
   const next = new Set(downloadingFeedIds.value)
@@ -3681,6 +3818,7 @@ const switchSource = async (
   key,
   sourceIndex = sources.value.findIndex((src) => src.key === key)
 ) => {
+  if (archiving.value) return
   scrollSourceIntoView(sourceIndex)
   if (key === activeKey.value) return
   activeKey.value = key
@@ -3821,6 +3959,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  archiveController?.abort()
   sourceResizeObserver?.disconnect()
   sourceResizeObserver = null
 })
@@ -3829,6 +3968,11 @@ defineExpose({ refresh: handleRefresh })
 </script>
 
 <style lang="scss" scoped>
+.archive-collection-hint {
+  color: var(--theme-text-muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
 .feeds-module {
   display: flex;
   flex-direction: column;

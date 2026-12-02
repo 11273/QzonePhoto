@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { spawn } from 'node:child_process'
+import test from 'node:test'
+import electron from 'electron'
+import { normalizeFeedArchive, buildFeedArchiveFiles } from '../src/shared/feed-archive.mjs'
+
+test(
+  'native browser: moved HTML archive remains offline, safe, readable and responsive',
+  { timeout: 30000 },
+  async (t) => {
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'qzone-archive-browser-'))
+    t.after(() => fs.rm(directory, { recursive: true, force: true }))
+    const original = path.join(directory, 'original')
+    const moved = path.join(directory, '移动后的动态归档')
+    await fs.mkdir(path.join(original, 'images'), { recursive: true })
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/6N8AAAAASUVORK5CYII=',
+      'base64'
+    )
+    await fs.writeFile(path.join(original, 'images/image-000001.png'), png)
+    const snapshot = normalizeFeedArchive({
+      feeds: Array.from({ length: 12 }, (_, index) => ({
+        tid: String(index),
+        name: '离线归档测试',
+        abstime: 1700000000 - index * 366 * 86400,
+        contentText: `${'离线保存文字\n'.repeat(12)}<script>window.__archiveAttack = true</script><img src="https://example.com/tracker" onerror="alert(1)">`,
+        media: [{ origin: 'https://a.qpic.cn/image' }]
+      }))
+    })
+    const files = buildFeedArchiveFiles(snapshot, {
+      'image-000001': { file: 'images/image-000001.png' }
+    })
+    await fs.writeFile(path.join(original, 'index.html'), files.html)
+    await fs.writeFile(path.join(original, '动态记录.json'), files.json)
+    await fs.rename(original, moved)
+    const env = {
+      ...process.env,
+      QZONE_ARCHIVE_BROWSER_DIR: directory,
+      QZONE_ARCHIVE_BROWSER_HTML: path.join(moved, 'index.html')
+    }
+    delete env.ELECTRON_RUN_AS_NODE
+    const fixture = path.resolve('scripts/fixtures/feed-archive-browser.mjs')
+    const headless = process.platform === 'linux' && !env.DISPLAY
+    const args = [...(process.platform === 'linux' ? ['--no-sandbox'] : []), fixture]
+    const child = spawn(
+      headless ? 'xvfb-run' : electron,
+      headless ? ['--auto-servernum', electron, ...args] : args,
+      { env }
+    )
+    t.after(() => {
+      if (child.exitCode === null) child.kill()
+    })
+    let output = ''
+    child.stdout.on('data', (chunk) => {
+      output += chunk
+    })
+    child.stderr.on('data', (chunk) => {
+      output += chunk
+    })
+    const [code] = await new Promise((resolve, reject) => {
+      child.once('error', reject)
+      child.once('exit', (...args) => resolve(args))
+    })
+    assert.equal(code, 0, output)
+    assert.match(output, /FEED_ARCHIVE_BROWSER_OK/)
+    console.log(output.trim())
+  }
+)

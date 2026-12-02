@@ -28,6 +28,12 @@ export function createDownloadHandlers(service) {
       return await downloadService.addFeedsTasks(context.payload, context.headers)
     },
 
+    [IPC_DOWNLOAD.START_FEED_ARCHIVE]: async (_event, context) =>
+      downloadService.startFeedArchive(context.payload, context.headers),
+
+    [IPC_DOWNLOAD.OPEN_FEED_ARCHIVE]: async (_event, context) =>
+      downloadService.openFeedArchive(context.payload?.taskId),
+
     [IPC_DOWNLOAD.START_CONTACT_BACKUP]: async (event, context) => {
       return await downloadService.startContactBackupTask(context.payload)
     },
@@ -80,12 +86,14 @@ export function createDownloadHandlers(service) {
 
     // 继续任务
     [IPC_DOWNLOAD.RESUME_TASK]: async (event, context) => {
+      downloadService.setFeedArchiveAuth(context?.headers)
       await downloadService.resumeTask(context.payload)
       return { success: true }
     },
 
     // 重试任务
     [IPC_DOWNLOAD.RETRY_TASK]: async (event, context) => {
+      downloadService.setFeedArchiveAuth(context?.headers)
       await downloadService.retryTask(context.payload)
       return { success: true }
     },
@@ -104,7 +112,8 @@ export function createDownloadHandlers(service) {
     },
 
     // 恢复所有任务
-    [IPC_DOWNLOAD.RESUME_ALL]: async () => {
+    [IPC_DOWNLOAD.RESUME_ALL]: async (_event, context) => {
+      downloadService.setFeedArchiveAuth(context?.headers)
       await downloadService.resumeAll()
       return { success: true }
     },

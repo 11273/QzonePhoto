@@ -75,6 +75,7 @@ export const IPC_USER = {
   VISITOR_MORE: 'user:getVisitorMore',
   /** 获取说说列表（含评论IP、设备型号） */
   SHUOSHUO: 'user:getShuoshuo',
+  SHUOSHUO_DETAIL: 'user:getShuoshuoDetail',
   /** 获取当前账号的定时说说 */
   SCHEDULED_SHUOSHUO: 'user:getScheduledShuoshuo'
 }
@@ -97,6 +98,9 @@ export const IPC_DOWNLOAD = {
   ADD_ALBUM: 'download:addAlbum',
   /** 添加动态/说说图片批量下载（按动态聚合） */
   ADD_FEEDS: 'download:addFeeds',
+  /** 将动态保存成含本地图片的 HTML 归档 */
+  START_FEED_ARCHIVE: 'download:startFeedArchive',
+  OPEN_FEED_ARCHIVE: 'download:openFeedArchive',
   /** 创建联系人备份任务 */
   START_CONTACT_BACKUP: 'download:startContactBackup',
   /** 更新联系人备份进度 */

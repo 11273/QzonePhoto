@@ -374,7 +374,7 @@
                   class="task-thumbnail"
                   :disabled="!canPreviewTask(task)"
                   :aria-label="
-                    task.type === 'contact-backup'
+                    isDocumentTask(task)
                       ? task.backup_title || '联系人备份'
                       : privacyStore.privacyMode
                         ? '媒体预览已隐藏'
@@ -384,17 +384,28 @@
                   @click="openTaskPreview(task)"
                 >
                   <div
-                    v-if="privacyStore.privacyMode && task.type !== 'contact-backup'"
+                    v-if="privacyStore.privacyMode && !isDocumentTask(task)"
                     class="privacy-overlay"
                   >
                     <el-icon class="privacy-icon"><Hide /></el-icon>
                   </div>
                   <div
-                    v-if="task.type === 'contact-backup'"
+                    v-if="isDocumentTask(task)"
                     class="thumbnail-placeholder backup-thumbnail"
-                    :title="task.backup_category || '联系人'"
+                    :title="
+                      task.type === 'feed-archive'
+                        ? '动态离线归档'
+                        : task.backup_category || '联系人'
+                    "
                   >
-                    <component :is="getContactBackupIcon(task.backup_category)" :size="19" />
+                    <component
+                      :is="
+                        task.type === 'feed-archive'
+                          ? FileText
+                          : getContactBackupIcon(task.backup_category)
+                      "
+                      :size="19"
+                    />
                   </div>
                   <el-image
                     v-else
@@ -435,7 +446,7 @@
                       >
                         <div class="task-name">
                           {{
-                            task.type === 'contact-backup'
+                            isDocumentTask(task)
                               ? task.backup_title || '联系人备份'
                               : formatTaskName(task.name)
                           }}
@@ -472,12 +483,16 @@
                           <div class="download-failure-detail" role="status">
                             <strong
                               >未能完成{{
-                                task.type === 'contact-backup' ? '备份' : '下载'
+                                task.type === 'feed-archive'
+                                  ? '归档'
+                                  : task.type === 'contact-backup'
+                                    ? '备份'
+                                    : '下载'
                               }}</strong
                             >
                             <p>
                               {{
-                                task.type === 'contact-backup'
+                                isDocumentTask(task)
                                   ? task.backup_detail || '请稍后重试备份。'
                                   : getDownloadFailureHint(task.error)
                               }}
@@ -544,8 +559,8 @@
                           v-else-if="task.status === 'error'"
                           size="small"
                           text
-                          title="重试下载"
-                          aria-label="重试下载"
+                          :title="task.type === 'feed-archive' ? '补齐归档图片' : '重试下载'"
+                          :aria-label="task.type === 'feed-archive' ? '补齐归档图片' : '重试下载'"
                           @click="retryTask(task)"
                         >
                           <el-icon><Refresh /></el-icon>
@@ -566,21 +581,27 @@
                         <!-- 已完成：打开备份位置 / 删除选项 -->
                         <template v-else-if="task.status === 'completed'">
                           <el-button
-                            v-if="task.type === 'contact-backup'"
+                            v-if="isDocumentTask(task)"
                             size="small"
                             text
-                            title="查看备份总览"
-                            aria-label="查看备份总览"
+                            :title="task.type === 'feed-archive' ? '查看离线归档' : '查看备份总览'"
+                            :aria-label="
+                              task.type === 'feed-archive' ? '查看离线归档' : '查看备份总览'
+                            "
                             @click="openContactBackupOverview(task)"
                           >
                             <FileText :size="15" />
                           </el-button>
                           <el-button
-                            v-if="task.type === 'contact-backup'"
+                            v-if="isDocumentTask(task)"
                             size="small"
                             text
-                            title="打开备份文件夹"
-                            aria-label="打开备份文件夹"
+                            :title="
+                              task.type === 'feed-archive' ? '打开归档文件夹' : '打开备份文件夹'
+                            "
+                            :aria-label="
+                              task.type === 'feed-archive' ? '打开归档文件夹' : '打开备份文件夹'
+                            "
                             @click="openTaskFolder(task)"
                           >
                             <el-icon><Folder /></el-icon>
@@ -601,6 +622,18 @@
                             </template>
                           </el-dropdown>
                         </template>
+                        <el-button
+                          v-if="
+                            task.type === 'feed-archive' &&
+                            ['paused', 'error'].includes(task.status)
+                          "
+                          size="small"
+                          text
+                          title="查看已保存的归档内容"
+                          aria-label="查看已保存的归档内容"
+                          @click="openContactBackupOverview(task)"
+                          ><FileText :size="15"
+                        /></el-button>
                       </div>
                     </div>
                   </div>
@@ -630,12 +663,17 @@
                     <!-- 详细信息 -->
                     <div class="task-details">
                       <span
-                        v-if="task.type === 'contact-backup'"
+                        v-if="isDocumentTask(task)"
                         class="backup-task-detail"
                         :role="task.status === 'error' ? 'alert' : 'status'"
                         aria-live="polite"
                       >
-                        {{ task.backup_detail || '正在整理联系人数据' }}
+                        {{
+                          task.backup_detail ||
+                          (task.type === 'feed-archive'
+                            ? '正在保存动态与图片'
+                            : '正在整理联系人数据')
+                        }}
                       </span>
                       <template v-else>
                         <span class="size-info"
@@ -798,6 +836,7 @@ const taskPreviewVisible = ref(false)
 const taskPreviewItems = ref([])
 const taskPreviewIndex = ref(0)
 const failureDetailsId = ref('')
+const isDocumentTask = (task) => ['contact-backup', 'feed-archive'].includes(task.type)
 const taskThumbnailSource = (task) => {
   const source = task.thumbnail_url || ''
   // Legacy tasks may store the video itself as the thumbnail. Never fetch a
@@ -1421,7 +1460,7 @@ const stableTasks = computed(() => {
 })
 
 const isIndeterminateTask = (task) =>
-  task.status === 'downloading' && !task.total && task.type !== 'contact-backup'
+  task.status === 'downloading' && !task.total && !isDocumentTask(task)
 
 // 工具函数
 const formatFileSize = (bytes) => {
@@ -1467,6 +1506,18 @@ const formatSmartTime = (date) => {
 }
 
 const getTaskStatusText = (status, type = '') => {
+  if (type === 'feed-archive') {
+    return (
+      {
+        waiting: '等待归档',
+        downloading: '归档中',
+        paused: '已暂停',
+        completed: '已归档',
+        error: '归档未完成',
+        cancelled: '已取消'
+      }[status] || '未知'
+    )
+  }
   if (type === 'contact-backup') {
     const backupStatusMap = {
       waiting: '等待备份',
@@ -1513,6 +1564,7 @@ const getTaskIcon = (type) => {
     zip: Archive,
     video: Clapperboard,
     document: FileText,
+    'feed-archive': FileText,
     'contact-backup': ContactRound
   }
   return iconMap[type] || FileText
@@ -1752,7 +1804,10 @@ const openTaskFolder = async (task) => {
 
 const openContactBackupOverview = async (task) => {
   try {
-    const result = await window.QzoneAPI.download.openContactBackupOverview(task.id)
+    const result =
+      task.type === 'feed-archive'
+        ? await window.QzoneAPI.download.openFeedArchive(task.id)
+        : await window.QzoneAPI.download.openContactBackupOverview(task.id)
     if (result?.error) {
       ElMessage.error(result.error)
     }

@@ -295,6 +295,43 @@ export async function getShuoshuo(uin, p_skey, targetUin, pos = 0, num = 20) {
   return parsed
 }
 
+/** The list truncates long posts; archive the official detail response instead. */
+export async function getShuoshuoDetail(uin, p_skey, targetUin, tid) {
+  if (!tid || typeof tid !== 'string') throw new Error('说说记录缺少标识')
+  const hostUin = rawUin(targetUin || uin)
+  const url = new URL(
+    'https://user.qzone.qq.com/proxy/domain/taotao.qq.com/cgi-bin/emotion_cgi_msgdetail_v6'
+  )
+  Object.entries({
+    uin: hostUin,
+    tid,
+    format: 'json',
+    code_version: 1,
+    g_tk: getGTK(p_skey)
+  }).forEach(([key, value]) => url.searchParams.set(key, value))
+  const response = await net.fetch(url.href, {
+    credentials: 'omit',
+    signal: AbortSignal.timeout(30000),
+    headers: {
+      Cookie: `uin=${uin}; p_uin=${uin}; p_skey=${p_skey}`,
+      Referer: `https://user.qzone.qq.com/${hostUin}`,
+      Origin: 'https://user.qzone.qq.com'
+    }
+  })
+  if (!response.ok) throw new Error(`说说全文读取失败（HTTP ${response.status}）`)
+  const responseText = await response.text()
+  let body
+  try {
+    body = JSON.parse(responseText)
+  } catch {
+    body = extractJSONFromCallback(responseText)
+  }
+  return normalizeQzoneReadResponse(body, {
+    label: '说说全文',
+    isValid: (value) => typeof value?.content === 'string'
+  })
+}
+
 /**
  * 获取当前账号的定时说说。
  * 参数与官网 mood_v6 的 schedule 数据源保持一致；只读，不包含发布或删除能力。
