@@ -1,0 +1,345 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import { app, BrowserWindow } from 'electron'
+import { setTimeout as delay } from 'node:timers/promises'
+import {
+  normalizeFeedArchive,
+  buildFeedArchiveFiles,
+  feedArchiveScript
+} from '../../src/shared/feed-archive.mjs'
+
+app.setPath('userData', process.env.QZONE_SPACE_PROFILE)
+app.disableHardwareAcceleration()
+app
+  .whenReady()
+  .then(async () => {
+    app.dock?.hide()
+    const win = new BrowserWindow({
+      show: false,
+      width: 1080,
+      height: 750,
+      webPreferences: { sandbox: true, backgroundThrottling: false, partition: 'space-controls' }
+    })
+    const errors = []
+    win.webContents.on('console-message', (event) => {
+      if (event.level === 'error') errors.push(event.message)
+    })
+    const evaluate = (code) => win.webContents.executeJavaScript(code)
+    const wait = async (code, message = code) => {
+      for (let i = 0; i < 700; i++) {
+        if (await evaluate(code)) return
+        await delay(25)
+      }
+      throw Error('Timed out: ' + message)
+    }
+    const button = (label, root = 'document') =>
+      `([...${root}.querySelectorAll('button')].find(button => button.textContent.trim() === ${JSON.stringify(label)}))`
+    const open = async () => {
+      await evaluate(`${button('离线保存')}.click()`)
+      await wait(
+        '!!document.querySelector(".space-archive-dialog") && document.querySelector(".space-archive-dialog").getBoundingClientRect().width > 0'
+      )
+      await wait(
+        'getComputedStyle(document.querySelector(".space-archive-dialog")).transform === "none"',
+        'chooser opening transition'
+      )
+      await evaluate(`(async () => {
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        await Promise.all(document.querySelector('.space-archive-dialog').closest('.el-overlay')
+          .getAnimations({subtree:true}).map(animation => animation.finished.catch(() => {})));
+      })()`)
+    }
+    const select = async (keys) =>
+      evaluate(
+        `(async () => {const wanted=${JSON.stringify(keys)};for(const input of document.querySelectorAll('.archive-source-options input[type=checkbox]'))if(input.checked !== wanted.includes(input.value)){input.click();await new Promise(resolve=>requestAnimationFrame(resolve))}})()`
+      )
+    const start = async () =>
+      evaluate(`${button('开始保存', 'document.querySelector(".space-archive-dialog")')}.click()`)
+    try {
+      win.webContents.session.webRequest.onBeforeRequest(
+        { urls: ['https://*/*', 'http://*.qq.com/*'] },
+        (_request, done) =>
+          done({
+            redirectURL: process.env.QZONE_SPACE_URL + '/scripts/fixtures/download-preview.svg'
+          })
+      )
+      await win.loadURL(
+        process.env.QZONE_SPACE_URL + '/scripts/fixtures/space-archive-controls.html'
+      )
+      await wait(
+        'typeof window.archiveQA?.parse === "function" && [...document.querySelectorAll("button")].some(button => button.textContent.includes("离线保存") && !button.disabled)'
+      )
+      await open()
+      assert.deepEqual(
+        await evaluate(
+          `[...document.querySelectorAll('.archive-source-options input:checked')].map(input=>input.value)`
+        ),
+        ['home', 'blog', 'messageBoard']
+      )
+      const callsBefore = await evaluate('window.archiveQA.calls.length')
+      for (const [width, height] of [
+        [375, 812],
+        [540, 375],
+        [1080, 750]
+      ]) {
+        win.setContentSize(width, height)
+        await evaluate(
+          'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))'
+        )
+        const fit = await evaluate(
+          `(() => { const dialog=document.querySelector('.space-archive-dialog').getBoundingClientRect();const footer=document.querySelector('.space-archive-dialog .el-dialog__footer').getBoundingClientRect();return {overflow:document.documentElement.scrollWidth>innerWidth+1,top:dialog.top,bottom:dialog.bottom,footer:footer.bottom,height:innerHeight} })()`
+        )
+        assert.equal(fit.overflow, false)
+        assert.ok(
+          fit.top >= 0 && fit.bottom <= fit.height + 1 && fit.footer <= fit.height + 1,
+          JSON.stringify(fit)
+        )
+        await evaluate(
+          'new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))'
+        )
+        if (process.env.QZONE_SPACE_SCREENSHOTS)
+          await fs.writeFile(
+            path.join(process.env.QZONE_SPACE_SCREENSHOTS, `space-options-${width}.png`),
+            (await win.webContents.capturePage()).toPNG()
+          )
+      }
+      assert.equal(
+        await evaluate('window.archiveQA.calls.length'),
+        callsBefore,
+        'opening/resizing the chooser must not start collecting'
+      )
+      await start()
+      await wait('window.archiveQA.results.length === 1', 'complete three-column archive')
+      const payload = await evaluate('window.archiveQA.results[0]')
+      assert.deepEqual(
+        payload.sections.map((section) => section.key),
+        ['home', 'blog', 'messageBoard']
+      )
+      assert.equal(payload.feeds.length, 5)
+      assert.equal(payload.complete, true)
+      assert.equal(payload.ownerName, '归档测试')
+      const blog = payload.feeds.find((feed) => feed.isBlog)
+      assert.equal(blog.archiveDocument.complete, true)
+      assert.match(blog.contentText, /图片之后的文字/)
+      assert.equal(blog.comments.length, 1)
+      assert.match(blog.comments[0].text, /日志回复\[em\]e100\[\/em\]/)
+      assert.equal(blog.comments[0].responses.length, 1)
+      assert.equal(blog.comments[0].publishedAt, 1500000001)
+      assert.equal(blog.comments[0].responses[0].publishedAt, 1500000002)
+      const board = payload.feeds.find((feed) => feed.appType === '留言' && feed.floor === 2)
+      assert.equal(board.secret, true)
+      assert.equal(board.comments[0].targetNick, '来访的人')
+      assert.match(board.contentText, /图片后的话/)
+      assert.equal(payload.feeds.filter((feed) => feed.archiveSection === 'home').length, 2)
+      assert.equal(await evaluate('!!window.__archiveAttack'), false)
+
+      await open()
+      await evaluate(`document.querySelector('.archive-scope input[value=loaded]').click()`)
+      const homeBefore = await evaluate(
+        'window.archiveQA.calls.filter(call=>call.name==="home"||call.name==="says").length'
+      )
+      await start()
+      await wait('window.archiveQA.results.length === 2')
+      assert.equal(
+        await evaluate(
+          'window.archiveQA.calls.filter(call=>call.name==="home"||call.name==="says").length'
+        ),
+        homeBefore
+      )
+      assert.equal(await evaluate('window.archiveQA.results[1].sections[0].scope'), 'loaded')
+      assert.equal(await evaluate('window.archiveQA.results[1].feeds.length'), 1)
+
+      await open()
+      await select(['friend'])
+      await start()
+      await wait('window.archiveQA.results.length === 3')
+      assert.equal(
+        await evaluate('window.archiveQA.calls.filter(call=>call.name==="friend").length'),
+        1
+      )
+      assert.equal(await evaluate('window.archiveQA.results[2].sections[0].scope'), 'recent')
+
+      await open()
+      await select(['blog'])
+      await evaluate('window.archiveQA.failBlog=true')
+      await start()
+      await wait('!!document.querySelector(".el-message-box")')
+      await evaluate(
+        `${button('保存已读取内容', 'document.querySelector(".el-message-box")')}.click()`
+      )
+      await wait('window.archiveQA.results.length === 4')
+      assert.equal(await evaluate('window.archiveQA.results[3].complete'), false)
+      assert.equal(
+        await evaluate('window.archiveQA.results[3].feeds[0].archiveDocument.complete'),
+        false
+      )
+
+      await evaluate(`(() => {
+        const read=QzoneAPI.getMessageBoard;
+        QzoneAPI.getMessageBoard=async (...args)=>{
+          const response=await read(...args);
+          response.comments.unshift({id:'hidden-board',secret:1,pubtime:'2021-01-01 00:00:00'});
+          response.total++;
+          return response;
+        };
+      })()`)
+      await open()
+      await select(['messageBoard'])
+      await start()
+      await wait('!!document.querySelector(".el-message-box")')
+      await evaluate(
+        `${button('保存已读取内容', 'document.querySelector(".el-message-box")')}.click()`
+      )
+      await wait('window.archiveQA.results.length === 5')
+      assert.equal(await evaluate('window.archiveQA.results[4].sections[0].complete'), false)
+      assert.match(
+        await evaluate('window.archiveQA.results[4].feeds[0].archiveDocument.unavailableReason'),
+        /未返回这条留言的正文/
+      )
+
+      await win.loadURL(
+        process.env.QZONE_SPACE_URL + '/scripts/fixtures/space-archive-controls.html?friend=1'
+      )
+      await wait(
+        'typeof window.archiveQA?.parse === "function" && [...document.querySelectorAll("button")].some(button => button.textContent.includes("离线保存") && !button.disabled)'
+      )
+      await open()
+      assert.deepEqual(
+        await evaluate(
+          `[...document.querySelectorAll('.archive-source-options input')].map(input=>input.value)`
+        ),
+        ['home', 'blog', 'messageBoard']
+      )
+      await evaluate(`${button('取消', 'document.querySelector(".space-archive-dialog")')}.click()`)
+
+      const malicious = await evaluate(
+        `window.archiveQA.parse('<div id="blogDetailDiv" style="text-align:center;color:red;font-size:18px"><p>正文</p><img src="https://a.qpic.cn/one.png"><script>window.__archiveAttack=true</script><iframe src="https://evil.invalid/"></iframe><form><input value="private"></form></div>')`
+      )
+      assert.equal(malicious.complete, false)
+      assert.equal(malicious.media.length, 1)
+      assert.equal(await evaluate('!!window.__archiveAttack'), false)
+
+      const output = path.join(process.env.QZONE_SPACE_PROFILE, 'offline')
+      await fs.mkdir(path.join(output, 'images'), { recursive: true })
+      await fs.mkdir(path.join(output, 'assets'))
+      const snapshot = normalizeFeedArchive(payload)
+      const saved = {}
+      for (const asset of snapshot.assets) {
+        const file = `images/${asset.id}.png`
+        await fs.copyFile(
+          path.join(process.env.QZONE_SPACE_PROFILE, 'media/landscape.png'),
+          path.join(output, file)
+        )
+        saved[asset.id] = { file, width: 800, height: 450 }
+      }
+      const files = buildFeedArchiveFiles(snapshot, saved)
+      await fs.writeFile(path.join(output, 'index.html'), files.html)
+      await fs.writeFile(path.join(output, '动态记录.json'), files.json)
+      await fs.writeFile(path.join(output, 'assets/archive.css'), files.styles)
+      await fs.writeFile(path.join(output, 'assets/archive.js'), feedArchiveScript)
+      const remote = []
+      win.webContents.session.webRequest.onBeforeRequest(
+        { urls: ['http://*/*', 'https://*/*'] },
+        (request, done) => {
+          remote.push(request.url)
+          done({ cancel: true })
+        }
+      )
+      await win.webContents.session.enableNetworkEmulation({ offline: true })
+      for (const width of [375, 768, 1280]) {
+        win.setContentSize(width, 900)
+        await win.loadFile(path.join(output, 'index.html'))
+        await evaluate(
+          `(async()=>{for(const image of [...document.images].filter(image=>image.hasAttribute('src'))){image.loading='eager';await image.decode()}await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))})()`
+        )
+        assert.equal(await evaluate('document.documentElement.scrollWidth>innerWidth+1'), false)
+        await evaluate(
+          `document.querySelector('button[data-section=blog]').click();document.querySelector('.blog-entry>summary').click()`
+        )
+        await wait('document.querySelector(".blog-entry").open')
+        assert.equal(
+          await evaluate(
+            `[...document.querySelectorAll('.feed-card')].filter(card=>!card.hidden).length`
+          ),
+          1
+        )
+        assert.equal(
+          await evaluate(
+            `getComputedStyle(document.querySelector('.archive-document .doc-color-336699')).color`
+          ),
+          'rgb(51, 102, 153)'
+        )
+        assert.equal(
+          await evaluate(
+            `document.querySelector('.blog-entry .archive-document').textContent.includes('图片之后的文字')`
+          ),
+          true
+        )
+        assert.equal(await evaluate('document.documentElement.scrollWidth>innerWidth+1'), false)
+        await evaluate(
+          'new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))'
+        )
+        if (process.env.QZONE_SPACE_SCREENSHOTS)
+          await fs.writeFile(
+            path.join(process.env.QZONE_SPACE_SCREENSHOTS, `space-blog-${width}.png`),
+            (await win.webContents.capturePage()).toPNG()
+          )
+        await evaluate(
+          `document.querySelector('.blog-entry .archive-document [data-view-photo]').click()`
+        )
+        assert.equal(await evaluate('document.querySelector("#photo-viewer").open'), true)
+        await evaluate('document.querySelector("#photo-viewer").close()')
+        await evaluate(`document.querySelector('button[data-section=messageBoard]').click()`)
+        assert.equal(
+          await evaluate(
+            `[...document.querySelectorAll('.archive-board-card')].filter(card=>!card.hidden).length`
+          ),
+          2
+        )
+        assert.equal(
+          await evaluate(`document.querySelector('.board-private').textContent`),
+          '仅彼此可见'
+        )
+        assert.equal(
+          await evaluate(
+            `document.querySelector('.archive-board-card').textContent.includes('第 2 楼')`
+          ),
+          true
+        )
+        assert.equal(await evaluate('document.documentElement.scrollWidth>innerWidth+1'), false)
+        await evaluate(
+          'new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))'
+        )
+        if (process.env.QZONE_SPACE_SCREENSHOTS)
+          await fs.writeFile(
+            path.join(process.env.QZONE_SPACE_SCREENSHOTS, `space-board-${width}.png`),
+            (await win.webContents.capturePage()).toPNG()
+          )
+        await evaluate(`document.querySelector('button[data-section=all]').click()`)
+        assert.equal(
+          await evaluate(
+            `[...document.querySelectorAll('.feed-card')].filter(card=>!card.hidden).length`
+          ),
+          5
+        )
+        assert.equal(await evaluate('!!window.__archiveAttack'), false)
+      }
+      assert.deepEqual(remote, [])
+      assert.deepEqual(errors, [])
+      console.log(
+        'SPACE_ARCHIVE_OK: actual chooser and feed component; current/all scopes, full blogs and board replies, finite friend snapshots, permission failure, three offline viewport sizes, formatting, local photos, zero remote requests and zero console errors'
+      )
+      win.destroy()
+      app.exit(0)
+    } catch (error) {
+      console.error(error)
+      console.error(errors)
+      win.destroy()
+      app.exit(1)
+    }
+  })
+  .catch((error) => {
+    console.error(error)
+    app.exit(1)
+  })

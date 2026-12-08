@@ -3,13 +3,13 @@
     <ModuleHeader :title="activeSourceTitle" :subtitle="headerCountText">
       <template #actions>
         <AppActionButton
-          v-if="activeKey === 'home' && supportsFeedArchive"
+          v-if="supportsFeedArchive"
           ui-size="compact"
           :disabled="archiving || loading"
-          title="保存主页动态的文字、时间和图片，断网也能查看"
-          @click="archiveHomeFeeds"
+          title="选择要保存的空间内容，断网后也能查看"
+          @click="archiveOptionsVisible = true"
         >
-          <FileDown :size="14" />离线归档
+          <FileDown :size="14" />离线保存
         </AppActionButton>
         <AppActionButton
           v-if="totalMediaCount && activeSource.kind !== 'messageBoard'"
@@ -662,18 +662,26 @@
       </div>
     </el-scrollbar>
 
+    <SpaceArchiveDialog
+      v-model="archiveOptionsVisible"
+      :active-key="activeKey"
+      :active-label="activeSourceTitle"
+      :loaded-count="feeds.length"
+      :friend-mode="isFriendContext"
+      @save="archiveSpaceContent"
+    />
     <el-dialog
       :model-value="archiving"
-      title="正在整理主页动态"
+      title="正在整理离线内容"
       width="440px"
       class="ds-dialog"
       :close-on-click-modal="false"
       :before-close="cancelArchiveCollection"
     >
-      <p role="status" aria-live="polite">已读取 {{ archiveCount }} 条动态</p>
+      <p role="status" aria-live="polite">已读取 {{ archiveCount }} 条记录</p>
       <p role="status" aria-live="polite">{{ archiveStage }}</p>
       <p class="archive-collection-hint">
-        会继续读取历史动态、评论、回复和点赞名单。整理完成后，图片、视频、头像和表情会在下载管理中保存，可以暂停或继续。
+        正在整理所选内容。图片、视频、头像和表情随后会在下载管理中保存，可以暂停或继续。
       </p>
       <template #footer><el-button @click="cancelArchiveCollection">取消</el-button></template>
     </el-dialog>
@@ -746,6 +754,19 @@ import {
   normalizeFavoriteTypeCounts
 } from '@renderer/utils/favoriteFilters'
 import { normalizeBlogRecord, safeWebUrl } from '@renderer/utils/blogRecords'
+import SpaceArchiveDialog from './space-archive-dialog.vue'
+import {
+  collectArchiveSection,
+  archiveSectionPayload,
+  archiveSourceOptions,
+  archivePageResult
+} from '@renderer/utils/spaceArchive'
+import {
+  parseArchiveDocument,
+  normalizeArchiveBlogComments,
+  messageArchiveMarkup,
+  archiveProfileFields
+} from '@renderer/utils/archiveDocuments'
 import { messageReplyTarget, mergeMessageBoardPages } from '@renderer/utils/messageBoardRecords'
 import { normalizeShuoshuoComments as normalizeShuoshuoCommentItems } from '@renderer/utils/feedShuoshuoComments'
 import {
@@ -787,6 +808,7 @@ const userStore = useUserStore()
 const privacyStore = usePrivacyStore()
 const downloadStore = useDownloadStore()
 const archiving = ref(false)
+const archiveOptionsVisible = ref(false)
 const supportsFeedArchive = typeof window.QzoneAPI?.download?.startFeedArchive === 'function'
 const archiveCount = ref(0)
 const archiveStage = ref('正在读取历史动态')
@@ -2019,7 +2041,7 @@ const extractAboutMeAction = (doc, raw) => {
   return null
 }
 
-const normalize = (raw) => {
+const normalize = (raw, { sourceKey = activeKey.value } = {}) => {
   const doc = parser.parseFromString(raw.html || '', 'text/html')
   const userLink = doc.querySelector('a[href*="user.qzone.qq.com/"]')
   const parsedUin =
@@ -2124,7 +2146,7 @@ const normalize = (raw) => {
     : APP_TYPE_MAP[appid] || ''
   const plainContent = htmlToPlainText(contentNode)
   const richText = /@\{uin:|\[em\]e\d+\[\/em\]/.test(plainContent) ? plainContent : ''
-  const actionMeta = activeSource.value?.key === 'aboutMe' ? extractAboutMeAction(doc, raw) : null
+  const actionMeta = sourceKey === 'aboutMe' ? extractAboutMeAction(doc, raw) : null
   const feedYear = Number(raw.abstime) ? new Date(Number(raw.abstime) * 1000).getFullYear() : 0
 
   return {
@@ -2146,7 +2168,7 @@ const normalize = (raw) => {
     flag: Number(raw.flag) || 0,
     platformId: feedMeta?.getAttribute('data-platformid') || '',
     appType,
-    yearLabel: activeSource.value?.key === 'lastYear' && feedYear ? `${feedYear} 的今天` : '',
+    yearLabel: sourceKey === 'lastYear' && feedYear ? `${feedYear} 的今天` : '',
     actionText: actionMeta?.text || '',
     actionVerb: actionMeta?.verb || '',
     actionTarget: actionMeta?.target || '',
@@ -2390,7 +2412,7 @@ const normalizeFav = (raw) => {
 
 const normalizeShuoshuoComments = (items = []) => normalizeShuoshuoCommentItems(items, formatTime)
 
-const normalizeShuoshuo = (raw) => {
+const normalizeShuoshuo = (raw, { sourceKey = activeKey.value } = {}) => {
   const uin = String(raw.uin || raw.owner_uin || activeHostUin.value || '')
   const time = Number(
     raw.timer_send_time ||
@@ -2419,7 +2441,7 @@ const normalizeShuoshuo = (raw) => {
     appid: 311,
     typeid: Number(raw.typeid) || 0,
     appType:
-      activeKey.value === 'scheduled'
+      sourceKey === 'scheduled'
         ? '定时说说'
         : media.some((item) => item.type === 'video' || item.is_video)
           ? '视频'
@@ -2565,6 +2587,8 @@ const normalizeMessageReply = (reply, parentId) => {
     uin: String(reply?.uin || reply?.owner_uin || ''),
     author: decodeHtmlText(reply?.nickname || reply?.nick || reply?.name || ''),
     text: content.text,
+    media: content.media,
+    publishedAt: time,
     time: time ? formatTime(time) : '',
     targetUin: target.uin,
     targetName: decodeHtmlText(target.name)
@@ -2602,6 +2626,7 @@ const normalizeMessageBoard = (raw, meta = {}) => {
     contentText: content.text,
     contentParts: content.parts,
     contentHtml: '',
+    archiveMarkup: raw.ubbContent || raw.htmlContent || '',
     media: content.media,
     images: content.media.map((item) => item.origin || item.thumb),
     likeCount: 0,
@@ -3327,146 +3352,358 @@ const copyFeedContent = async (feed) => {
 }
 
 // ============= 下载 =============
-const archiveHomeFeeds = async () => {
+const collectHomeArchiveSection = async ({ hostUin, friendMode, signal, onProgress }) => {
+  const auth = friendMode ? { skipAuthCheck: true } : undefined
+  let result = { feeds: [], complete: false, warnings: [] }
+  try {
+    result = await collectHomeArchive({
+      load: (page) => window.QzoneAPI.getHomeFeeds({ hostUin, ...page }, auth),
+      normalize: (raw) => (isJunk(raw) ? null : normalize(raw, { sourceKey: 'home' })),
+      signal,
+      onProgress
+    })
+  } catch (error) {
+    signal.throwIfAborted()
+    result.warnings.push(`主页动态：${error.message || '暂未读取完整'}`)
+  }
+  try {
+    const history = await collectShuoshuoArchive({
+      load: (page) => window.QzoneAPI.getShuoshuo({ targetUin: hostUin, ...page }, auth),
+      normalize: (raw) => ({
+        ...normalizeShuoshuo(raw, { sourceKey: 'home' }),
+        archiveNeedsDetail: Boolean(Number(raw.has_more_con)),
+        archivePostId: raw.tid
+      }),
+      signal,
+      onProgress: ({ count }) => onProgress({ count: result.feeds.length + count })
+    })
+    const warnings = await expandArchiveLongText(history.feeds, {
+      signal,
+      load: (tid) => window.QzoneAPI.getShuoshuoDetail({ targetUin: hostUin, tid }, auth)
+    })
+    result.feeds = mergeArchiveFeeds(result.feeds, history.feeds)
+    result.complete = result.complete && history.complete && !warnings.length
+    result.warnings.push(...history.warnings, ...warnings)
+  } catch (error) {
+    signal.throwIfAborted()
+    result.complete = false
+    result.warnings.push(`历史说说：${error.message || '暂未读取完整'}`)
+  }
+  return result
+}
+
+const archiveSpaceContent = async ({ scope, keys }) => {
   if (archiving.value) return
-  archiving.value = true
-  archiveCount.value = 0
-  archiveStage.value = '正在读取历史动态'
-  const controller = new AbortController()
-  archiveController = controller
   const hostUin = activeHostUin.value
   const friendMode = isFriendContext.value
+  const available = archiveSourceOptions({ friendMode })
+  const chosen = keys.map((key) => available.find((source) => source.key === key)).filter(Boolean)
+  if (!chosen.length) return
+  const activeAtStart = activeKey.value
+  const activeLabelAtStart = activeSourceTitle.value
+  const loaded = JSON.parse(
+    JSON.stringify(
+      feeds.value.map((feed) => ({
+        ...feed,
+        actionIcon: undefined,
+        likers: allLikers(feed),
+        likeCount: likeTotal(feed),
+        inlineComments: commentsByTid[commentKey(feed)]?.comments || feed.inlineComments
+      }))
+    )
+  )
+  archiving.value = true
+  archiveCount.value = 0
+  archiveStage.value = '正在准备离线内容'
+  const controller = new AbortController()
+  archiveController = controller
+  const sections = []
+  let ownerName = friendMode ? '' : userStore.userInfo?.nick || userStore.userInfo?.nickname || ''
+  let ownerFields = []
+  const beforePage = async () => {
+    if (hostUin !== activeHostUin.value) controller.abort()
+    controller.signal.throwIfAborted()
+    await new Promise((resolve) => setTimeout(resolve, 180))
+    controller.signal.throwIfAborted()
+  }
   try {
-    const result = await collectHomeArchive({
-      load: (page) =>
-        window.QzoneAPI.getHomeFeeds(
-          { hostUin, ...page },
-          friendMode ? { skipAuthCheck: true } : undefined
-        ),
-      normalize: (raw) => (isJunk(raw) ? null : normalize(raw)),
-      signal: controller.signal,
-      onProgress: ({ count }) => {
-        archiveCount.value = count
-      }
-    })
     try {
-      const history = await collectShuoshuoArchive({
-        load: (page) =>
-          window.QzoneAPI.getShuoshuo(
-            { targetUin: hostUin, ...page },
-            friendMode ? { skipAuthCheck: true } : undefined
-          ),
-        normalize: (raw) => ({
-          ...normalizeShuoshuo(raw),
-          archiveNeedsDetail: Boolean(Number(raw.has_more_con)),
-          archivePostId: raw.tid
-        }),
-        signal: controller.signal,
-        onProgress: ({ count }) => {
-          archiveCount.value = result.feeds.length + count
-        }
-      })
-      const warnings = await expandArchiveLongText(history.feeds, {
-        signal: controller.signal,
-        load: (tid) =>
-          window.QzoneAPI.getShuoshuoDetail(
-            { targetUin: hostUin, tid },
-            friendMode ? { skipAuthCheck: true } : undefined
-          )
-      })
-      result.feeds = mergeArchiveFeeds(result.feeds, history.feeds)
-      result.complete = result.complete && history.complete && !warnings.length
-      result.warnings.push(...history.warnings, ...warnings)
+      const card = await window.QzoneAPI.getPersonalCard(
+        { targetUin: hostUin },
+        { skipAuthCheck: friendMode, background: true }
+      )
+      const data = card?.data || card || {}
+      ownerName = data.nickname || data.nick || ownerName
+      ownerFields = archiveProfileFields(data)
     } catch {
-      if (controller.signal.aborted) return
-      result.complete = false
-      result.warnings.push('较早的历史说说暂未读取完整，请稍后重新归档。')
-    }
-    if (controller.signal.aborted) return
-    if (!result.feeds.length) {
-      ElMessage.info('当前没有可归档的主页动态')
-      return
-    }
-    archiveCount.value = result.feeds.length
-    const beforePage = async () => {
-      if (hostUin !== activeHostUin.value) controller.abort()
-      controller.signal.throwIfAborted()
-      await new Promise((resolve) => setTimeout(resolve, 180))
       controller.signal.throwIfAborted()
     }
-    const interactions = await collectArchiveInteractions(result.feeds, {
-      signal: controller.signal,
-      onProgress: ({ count, total }) => {
-        archiveStage.value = `正在保存评论与点赞名单 ${count}/${total}`
-      },
-      readLikers: async (feed, initial, onPage) => {
-        return collectAllLikers({
-          initial,
-          expected: feed.likeCount,
-          // 列表的点赞数可能滞后，归档时仍核对官方详情首屏。
-          refreshInitial: true,
-          onPage,
-          requestPage: async (cursor) => {
-            await beforePage()
-            return fetchLikerPage(feed, cursor)
-          }
-        })
-      },
-      readComments: async (feed, initial, onPage) => {
-        const authOption =
-          normalizeQzoneUin(feed.uin) !== selfUin.value ? { skipAuthCheck: true } : undefined
-        const postId = feed.archivePostId || feed.tid
-        let current = initial
-        const update = (items) => {
-          current = items
-          onPage(items)
-        }
-        if (Number(feed.appid) === 311 && /^[\w-]+$/.test(String(postId))) {
-          try {
-            const loaded = await loadShuoshuoComments(
-              { ...feed, tid: postId },
-              current,
-              authOption,
-              update,
-              beforePage
-            )
-            if (loaded.complete) return loaded
-            current = loaded.comments
-          } catch {
-            controller.signal.throwIfAborted()
-          }
-        }
-        return loadHtmlFeedComments(feed, current, authOption, update, beforePage)
+    for (const definition of chosen) {
+      await beforePage()
+      const source = sources.value.find((item) => item.key === definition.key)
+      if (!source) continue
+      archiveStage.value = `正在读取${definition.label}`
+      const previousCount = sections.reduce((sum, section) => sum + section.feeds.length, 0)
+      const onProgress = ({ count }) => {
+        archiveCount.value = previousCount + count
       }
-    })
-    result.interactionsComplete = interactions.complete
-    result.warnings.push(...interactions.warnings)
-    if (!result.complete || !interactions.complete) {
+      let section
+      if (
+        scope === 'loaded' ||
+        (definition.recentOnly && activeAtStart === source.key && loaded.length)
+      ) {
+        section = {
+          key: source.key,
+          label: scope === 'loaded' ? activeLabelAtStart : definition.label,
+          scope: 'loaded',
+          feeds: loaded,
+          complete: true,
+          warnings: []
+        }
+      } else if (source.key === 'home') {
+        section = {
+          key: 'home',
+          label: definition.label,
+          scope: 'history',
+          ...(await collectHomeArchiveSection({
+            hostUin,
+            friendMode,
+            signal: controller.signal,
+            onProgress
+          }))
+        }
+      } else {
+        const initialPager = {
+          ...source.initialPager(),
+          ...(source.key === 'fav' ? { type: 0 } : {})
+        }
+        section = await collectArchiveSection({
+          key: source.key,
+          label: definition.label,
+          scope: definition.recentOnly ? 'recent' : 'history',
+          initialPager,
+          signal: controller.signal,
+          onProgress,
+          load: async (pager) => {
+            await beforePage()
+            const response = await source.load(pager)
+            return archivePageResult(source.key, response, pager, {
+              pageSize: PAGE_SIZE,
+              minYear: LAST_YEAR_MIN
+            })
+          },
+          normalize: (raw, meta) => {
+            if (source.kind === 'messageBoard') return normalizeMessageBoard(raw, meta)
+            if (source.kind === 'blog')
+              return normalizeBlogRecord(raw, { hostUin, name: ownerName, avatarUrl, formatTime })
+            if (source.key === 'fav') return normalizeFav(raw)
+            if (source.kind === 'shuoshuo') return normalizeShuoshuo(raw, { sourceKey: source.key })
+            return isJunk(raw) && !(source.key === 'lastYear' && raw?.html)
+              ? null
+              : normalize(raw, { sourceKey: source.key })
+          },
+          merge: (previous, incoming) =>
+            previous?.replies
+              ? { ...incoming, replies: mergeCommentRoots(previous.replies, incoming.replies) }
+              : incoming
+        })
+      }
+      for (const [index, feed] of section.feeds.entries()) {
+        controller.signal.throwIfAborted()
+        if (source.kind === 'messageBoard') {
+          const document = parseArchiveDocument(messageArchiveMarkup(feed.archiveMarkup), {
+            fragment: true
+          })
+          const unavailable = !feed.uin && !document.text && !document.media.length
+          feed.archiveDocument = {
+            kind: 'messageBoard',
+            complete: document.complete && !unavailable,
+            blocks: document.blocks,
+            unavailableReason: unavailable
+              ? '官方未返回这条留言的正文，当前账号可能无权查看。已保留可见楼层和时间。'
+              : ''
+          }
+          feed.contentText = document.text
+          feed.media = document.media
+          feed.inlineComments = (feed.replies || []).map((reply) => ({
+            ...reply,
+            targetNick: reply.targetName,
+            responses: reply.responses || []
+          }))
+          feed.commentsFetchable = false
+          feed.commentsComplete = true
+          feed.likerFetchable = false
+          feed.likeListComplete = true
+          if (!document.complete || unavailable) {
+            section.complete = false
+            section.warnings.push(
+              unavailable
+                ? `第 ${feed.floor || index + 1} 楼留言未返回可见正文，已保留楼层和时间。`
+                : `第 ${feed.floor || index + 1} 楼留言包含暂不能离线保存的外部内容，已保留其他内容。`
+            )
+          }
+        } else if (source.kind === 'blog') {
+          archiveStage.value = `正在保存日志全文 ${index + 1}/${section.feeds.length}`
+          try {
+            await beforePage()
+            const detail = await window.QzoneAPI.getBlogDetail(
+              { hostUin, blogId: feed.archivePostId },
+              friendMode ? { skipAuthCheck: true } : undefined
+            )
+            if (Number(detail?.code) !== 0) throw new Error(detail?.message || '正文暂不可读取')
+            const document = parseArchiveDocument(detail.html, { fragment: detail.fragment })
+            feed.archiveDocument = {
+              ...feed.archiveDocument,
+              kind: 'blog',
+              complete: document.complete,
+              blocks: document.blocks
+            }
+            feed.contentText = document.text
+            feed.media = document.media
+            if (!document.complete) throw new Error('包含暂不能离线保存的外部媒体')
+          } catch (error) {
+            controller.signal.throwIfAborted()
+            section.complete = false
+            section.warnings.push(
+              `日志《${feed.archiveDocument?.title || '未命名日志'}》：${error.message || '全文未读取完整'}。已保留可读取部分。`
+            )
+          }
+          feed.likeUnikey = `http://user.qzone.qq.com/${hostUin}/blog/${feed.archivePostId}`
+          feed.likerFetchable = true
+          feed.commentsFetchable = true
+          feed.topicId = `${hostUin}_${feed.archivePostId}`
+        } else if (source.key === 'scheduled') {
+          feed.commentsFetchable = false
+          feed.commentsComplete = true
+          feed.likerFetchable = false
+          feed.likeListComplete = true
+        }
+      }
+      const interactions = await collectArchiveInteractions(section.feeds, {
+        signal: controller.signal,
+        onProgress: ({ count, total }) => {
+          archiveStage.value = `正在保存${definition.label}的评论与点赞 ${count}/${total}`
+        },
+        readLikers: (feed, initial, onPage) =>
+          collectAllLikers({
+            initial,
+            expected: feed.likeCount,
+            refreshInitial: true,
+            onPage,
+            requestPage: async (cursor) => {
+              await beforePage()
+              return fetchLikerPage(feed, cursor)
+            }
+          }),
+        readComments: async (feed, initial, onPage) => {
+          const auth =
+            normalizeQzoneUin(feed.uin) !== selfUin.value ? { skipAuthCheck: true } : undefined
+          const postId = feed.archivePostId || feed.tid
+          if (feed.isBlog) {
+            let contentComplete = true
+            const result = await collectAllComments({
+              initial,
+              expected: feed.cmtCount,
+              onPage,
+              pageSize: 50,
+              requestPage: async (start, num) => {
+                await beforePage()
+                const response = await window.QzoneAPI.getBlogComments(
+                  { hostUin, blogId: postId, start, num },
+                  auth
+                )
+                if (response?.valid === false) throw new Error('日志评论未读取完整')
+                const page = normalizeArchiveBlogComments(response.comments, formatTime)
+                contentComplete &&= page.complete
+                return {
+                  ...response,
+                  comments: page.comments
+                }
+              }
+            })
+            return { ...result, complete: result.complete && contentComplete }
+          }
+          let current = initial
+          const update = (items) => {
+            current = items
+            onPage(items)
+          }
+          if (Number(feed.appid) === 311 && /^[\w-]+$/.test(String(postId))) {
+            try {
+              const result = await loadShuoshuoComments(
+                { ...feed, tid: postId },
+                current,
+                auth,
+                update,
+                beforePage
+              )
+              if (result.complete) return result
+              current = result.comments
+            } catch {
+              controller.signal.throwIfAborted()
+            }
+          }
+          return loadHtmlFeedComments(feed, current, auth, update, beforePage)
+        }
+      })
+      section.interactionsComplete = interactions.complete
+      section.warnings.push(...interactions.warnings)
+      sections.push(section)
+      archiveCount.value = sections.reduce((sum, item) => sum + item.feeds.length, 0)
+    }
+    controller.signal.throwIfAborted()
+    const warnings = [...new Set(sections.flatMap((section) => section.warnings))]
+    const complete = sections.every((section) => section.complete && section.interactionsComplete)
+    if (!complete)
       await ElMessageBox.confirm(
-        `已读取 ${result.feeds.length} 条动态，部分动态或互动信息暂未读全。是否先保存可读取的内容？`,
+        `部分内容暂未读取完整，已整理 ${archiveCount.value} 条记录。是否先保存可读取的内容？`,
         '部分内容未读全',
         { confirmButtonText: '保存已读取内容', cancelButtonText: '暂不保存', type: 'warning' }
       )
-    }
-    if (controller.signal.aborted || hostUin !== activeHostUin.value) return
-    const archive = await window.QzoneAPI.download.startFeedArchive({
-      title: friendMode ? '好友主页动态' : '我的主页动态',
-      ownerName: result.feeds[0]?.name || '',
+    controller.signal.throwIfAborted()
+    if (hostUin !== activeHostUin.value) return
+    if (!ownerName && sections.some((section) => section.key === 'home'))
+      ownerName =
+        sections
+          .find((section) => section.key === 'home')
+          .feeds.find((feed) => normalizeQzoneUin(feed.uin) === hostUin)?.name || ''
+    const payload = {
+      title: friendMode ? '好友空间' : '我的空间',
+      ownerName: ownerName || hostUin,
       ownerUin: hostUin,
       ownerAvatar: avatarUrl(hostUin),
-      ...result,
-      feeds: result.feeds.map(feedArchivePayload)
-    })
+      ownerFields,
+      ownerDescription: ownerFields.find((field) => field.label === '签名')?.value || '',
+      complete,
+      interactionsComplete: sections.every((section) => section.interactionsComplete),
+      warnings,
+      sections: sections.map(
+        ({ key, label, scope, complete, interactionsComplete, total, warnings }) => ({
+          key,
+          label,
+          scope,
+          complete: complete && interactionsComplete,
+          total,
+          warnings
+        })
+      ),
+      feeds: sections.flatMap((section) => archiveSectionPayload(section, feedArchivePayload))
+    }
+    const archive = await window.QzoneAPI.download.startFeedArchive(
+      JSON.parse(JSON.stringify(payload))
+    )
     if (!archive?.taskId) throw new Error(archive?.error || '归档任务没有创建成功')
     if (controller.signal.aborted) {
       await window.QzoneAPI.download.deleteTask({ taskId: archive.taskId, deleteFile: true })
       return
     }
     downloadStore.showDownloadManager = true
-    ElMessage.success(`已整理 ${archive.feedCount} 条动态，正在保存本地媒体与表情`)
+    ElMessage.success(
+      `已整理 ${sections.length} 个栏目、${archive.feedCount} 条记录，正在保存到本地`
+    )
   } catch (error) {
     if (controller.signal.aborted || error === 'cancel' || error === 'close') return
-    ElMessage.error(`归档失败：${error.message || '请稍后重试'}`)
+    ElMessage.error(`离线保存失败：${error.message || '请稍后重试'}`)
   } finally {
     if (archiveController === controller) {
       archiving.value = false

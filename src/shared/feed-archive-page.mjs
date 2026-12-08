@@ -1,5 +1,7 @@
 import { escapeArchiveHtml as safe, renderArchiveText } from './feed-archive-text.mjs'
 import { renderArchiveSocial, archiveSocialStyle } from './feed-archive-social.mjs'
+import { renderArchiveDocumentCard } from './archive-document-card.mjs'
+import { archiveDocumentStyle } from './archive-document.mjs'
 
 const star =
   '<svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="m16 1 4.6 9.8L31 12.2l-7.6 7.4L25.2 30 16 25.1 6.8 30l1.8-10.4L1 12.2l10.4-1.4Z"/><path fill="#fff" d="M10 11.2h13l-8.1 8.2h7.5l-1.2 2.9H9.1l8.4-8.4H9Z"/></svg>'
@@ -27,6 +29,8 @@ export function renderFeedArchivePage({
   counts,
   formatDate
 }) {
+  const sections = snapshot.sections || []
+  const recordType = sections.length ? '记录' : '动态'
   const rich = (value) => renderArchiveText(value, emojiFiles)
   const label = (value) =>
     String(value || '')
@@ -52,6 +56,8 @@ export function renderFeedArchivePage({
         : `${media.file ? `<img class="video-cover" src="${media.file}" alt="视频封面" loading="lazy" decoding="async">` : ''}<p class="media-unavailable">视频暂未保存，请在客户端重试归档</p>`
     }</figure>`
   const card = (record, index) => {
+    if (record.kind === 'blog' || record.kind === 'messageBoard')
+      return renderArchiveDocumentCard({ record, index, rich, avatar, photoLink, videoPlayer })
     const photoCount = record.media.filter((media) => !media.video).length
     const pictures = record.media
       .map((media, position) =>
@@ -68,13 +74,13 @@ export function renderFeedArchivePage({
       [record.fwdCount, '转发'],
       [record.viewCount, '浏览']
     ].filter(([value]) => Number.isFinite(value) && value > 0)
-    return `<article class="feed-card" id="feed-${index}" data-say="${record.kind === 'say'}" data-photos="${photoCount > 0}" data-video="${record.media.some((media) => media.video)}"><header class="feed-header">${avatar(record.avatar, record.author)}<div class="feed-author"><strong>${rich(record.author)}${record.isTop ? '<small class="archive-top">置顶</small>' : ''}</strong><div class="feed-meta"><time${record.publishedAt ? ` datetime="${new Date(record.publishedAt).toISOString()}"` : ''}>${safe(record.time)}</time>${record.deviceName ? `<span>来自 ${rich(record.deviceName)}</span>` : ''}</div></div>${record.type ? `<span class="feed-type">${safe(record.type)}</span>` : ''}</header>${record.actionText ? `<p class="feed-action">${rich(record.actionText)}</p>` : ''}${record.linkCard ? `<aside class="archive-link">${record.linkCard.thumbnail ? `<img src="${record.linkCard.thumbnail}" alt="分享链接的封面" loading="lazy" decoding="async">` : ''}<div><strong>${rich(record.linkCard.title)}</strong>${record.linkCard.description ? `<p>${rich(record.linkCard.description)}</p>` : ''}${record.linkCard.source ? `<p>${rich(record.linkCard.source)}</p>` : ''}${record.linkCard.url ? `<p class="link-address">${safe(record.linkCard.url)}</p>` : ''}</div></aside>` : ''}${record.richContent || record.content ? `<div class="feed-content">${rich(record.richContent || record.content)}</div>` : ''}${pictures ? `<div class="feed-media count-${photoCount}">${pictures}</div>` : ''}${stats.length ? `<footer class="feed-stats" aria-label="归档时的互动统计">${stats.map(([value, label]) => `<span>${label} ${value.toLocaleString('zh-CN')}</span>`).join('')}</footer>` : ''}${renderArchiveSocial({ record, rich, avatar, photoLink })}</article>`
+    return `<article class="feed-card" id="feed-${index}" data-section="${safe(record.section || '')}" data-say="${record.kind === 'say'}" data-photos="${photoCount > 0}" data-video="${record.media.some((media) => media.video)}"><header class="feed-header">${avatar(record.avatar, record.author)}<div class="feed-author"><strong>${rich(record.author)}${record.isTop ? '<small class="archive-top">置顶</small>' : ''}</strong><div class="feed-meta"><time${record.publishedAt ? ` datetime="${new Date(record.publishedAt).toISOString()}"` : ''}>${safe(record.time)}</time>${record.deviceName ? `<span>来自 ${rich(record.deviceName)}</span>` : ''}</div></div>${record.type ? `<span class="feed-type">${safe(record.type)}</span>` : ''}</header>${record.actionText ? `<p class="feed-action">${rich(record.actionText)}</p>` : ''}${record.linkCard ? `<aside class="archive-link">${record.linkCard.thumbnail ? `<img src="${record.linkCard.thumbnail}" alt="分享链接的封面" loading="lazy" decoding="async">` : ''}<div><strong>${rich(record.linkCard.title)}</strong>${record.linkCard.description ? `<p>${rich(record.linkCard.description)}</p>` : ''}${record.linkCard.source ? `<p>${rich(record.linkCard.source)}</p>` : ''}${record.linkCard.url ? `<p class="link-address">${safe(record.linkCard.url)}</p>` : ''}</div></aside>` : ''}${record.richContent || record.content ? `<div class="feed-content">${rich(record.richContent || record.content)}</div>` : ''}${pictures ? `<div class="feed-media count-${photoCount}">${pictures}</div>` : ''}${stats.length ? `<footer class="feed-stats" aria-label="归档时的互动统计">${stats.map(([value, label]) => `<span>${label} ${value.toLocaleString('zh-CN')}</span>`).join('')}</footer>` : ''}${renderArchiveSocial({ record, rich, avatar, photoLink })}</article>`
   }
   let recordIndex = 0
   const timeline = [...years]
     .map(
       ([year, group]) =>
-        `<section class="year-group" id="${group.id}" data-year="${safe(year)}"><h2 class="year-heading">${safe(year)}<span>${group.records.length} 条动态</span></h2>${group.records.map((record) => card(record, ++recordIndex)).join('\n')}</section>`
+        `<section class="year-group" id="${group.id}" data-year="${safe(year)}"><h2 class="year-heading">${safe(year)}<span>${group.records.length} 条${recordType}</span></h2>${group.records.map((record) => card(record, ++recordIndex)).join('\n')}</section>`
     )
     .join('\n')
   const yearsNav = [...years]
@@ -83,13 +89,32 @@ export function renderFeedArchivePage({
         `<a href="#${group.id}" data-year-link="${group.id}">${safe(year)}<small>${group.records.length}</small></a>`
     )
     .join('')
+  const sectionNavigation = sections.length
+    ? sections
+        .map(
+          (section, index) =>
+            `<button type="button" data-section="${safe(section.key)}" class="${index === 0 ? 'is-active' : ''}" aria-pressed="${index === 0}">${safe(section.label)}</button>`
+        )
+        .join('') +
+      (sections.length > 1
+        ? '<button type="button" data-section="all" aria-pressed="false">全部内容</button>'
+        : '')
+    : ''
+  const sectionStatus = sections
+    .map(
+      (section) =>
+        `<div data-section-info="${safe(section.key)}" class="archive-section-status" hidden><p>${safe(section.label)} · ${section.scope === 'loaded' ? '已加载内容快照' : section.scope === 'recent' ? '最近一页快照' : 'QQ 空间当前可读取的记录'} · ${records.filter((record) => record.section === section.key).length} 条${section.complete ? '' : '（未读全）'}</p>${(section.warnings || []).map((warning) => `<p>${safe(warning)}</p>`).join('')}</div>`
+    )
+    .join('')
+  const mediaFilters =
+    '<div class="archive-media-filters" aria-label="筛选当前栏目"><button type="button" data-filter="all" class="is-active" aria-pressed="true">全部</button><button type="button" data-filter="say" aria-pressed="false">说说</button><button type="button" data-filter="photos" aria-pressed="false">含图片</button><button type="button" data-filter="video" aria-pressed="false">含视频</button></div>'
   const title = owner.name ? `${archiveTitleName(owner.name)}的QQ空间` : snapshot.title
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'"><title>${safe(title)} · 本地归档</title><link rel="stylesheet" href="assets/archive.css"><script src="assets/archive.js" defer></script></head>
 <body id="top"><header class="site-bar"><div class="site-bar-inner"><a class="qzone-logo" href="#top">${star}<span>QQ空间</span></a><a class="home-link" href="#feed-list">我的主页</a><span class="offline-badge"><i></i>本地归档</span></div></header>
 <div class="space-cover"><svg class="cover-sky" viewBox="0 0 1600 340" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path fill="#e4f4fd" d="M0 10H1600V170Q1350 125 1160 210T730 190T300 170T0 200Z"/><path fill="#ceeafb" d="M0 175Q160 130 320 210T680 190T1040 205T1600 180V340H0Z"/><g fill="#fff" opacity=".8"><path d="m1170 30 18 40 44 5-32 30 9 43-39-22-39 22 8-43-31-30 44-5Z"/><path d="m1191 76-38 30h32l-12 20 37-31h-31Z" fill="#c5e7fa"/><path d="M125 93c0-17 22-23 31-13 9-28 49-21 47 8 28-5 31 28 8 29h-72c-22 0-29-23-14-24ZM1350 180c-2-20 24-31 37-18 9-23 44-17 45 8 20-1 25 25 5 29h-73c-19-1-26-16-14-19Z"/></g></svg><div class="space-cover-inner"><div class="space-title"><h1>${rich(owner.name || snapshot.ownerName || '我的空间')}的QQ空间</h1><p>${owner.uin ? `http://${safe(owner.uin)}.qzone.qq.com` : '记录生活里的每一个瞬间'}</p></div><div class="space-identity">${avatar(owner.avatar, owner.name, 'owner-avatar')}<div><strong>${rich(owner.name || snapshot.ownerName || '我的空间')}</strong>${owner.description ? `<p>${rich(owner.description)}</p>` : ''}</div></div></div></div>
-<nav class="space-nav" aria-label="归档内容"><div class="space-nav-inner"><button type="button" data-filter="all" class="is-active" aria-pressed="true">主页</button><button type="button" data-filter="say" aria-pressed="false">说说</button><button type="button" data-filter="photos" aria-pressed="false">相册</button><button type="button" data-filter="video" aria-pressed="false">视频</button></div></nav>
-<div class="archive-body"><aside class="profile-column"><section class="profile-stats" aria-label="本次归档统计"><div><strong>${records.length}</strong><span>动态</span></div><div><strong>${counts.photos}</strong><span>图片</span></div><div><strong>${counts.videos}</strong><span>视频</span></div></section><section class="side-card"><h2>个人档</h2><div class="profile-name">${rich(owner.name || snapshot.ownerName || '我的空间')}</div>${owner.uin ? `<p class="profile-uin">QQ ${safe(owner.uin)}</p>` : ''}<p>归档于 ${safe(formatDate(snapshot.createdAt))}</p><p>${records.length} 条动态 · ${counts.photos} 张图片</p><a class="record-download" href="动态记录.json" download>${icon('download')}下载动态记录</a></section>${
+<nav class="space-nav${sections.length ? ' section-tabs' : ''}" aria-label="归档内容"><div class="space-nav-inner">${sectionNavigation || `<button type="button" data-filter="all" class="is-active" aria-pressed="true">主页</button><button type="button" data-filter="say" aria-pressed="false">说说</button><button type="button" data-filter="photos" aria-pressed="false">相册</button><button type="button" data-filter="video" aria-pressed="false">视频</button>`}</div></nav>
+<div class="archive-body"><aside class="profile-column"><section class="profile-stats" aria-label="本次归档统计"><div><strong>${records.length}</strong><span>${sections.length ? '记录' : '动态'}</span></div><div><strong>${counts.photos}</strong><span>图片</span></div><div><strong>${counts.videos}</strong><span>视频</span></div></section><section class="side-card"><h2>个人档</h2><div class="profile-name">${rich(owner.name || snapshot.ownerName || '我的空间')}</div>${owner.uin ? `<p class="profile-uin">QQ ${safe(owner.uin)}</p>` : ''}<p>归档于 ${safe(formatDate(snapshot.createdAt))}</p><p>${records.length} 条记录 · ${counts.photos} 张图片</p>${(owner.fields || []).map((field) => `<div class="profile-field"><strong>${safe(field.label)}</strong> ${rich(field.value)}</div>`).join('')}<a class="record-download" href="动态记录.json" download>${icon('download')}下载${sections.length ? '空间' : '动态'}记录</a></section>${
     photos.length
       ? `<section class="side-card recent-photos"><h2>相册<button type="button" data-filter="photos">查看全部</button></h2><div class="photo-preview">${photos
           .slice(0, 4)
@@ -100,7 +125,7 @@ export function renderFeedArchivePage({
           .join('')}</div></section>`
       : ''
   }<p class="archive-credit">由企鹅相册保存到本地<br>移动时请保留整个归档文件夹</p></aside>
-<main id="feed-list" class="feed-column"><div class="feed-toolbar"><h2>全部动态 <span id="feed-counter">${records.length}</span></h2><label class="archive-search">${icon('search')}<input type="search" id="archive-search" placeholder="搜索动态" aria-label="搜索归档动态" autocomplete="off"></label></div>${warnings.length ? `<details class="archive-notice"><summary>归档说明 <span>${warnings.length}</span></summary>${warnings.map((warning) => `<p>${safe(warning)}</p>`).join('')}</details>` : ''}<p class="archive-progress">已保存 ${counts.downloadedPhotos} / ${counts.photos} 张图片${counts.videos ? ` · ${counts.downloadedVideos} / ${counts.videos} 个视频` : ''}${counts.emojis ? ` · ${counts.downloadedEmojis} / ${counts.emojis} 个表情` : ''}</p>${timeline}<p class="archive-empty" id="archive-empty" hidden>没有找到匹配的动态</p><div class="timeline-end"><span></span>${snapshot.complete ? '已显示本次归档的全部动态' : '已显示本次成功读取的动态'}<span></span></div></main><nav class="year-nav" aria-label="按年份查看"><a href="#top" class="year-nav-top">最近</a>${yearsNav}<a href="#top" class="back-top">回到顶部 ↑</a></nav></div>
+<main id="feed-list" class="feed-column"><div class="feed-toolbar"><h2>全部动态 <span id="feed-counter">${records.length}</span></h2><label class="archive-search">${icon('search')}<input type="search" id="archive-search" placeholder="${sections.length ? '搜索离线内容' : '搜索动态'}" aria-label="搜索归档内容" autocomplete="off"></label></div>${warnings.length ? `<details class="archive-notice"><summary>归档说明 <span>${warnings.length}</span></summary>${warnings.map((warning) => `<p>${safe(warning)}</p>`).join('')}</details>` : ''}<p class="archive-progress">已保存 ${counts.downloadedPhotos} / ${counts.photos} 张图片${counts.videos ? ` · ${counts.downloadedVideos} / ${counts.videos} 个视频` : ''}${counts.emojis ? ` · ${counts.downloadedEmojis} / ${counts.emojis} 个表情` : ''}</p>${sections.length ? mediaFilters + sectionStatus : ''}${timeline}<p class="archive-empty" id="archive-empty" hidden>没有找到匹配的${recordType}</p><div class="timeline-end"><span></span>${snapshot.complete ? `已显示本次归档的全部${recordType}` : `已显示本次成功读取的${recordType}`}<span></span></div></main><nav class="year-nav" aria-label="按年份查看"><a href="#top" class="year-nav-top">最近</a>${yearsNav}<a href="#top" class="back-top">回到顶部 ↑</a></nav></div>
 <dialog id="photo-viewer" class="photo-viewer" aria-label="查看归档照片"><button type="button" class="viewer-close" data-viewer-close aria-label="关闭图片">${icon('close')}</button><button type="button" class="viewer-prev" data-viewer-prev aria-label="上一张">${icon('left')}</button><div class="viewer-body"><img id="viewer-image" alt="归档照片"><div class="viewer-bottom"><span id="viewer-caption"></span><span id="viewer-position"></span><a id="viewer-original" download>保存原图</a></div><div class="viewer-thumbs" aria-label="本条动态的图片" hidden></div></div><button type="button" class="viewer-next" data-viewer-next aria-label="下一张">${icon('right')}</button></dialog></body></html>`
 }
 
@@ -115,31 +140,46 @@ export const feedArchiveScript = `(() => {
   const tabs = [...document.querySelectorAll('[data-filter]')];
   const search = document.querySelector('#archive-search');
   const heading = document.querySelector('.feed-toolbar h2');
+  const sectionTabs = [...document.querySelectorAll('button[data-section]')];
+  let section = sectionTabs[0]?.dataset.section || 'all';
   let filter = 'all';
   function apply() {
     const needle = search.value.trim().toLocaleLowerCase();
     let count = 0;
     for (const card of cards) {
-      const matches = filter === 'all' || card.dataset[filter] === 'true';
+      const matches = (section === 'all' || card.dataset.section === section) && (filter === 'all' || card.dataset[filter] === 'true');
       card.hidden = !matches || (!!needle && !card.textContent.toLocaleLowerCase().includes(needle));
       if (card.hidden) card.querySelectorAll('video').forEach(video => video.pause());
       if (!card.hidden) count++;
     }
     for (const group of groups) {
-      const visible = [...group.querySelectorAll('.feed-card')].some(card => !card.hidden);
+      const visible = [...group.querySelectorAll('.feed-card')].filter(card => !card.hidden).length;
       group.hidden = !visible;
+      group.querySelector('.year-heading span').textContent = visible + ' 条' + (sectionTabs.length ? '记录' : '动态');
       const link = document.querySelector('[data-year-link="' + group.id + '"]');
-      if (link) link.hidden = !visible;
+      if (link) { link.hidden = !visible; link.querySelector('small').textContent = visible; }
     }
-    const label = {all:'全部动态',say:'我的说说',photos:'相册动态',video:'视频动态'}[filter];
+    const sectionLabel = sectionTabs.find(tab => tab.dataset.section === section)?.textContent;
+    const label = sectionLabel || {all:'全部动态',say:'我的说说',photos:'相册动态',video:'视频动态'}[filter];
     heading.replaceChildren(document.createTextNode(label + ' '));
     const counter = document.createElement('span'); counter.id = 'feed-counter'; counter.textContent = count;
     heading.append(counter);
-    document.querySelector('#archive-empty').hidden = count > 0;
+    const empty = document.querySelector('#archive-empty');
+    empty.hidden = count > 0;
+    empty.textContent = !needle && filter === 'all' && sectionLabel
+      ? '本次没有读取到' + sectionLabel + '的内容'
+      : '没有找到匹配的内容';
+    document.querySelectorAll('.archive-media-filters [data-filter]').forEach(tab => {
+      tab.hidden = tab.dataset.filter !== 'all' && !cards.some(card =>
+        (section === 'all' || card.dataset.section === section) && card.dataset[tab.dataset.filter] === 'true');
+    });
     for (const tab of tabs) { const active = tab.dataset.filter === filter; tab.classList.toggle('is-active',active); tab.setAttribute('aria-pressed', String(active)); }
+    for (const tab of sectionTabs) { const active = tab.dataset.section === section; tab.classList.toggle('is-active', active); tab.setAttribute('aria-pressed', String(active)); }
+    document.querySelectorAll('[data-section-info]').forEach(info => info.hidden = info.dataset.sectionInfo !== section);
   }
   tabs.forEach(tab => tab.addEventListener('click', () => { filter = tab.dataset.filter; apply(); }));
   search.addEventListener('input', apply);
+  sectionTabs.forEach(tab => tab.addEventListener('click', () => { section = tab.dataset.section; filter = 'all'; search.value = ''; apply(); }));
   // Reserve photo space from saved dimensions; old archives can still adapt after local decoding.
   function layoutPhotos(grid) {
     const photos = [...grid.querySelectorAll('.feed-photo img')];
@@ -178,7 +218,7 @@ export const feedArchiveScript = `(() => {
   window.addEventListener('pagehide', pauseVideos);
   const viewer = document.querySelector('#photo-viewer');
   const image = document.querySelector('#viewer-image');
-  const allLinks = [...document.querySelectorAll('.feed-media [data-view-photo]')];
+  const allLinks = [...document.querySelectorAll('.feed-card [data-view-photo]')];
   const thumbnails = document.querySelector('.viewer-thumbs');
   let links = [];
   let position = 0;
@@ -221,6 +261,8 @@ export const feedArchiveScript = `(() => {
   viewer.addEventListener('click', event => { if (event.target === viewer) viewer.close(); });
   viewer.addEventListener('close', () => image.removeAttribute('src'));
   viewer.addEventListener('keydown', event => { if (event.key === 'ArrowLeft') { event.preventDefault(); show(position - 1); } if (event.key === 'ArrowRight') { event.preventDefault(); show(position + 1); } });
+  document.querySelectorAll('.blog-entry').forEach(entry => entry.addEventListener('toggle', () => { if (!entry.open) entry.querySelectorAll('video').forEach(video => video.pause()); }));
+  if (sectionTabs.length) apply();
 })();`
 
 export const feedArchiveStyle = `
@@ -232,5 +274,6 @@ export const feedArchiveStyle = `
 .photo-viewer{width:100vw;height:100dvh;max-width:none;max-height:none;border:0;margin:0;padding:36px 80px;background:#111e;color:#fff;overflow:hidden}.photo-viewer::backdrop{background:#000b}.photo-viewer[open]{display:flex;align-items:center;justify-content:center}.viewer-body{min-width:0;max-width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px}.viewer-body>img{display:block;max-width:100%;max-height:calc(100% - 120px);min-height:0;object-fit:contain}.viewer-body:has(.viewer-thumbs[hidden])>img{max-height:calc(100% - 50px)}.viewer-thumbs{display:flex;gap:7px;max-width:100%;overflow:auto;padding:3px;flex-shrink:0}.photo-viewer .viewer-thumb{position:static;flex-shrink:0;border-radius:2px;padding:2px;width:54px;height:54px;border:2px solid transparent;background:#ffffff17}.photo-viewer .viewer-thumb[aria-pressed="true"]{border-color:#69b9ed}.viewer-thumb img{width:100%;height:100%;object-fit:cover}.viewer-bottom{display:flex;justify-content:center;flex-wrap:wrap;gap:8px 22px;color:#bbc2c9;font-size:12px}.viewer-bottom a{color:#d3e6f7}.photo-viewer button{position:absolute;display:grid;place-items:center;background:#ffffff12;color:#eee;border:1px solid #ffffff1a;border-radius:50%;width:42px;height:42px;transition:background .15s}.photo-viewer button:hover{background:#ffffff2b}.viewer-close{right:22px;top:18px}.viewer-prev{left:18px;top:calc(50% - 20px)}.viewer-next{right:18px;top:calc(50% - 20px)}body:has(.photo-viewer[open]){overflow:hidden}
 @media(max-width:1000px){.archive-body{grid-template-columns:200px minmax(0,1fr);gap:16px}.year-nav{display:none}.space-nav-inner{padding-left:216px}}@media(max-width:680px){.site-bar-inner,.space-cover-inner,.space-nav-inner,.archive-body{width:calc(100% - 24px)}.site-bar-inner{gap:20px}.space-cover{height:240px}.space-title{padding-top:24px}.space-title h1{font-size:23px}.space-title p{font-size:11px}.space-identity{bottom:20px;gap:15px}.owner-avatar{width:84px;height:84px;border-width:4px}.space-identity strong{font-size:21px}.space-nav-inner{padding-left:0;justify-content:space-around}.space-nav button{min-width:0;width:25%;height:44px}.archive-body{display:block;margin-top:12px}.profile-column{display:contents}.profile-stats{margin-bottom:12px;padding:12px 6px}.profile-stats strong{font-size:22px}.side-card,.archive-credit{display:none}.feed-card{padding:16px;margin-bottom:12px}.feed-toolbar{padding:12px 14px}.feed-header{gap:10px}.feed-header .avatar{width:40px;height:40px}.feed-author>strong{font-size:13px}.feed-meta{font-size:10px}.feed-content{font-size:14px;line-height:1.85}.feed-stats{margin:14px -16px -16px;padding:9px 16px}.feed-type{display:none}.archive-search{width:140px}.photo-viewer{padding:64px 12px}.viewer-prev,.viewer-next{top:auto;bottom:18px}.viewer-prev{left:calc(50% - 58px)}.viewer-next{right:calc(50% - 58px)}.viewer-close{right:14px;top:14px}}
 ${archiveSocialStyle}
+${archiveDocumentStyle}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}@media print{.site-bar,.space-nav,.profile-column,.year-nav,.archive-search,.photo-viewer,.archive-notice,.archive-progress{display:none!important}.space-cover{height:140px}.space-title{padding-top:15px}.space-identity{display:none}.archive-body{display:block;width:100%}.feed-card{break-inside:avoid;box-shadow:none}.feed-toolbar{border:0}.feed-photo img{max-height:400px}body{background:#fff}}
 `

@@ -1,6 +1,8 @@
 import { archiveEmojiCodes, archivePlainText } from './feed-archive-text.mjs'
 import { renderFeedArchivePage } from './feed-archive-page.mjs'
 import { resolveVideoDownloadSource } from './video-download-source.mjs'
+import { normalizeArchiveBlocks, archiveDocumentStyles } from './archive-document.mjs'
+import { feedArchiveStyle } from './feed-archive-page.mjs'
 export { escapeArchiveHtml } from './feed-archive-text.mjs'
 export { feedArchiveStyle, feedArchiveScript } from './feed-archive-page.mjs'
 
@@ -122,7 +124,11 @@ export function upgradeFeedArchiveSnapshot(snapshot) {
 }
 
 export const normalizeFeedArchive = (input = {}, now = new Date()) => {
-  if (!Array.isArray(input.feeds) || !input.feeds.length) throw new Error('没有可归档的动态')
+  if (
+    !Array.isArray(input.feeds) ||
+    (!input.feeds.length && !(Array.isArray(input.sections) && input.sections.length))
+  )
+    throw new Error('没有可归档的动态')
   if (input.feeds.length > 100000) throw new Error('动态数量过多，请分批归档')
   const assets = []
   const knownAssets = new Map()
@@ -245,6 +251,7 @@ export const normalizeFeedArchive = (input = {}, now = new Date()) => {
         addEmoji(value)
     feeds.push({
       id,
+      section: /^[A-Za-z][\w-]{0,39}$/.test(item.archiveSection || '') ? item.archiveSection : '',
       uin: text(item.uin).replace(/^o/, ''),
       postId: text(item.archivePostId || item.tid),
       appid: counter(item.appid),
@@ -252,7 +259,26 @@ export const normalizeFeedArchive = (input = {}, now = new Date()) => {
       author,
       avatarAssetId: addAsset([item.avatar, avatarUrl(item.uin)], 'avatar'),
       type: text(item.appType),
-      kind: Number(item.appid) === 311 || item.appType === '说说' ? 'say' : 'other',
+      kind:
+        item.isBlog || item.archiveDocument?.kind === 'blog'
+          ? 'blog'
+          : item.appType === '留言'
+            ? 'messageBoard'
+            : Number(item.appid) === 311 || item.appType === '说说'
+              ? 'say'
+              : 'other',
+      document: item.archiveDocument
+        ? {
+            title: text(item.archiveDocument.title),
+            category: text(item.archiveDocument.category),
+            complete: item.archiveDocument.complete === true,
+            unavailableReason: text(item.archiveDocument.unavailableReason),
+            blocks: normalizeArchiveBlocks(item.archiveDocument.blocks, addEmoji)
+          }
+        : null,
+      floor: counter(item.floor),
+      privateMessage: item.secret === true,
+      signature: text(item.signature),
       publishedAt: archiveTime(item.abstime),
       timeText: text(item.feedstime || item.formattedTime),
       content: archivePlainText(richContent),
@@ -287,26 +313,57 @@ export const normalizeFeedArchive = (input = {}, now = new Date()) => {
     name: ownerName,
     uin: /^\d{5,20}$/.test(ownerUin) ? ownerUin : '',
     description: text(input.ownerDescription),
+    fields: (Array.isArray(input.ownerFields) ? input.ownerFields : [])
+      .slice(0, 30)
+      .map((item) => ({ label: text(item.label), value: text(item.value) }))
+      .filter((item) => item.label && item.value),
     avatarAssetId:
       addAsset([input.ownerAvatar, avatarUrl(ownerUin)], 'avatar') || feeds[0]?.avatarAssetId || ''
   }
   addEmoji(ownerName)
   addEmoji(owner.description)
+  owner.fields.forEach((item) => addEmoji(item.value))
+  feeds.forEach((feed) => {
+    addEmoji(feed.signature)
+    addEmoji(feed.document?.title)
+    addEmoji(feed.document?.category)
+  })
+  const sections = (Array.isArray(input.sections) ? input.sections : [])
+    .slice(0, 32)
+    .filter((item) => /^[A-Za-z][\w-]{0,39}$/.test(item.key || ''))
+    .map((item) => ({
+      key: item.key,
+      label: text(item.label),
+      scope: ['loaded', 'recent', 'history'].includes(item.scope) ? item.scope : 'history',
+      complete: item.complete !== false,
+      total: counter(item.total),
+      warnings: (Array.isArray(item.warnings) ? item.warnings : []).map(text).filter(Boolean)
+    }))
+  const incompleteDocuments = feeds.filter(
+    (feed) => feed.document && !feed.document.complete
+  ).length
   return {
-    version: 4,
+    version: 5,
     title: text(input.title || '我的主页动态'),
     ownerName,
     owner,
+    sections,
     emojis,
     createdAt: now.toISOString(),
-    complete: input.complete !== false,
+    complete:
+      input.complete !== false &&
+      !incompleteDocuments &&
+      sections.every((section) => section.complete),
     interactionsComplete:
       input.interactionsComplete !== false &&
       !deepComments &&
       feeds.every((feed) => feed.commentsComplete && feed.likesComplete),
     warnings: [
       ...(Array.isArray(input.warnings) ? input.warnings : []),
-      ...(deepComments ? ['部分评论层级超过可展示范围，已保留其余可读评论。'] : [])
+      ...(deepComments ? ['部分评论层级超过可展示范围，已保留其余可读评论。'] : []),
+      ...(incompleteDocuments
+        ? [`${incompleteDocuments} 条正文未读取或保存完整，已保留可读取部分。`]
+        : [])
     ]
       .map(text)
       .filter(Boolean),
@@ -362,7 +419,11 @@ export const buildFeedArchiveFiles = (snapshot, saved = {}, { finished = true } 
   const missing = snapshot.assets.length - downloadedAssets + unavailablePhotos + unavailableVideos
   const warnings = [...snapshot.warnings]
   if (!snapshot.complete)
-    warnings.push('这次没有读完全部动态，已保留成功读取的内容。可稍后重新归档以补齐。')
+    warnings.push(
+      snapshot.sections?.length
+        ? '这次没有读完全部内容，已保留成功读取的部分。可稍后重新归档以补齐。'
+        : '这次没有读完全部动态，已保留成功读取的内容。可稍后重新归档以补齐。'
+    )
   if (!finished) warnings.push('媒体文件尚未保存完成，可在下载管理中继续或重试。')
   else if (missing)
     warnings.push(
@@ -435,6 +496,7 @@ export const buildFeedArchiveFiles = (snapshot, saved = {}, { finished = true } 
     name: snapshot.owner?.name || snapshot.ownerName || records[0]?.author || '',
     uin: snapshot.owner?.uin || '',
     description: snapshot.owner?.description || '',
+    fields: snapshot.owner?.fields || [],
     avatar: localAsset(snapshot.owner?.avatarAssetId) || records[0]?.avatar || ''
   }
   const uniqueWarnings = [...new Set(warnings)]
@@ -445,6 +507,7 @@ export const buildFeedArchiveFiles = (snapshot, saved = {}, { finished = true } 
     interactionsComplete,
     warnings: uniqueWarnings,
     owner,
+    sections: snapshot.sections || [],
     emojis: emojiFiles,
     records: records.map((record) => {
       const output = { ...record }
@@ -473,6 +536,7 @@ export const buildFeedArchiveFiles = (snapshot, saved = {}, { finished = true } 
       formatDate
     }),
     json: JSON.stringify(data, null, 2),
+    styles: feedArchiveStyle + archiveDocumentStyles(records),
     downloaded: downloadedPhotos,
     interactionsComplete,
     missing,

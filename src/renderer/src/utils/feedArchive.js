@@ -77,6 +77,11 @@ export const feedArchivePayload = (feed) => ({
   cmtCount: feed.cmtCount,
   fwdCount: feed.fwdCount,
   viewCount: feed.viewCount,
+  isBlog: feed.isBlog,
+  archiveDocument: feed.archiveDocument,
+  floor: feed.floor,
+  secret: feed.secret,
+  signature: feed.signature,
   isTop: feed.isTop,
   actionText: feed.actionText,
   linkCard: feed.linkCard

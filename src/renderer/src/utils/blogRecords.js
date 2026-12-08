@@ -64,6 +64,7 @@ export const normalizeBlogRecord = (raw = {}, helpers = {}) => {
   const url = blogOfficialUrl(uin, id)
   return {
     tid: id ? `blog-${uin}-${id}` : `blog-${uin}-${time}-${title}`,
+    archivePostId: String(id),
     topicId: '',
     inlineComments: [],
     uin,
@@ -98,13 +99,24 @@ export const normalizeBlogRecord = (raw = {}, helpers = {}) => {
     likers: [],
     likeListComplete: true,
     likerFetchable: false,
-    viewCount: Number(raw.viewCount || raw.visitCount) || 0,
+    viewCount: Number(raw.viewCount || raw.visitCount || raw.readNum) || 0,
     deviceName: '',
-    cmtCount: Number(raw.commentCount || raw.commentNum || raw.commentnum || raw.cmtCount) || 0,
+    cmtCount:
+      Number(
+        raw.commentCount || raw.commentNum || raw.commentnum || raw.cmtCount || raw.replyNum
+      ) || 0,
     fwdCount: 0,
     commentsComplete:
-      Number(raw.commentCount || raw.commentNum || raw.commentnum || raw.cmtCount || 0) === 0,
+      Number(
+        raw.commentCount || raw.commentNum || raw.commentnum || raw.cmtCount || raw.replyNum || 0
+      ) === 0,
     commentsFetchable: false,
-    isBlog: true
+    isBlog: true,
+    archiveDocument: {
+      title: title || '未命名日志',
+      category: compact(raw.category || raw.cate),
+      complete: false,
+      blocks: []
+    }
   }
 }

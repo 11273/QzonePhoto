@@ -76,7 +76,7 @@ export async function startFeedArchive(service, input, headers) {
     thumbnailUrl: ''
   })
   task.backup_title = `${snapshot.title} · 离线归档`
-  task.backup_detail = `${snapshot.feeds.length} 条动态，等待保存 ${snapshot.assets.length} 项资源`
+  task.backup_detail = `${snapshot.feeds.length} 条${snapshot.sections?.length ? '记录' : '动态'}，等待保存 ${snapshot.assets.length} 项资源`
   task.output_path = output
   setFeedArchiveAuth(service, headers)
   service.db.data.tasks.push(task)
@@ -245,8 +245,17 @@ export async function executeFeedArchive(service, task) {
   let snapshot
   let directory
   let saved = {}
+  let styleWritten = false
   const writePage = async (finished) => {
     const files = buildFeedArchiveFiles(snapshot, saved, { finished })
+    if (!styleWritten) {
+      await fs.writeFile(
+        path.join(directory, 'assets/archive.css'),
+        files.styles || feedArchiveStyle,
+        { mode: 0o600 }
+      )
+      styleWritten = true
+    }
     await writeJson(path.join(directory, stateName), saved)
     await fs.writeFile(path.join(directory, 'index.html.tmp'), files.html, { mode: 0o600 })
     await fs.rename(path.join(directory, 'index.html.tmp'), path.join(directory, 'index.html'))
@@ -355,7 +364,7 @@ export async function executeFeedArchive(service, task) {
       task.downloaded = processed
       task.total = snapshot.assets.length + 1
       task.progress = Math.min(99, Math.floor((processed / task.total) * 100))
-      task.backup_detail = `${snapshot.feeds.length} 条动态，已处理 ${processed} / ${snapshot.assets.length} 项资源`
+      task.backup_detail = `${snapshot.feeds.length} 条${snapshot.sections?.length ? '记录' : '动态'}，已处理 ${processed} / ${snapshot.assets.length} 项资源`
       await service.updateTaskInDB(task)
       service.triggerUpdate([task.id])
       if (Date.now() - lastSaved > 1000) {
@@ -376,7 +385,7 @@ export async function executeFeedArchive(service, task) {
     task.status = 'completed'
     task.progress = 100
     task.error = null
-    task.backup_detail = `${snapshot.feeds.length} 条动态，${result.downloaded} 张图片${result.counts.videos ? `，${result.counts.downloadedVideos} 个视频` : ''}${result.counts.comments ? `，${result.counts.comments} 条评论与回复` : ''}${result.counts.likers ? `，${result.counts.likers} 条点赞记录` : ''}${task.archive_warning_count ? '（部分数据未读全，详见归档说明）' : ''}`
+    task.backup_detail = `${snapshot.feeds.length} 条${snapshot.sections?.length ? '记录' : '动态'}，${result.downloaded} 张图片${result.counts.videos ? `，${result.counts.downloadedVideos} 个视频` : ''}${result.counts.comments ? `，${result.counts.comments} 条评论与回复` : ''}${result.counts.likers ? `，${result.counts.likers} 条点赞记录` : ''}${task.archive_warning_count ? '（部分数据未读全，详见归档说明）' : ''}`
     // Completed folders contain only the offline page, readable records and images.
     await fs.rm(path.join(directory, sourceName), { force: true }).catch(() => {})
     await fs.rm(path.join(directory, stateName), { force: true }).catch(() => {})
