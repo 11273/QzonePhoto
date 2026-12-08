@@ -39,6 +39,7 @@ window.rateDebugState = () => ({
   value: document.activeElement?.value
 })
 let rejectRateSave = false
+const deletionCalls = []
 const rateAPI = (direction) => ({
   getSpeedLimit: async () => fixtureRates[direction],
   setSpeedLimit: async (rate) => {
@@ -135,6 +136,11 @@ window.QzoneAPI = {
   },
   download: {
     ...rateAPI('download'),
+    deleteTask: async ({ taskId, deleteFile }) => {
+      deletionCalls.push({ taskId, deleteFile })
+      queryTasks = queryTasks.filter((task) => task.id !== taskId)
+      return { success: true }
+    },
     getTasks: async ({ status = null, page = 1, pageSize = 10 } = {}) => {
       const filtered = queryTasks.filter((task) => !status || task.status === status)
       const result = JSON.parse(
@@ -352,7 +358,7 @@ window.exerciseDownloadProgressLayout = async () => {
     heights.push(row.getBoundingClientRect().height)
   }
   if (Math.max(...widths) - Math.min(...widths) > 0.75)
-    issues.push('progress bar shifts while percentage changes')
+    issues.push(`progress bar shifts while percentage changes: ${widths.join(', ')}`)
   if (Math.max(...heights) - Math.min(...heights) > 0.75)
     issues.push('row height changes while percentage changes')
   for (const callback of statsListeners)
@@ -614,6 +620,60 @@ window.exerciseDownloadBackupRows = async () => {
   for (const index of [7, 8, 9]) for (const callback of listeners) callback([tasks[index]])
   await nextTick()
   return true
+}
+
+window.exerciseTaskDeletionOptions = async () => {
+  const visible = (node) => node && node.getBoundingClientRect().width > 0
+  const menu = () => [...document.querySelectorAll('.el-dropdown-menu')].find(visible)
+  const confirmBox = () => [...document.querySelectorAll('.el-message-box')].find(visible)
+  const textButton = (root, text) =>
+    [...root.querySelectorAll('button,[role="menuitem"]')].find(
+      (node) => node.textContent.trim() === text
+    )
+  let cases = 0
+  for (const type of ['image', 'video', 'feed-archive', 'contact-backup']) {
+    for (const status of ['waiting', 'downloading', 'paused', 'error', 'cancelled', 'completed']) {
+      for (const callback of listeners)
+        callback([{ ...tasks[0], type, status, backup_title: '删除入口回归' }])
+      await nextTick()
+      const row = document.querySelector('[data-task-id="layout-0"]')
+      const trigger = row.querySelector('[aria-label="打开删除选项"]')
+      ensure(trigger, `${type}/${status} is missing its delete action`)
+      trigger.click()
+      await waitFor(() => !!menu(), 'delete menu did not open')
+      const both = /删除任务和文件/.test(menu().textContent)
+      ensure(
+        both === (status === 'completed' || ['feed-archive', 'contact-backup'].includes(type)),
+        `${type}/${status} offers the wrong local file option`
+      )
+      textButton(menu(), '仅删除任务').click()
+      await waitFor(() => !!confirmBox(), 'delete confirmation did not open')
+      ensure(
+        confirmBox().textContent.includes('保留'),
+        'record-only delete must explain that saved files remain'
+      )
+      textButton(confirmBox(), '取消').click()
+      await waitFor(() => !confirmBox(), 'cancel did not dismiss delete confirmation')
+      ensure(deletionCalls.length === 0, 'cancelling deleted a task')
+      cases++
+    }
+  }
+  // Exercise the actual failed-archive menu and confirmation path once.
+  for (const callback of listeners)
+    callback([{ ...tasks[0], type: 'feed-archive', status: 'error', backup_title: '未完成归档' }])
+  await nextTick()
+  document.querySelector('[data-task-id="layout-0"] [aria-label="打开删除选项"]').click()
+  await waitFor(() => !!menu(), 'archive delete menu missing')
+  textButton(menu(), '删除任务和文件').click()
+  await waitFor(() => !!confirmBox(), 'archive delete confirmation missing')
+  textButton(confirmBox(), '确定删除').click()
+  await waitFor(() => deletionCalls.length === 1, 'archive delete was not sent to IPC')
+  await waitFor(
+    () => !document.querySelector('[data-task-id="layout-0"]'),
+    'deleted archive row reappeared'
+  )
+  ensure(deletionCalls[0].deleteFile === true, 'archive local file choice was lost')
+  return cases
 }
 
 window.waitForDownloadFailureClosed = () =>

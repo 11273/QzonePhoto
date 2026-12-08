@@ -712,7 +712,7 @@ export class DownloadService {
   async updateContactBackupTask({ taskId, progress = 0, detail = '' } = {}) {
     const task = this.activeTasks.get(taskId) || this.getTaskFromDB(taskId)
     if (!task || task.type !== 'contact-backup') return { success: false }
-    if ([TASK_STATUS.COMPLETED, TASK_STATUS.ERROR].includes(task.status)) {
+    if ([TASK_STATUS.COMPLETED, TASK_STATUS.ERROR, TASK_STATUS.CANCELLED].includes(task.status)) {
       return { success: false }
     }
 
@@ -729,9 +729,21 @@ export class DownloadService {
   }
 
   async finishContactBackupTask({ taskId, snapshot = {} } = {}) {
+    this.contactBackupWrites ||= new Map()
+    if (this.contactBackupWrites.has(taskId)) return this.contactBackupWrites.get(taskId)
+    const write = this.writeContactBackupTask({ taskId, snapshot })
+    this.contactBackupWrites.set(taskId, write)
+    try {
+      return await write
+    } finally {
+      this.contactBackupWrites.delete(taskId)
+    }
+  }
+
+  async writeContactBackupTask({ taskId, snapshot = {} } = {}) {
     const task = this.activeTasks.get(taskId) || this.getTaskFromDB(taskId)
-    if (!task || task.type !== 'contact-backup') {
-      return { error: '联系人备份任务不存在' }
+    if (!task || task.type !== 'contact-backup' || task.status === TASK_STATUS.CANCELLED) {
+      return { cancelled: true }
     }
 
     try {
@@ -746,7 +758,7 @@ export class DownloadService {
         { ...snapshot, scope: task.backup_scope },
         new Date(task.create_time)
       )
-      await Promise.all(
+      const writes = await Promise.allSettled(
         Object.entries(files).map(async ([name, content]) => {
           const relativeParts = String(name).replace(/\\/g, '/').split('/').filter(Boolean)
           const targetPath = path.resolve(outputDirectory, ...relativeParts)
@@ -758,6 +770,10 @@ export class DownloadService {
           await fs.promises.writeFile(targetPath, content, 'utf8')
         })
       )
+
+      if (task.status === TASK_STATUS.CANCELLED) return { cancelled: true }
+      const failure = writes.find((write) => write.status === 'rejected')
+      if (failure) throw failure.reason
 
       const fileNames = Object.keys(files)
       const warningCount = Array.isArray(snapshot.warnings) ? snapshot.warnings.length : 0
@@ -783,6 +799,7 @@ export class DownloadService {
       this.triggerUpdate([task.id])
       return { directory: outputDirectory, fileNames, warningCount, groupCount, recordCount }
     } catch (error) {
+      if (task.status === TASK_STATUS.CANCELLED) return { cancelled: true }
       logger.error('联系人备份写入失败:', error)
       await this.failContactBackupTask({ taskId, message: '联系人备份保存失败' })
       return { error: '联系人备份保存失败' }
@@ -791,7 +808,8 @@ export class DownloadService {
 
   async failContactBackupTask({ taskId, message = '联系人备份失败' } = {}) {
     const task = this.activeTasks.get(taskId) || this.getTaskFromDB(taskId)
-    if (!task || task.type !== 'contact-backup') return { success: false }
+    if (!task || task.type !== 'contact-backup' || task.status === TASK_STATUS.CANCELLED)
+      return { success: false }
     task.status = TASK_STATUS.ERROR
     task.speed = 0
     task.error = String(message || '联系人备份失败').slice(0, 120)
@@ -2023,6 +2041,18 @@ export class DownloadService {
   async deleteTask(taskId, deleteFile = false) {
     const task = this.activeTasks.get(taskId) || this.getTaskFromDB(taskId)
     if (task) {
+      if (task.type === 'contact-backup') {
+        task.status = TASK_STATUS.CANCELLED
+        await this.contactBackupWrites?.get(taskId)
+        if (deleteFile)
+          await fs.promises.rm(feedArchiveDirectory(task), { recursive: true, force: true })
+        this.activeTasks.delete(taskId)
+        const index = this.db.data.tasks.findIndex((item) => item.id === taskId)
+        if (index !== -1) this.db.data.tasks.splice(index, 1)
+        await this.saveDatabase()
+        this.triggerUpdate([{ id: taskId, deleted: true }])
+        return
+      }
       if (task.type === 'feed-archive') {
         const run = this.cancelTokens.get(taskId)
         run?.cancel('归档任务已删除')

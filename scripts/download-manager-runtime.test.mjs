@@ -1440,3 +1440,141 @@ test('pusher distinguishes a completed DB task from a genuinely deleted task, in
   pusher.markTasksChanged([{ id: 'cleared', deleted: true }])
   assert.deepEqual([...pusher.changedTaskIds], ['cleared'])
 })
+
+test('every ordinary task state can delete its record while preserving other tasks and saved files', async (t) => {
+  const service = await createService(t)
+  service.processQueue = () => {}
+  const keep = makeTask(service, 'keep', 'https://a.invalid/keep')
+  for (const status of ['waiting', 'paused', 'error', 'cancelled', 'completed']) {
+    const task = makeTask(service, `delete-${status}`, 'https://a.invalid/image')
+    task.status = status
+    service.db.data.tasks.find((item) => item.id === task.id).status = status
+    const file = path.join(task.directory, task.filename)
+    await fs.writeFile(file, 'saved-file')
+    await service.deleteTask(task.id)
+    assert.equal(service.getTaskFromDB(task.id), null)
+    assert.equal(service.activeTasks.has(task.id), false)
+    assert.equal(await fs.readFile(file, 'utf8'), 'saved-file')
+    assert.ok(service.getTaskFromDB(keep.id))
+  }
+})
+
+test('deleting a live video interrupts its HTTP stream without reviving the record or disturbing another task', async (t) => {
+  const service = await createService(t)
+  const { url } = await startServer(t)
+  service.processQueue = () => {}
+  const keep = makeTask(service, 'keep-after-live-delete', `${url}/image`)
+  const task = makeTask(service, 'delete-live-video', `${url}/video`, 'video')
+  const pending = service.executeDownload(task)
+  await waitUntil(() => task.downloaded > 16384, 'video did not begin before deletion')
+  await service.deleteTask(task.id)
+  await pending
+  assert.equal(service.getTaskFromDB(task.id), null)
+  assert.equal(service.activeTasks.has(task.id), false)
+  assert.equal(service.downloadingTasks.has(task.id), false)
+  assert.equal(service.cancelTokens.has(task.id), false)
+  assert.equal(await fs.stat(path.join(task.directory, task.filename)).catch(() => null), null)
+  assert.equal(service.getTaskFromDB(keep.id).status, 'waiting')
+  await service.executeDownload(keep)
+  assert.equal(service.getTaskFromDB(keep.id).status, 'completed')
+})
+
+test('deleting a contact backup during file writing waits for cleanup and cannot recreate the task or folder', async (t) => {
+  const service = await createService(t)
+  service.currentUin = '10001'
+  const { taskId } = await service.startContactBackupTask({ scope: 'friends' })
+  const task = service.activeTasks.get(taskId)
+  const directory = path.join(task.directory, task.filename)
+  let release, began
+  const blocked = new Promise((resolve) => {
+    release = resolve
+  })
+  const started = new Promise((resolve) => {
+    began = resolve
+  })
+  const update = service.updateTaskInDB.bind(service)
+  service.updateTaskInDB = async (current) => {
+    if (current.id === taskId && current.progress === 90) {
+      began()
+      await blocked
+    }
+    return update(current)
+  }
+  const pending = service.finishContactBackupTask({
+    taskId,
+    snapshot: { friends: [{ uin: '20002', name: '测试' }] }
+  })
+  await started
+  const deleting = service.deleteTask(taskId, true)
+  release()
+  await deleting
+  assert.equal((await pending).cancelled, true)
+  assert.equal(service.getTaskFromDB(taskId), null)
+  assert.equal(await fs.stat(directory).catch(() => null), null)
+  assert.equal((await service.finishContactBackupTask({ taskId })).cancelled, true)
+  assert.equal((await service.updateContactBackupTask({ taskId })).success, false)
+  assert.equal(service.contactBackupWrites.size, 0)
+})
+
+test('failed contact backup deletion can remove partial files or keep them explicitly', async (t) => {
+  const service = await createService(t)
+  service.currentUin = '10001'
+  for (const deleteFile of [false, true]) {
+    const { taskId } = await service.startContactBackupTask({ scope: 'friends' })
+    const task = service.activeTasks.get(taskId)
+    task.status = 'error'
+    const directory = path.join(task.directory, task.filename)
+    await fs.mkdir(directory, { recursive: true })
+    await fs.writeFile(path.join(directory, 'partial.json'), '{}')
+    await service.deleteTask(taskId, deleteFile)
+    assert.equal(service.getTaskFromDB(taskId), null)
+    assert.equal(!!(await fs.stat(directory).catch(() => null)), !deleteFile)
+  }
+})
+
+test('contact backup deletion waits for remaining writes even when another file has already failed', async (t) => {
+  const service = await createService(t)
+  service.currentUin = '10001'
+  const { taskId } = await service.startContactBackupTask({ scope: 'friends' })
+  const task = service.activeTasks.get(taskId)
+  const directory = path.join(task.directory, task.filename)
+  const mkdir = fs.mkdir.bind(fs)
+  const writeFile = fs.writeFile.bind(fs)
+  let release, began
+  const blocked = new Promise((resolve) => {
+    release = resolve
+  })
+  const started = new Promise((resolve) => {
+    began = resolve
+  })
+  t.mock.method(fs, 'mkdir', async (target, options) => {
+    if (target === path.join(directory, '好友')) {
+      began()
+      await blocked
+    }
+    return mkdir(target, options)
+  })
+  t.mock.method(fs, 'writeFile', async (target, ...args) => {
+    if (path.dirname(target) === directory && path.basename(target).startsWith('备份说明_'))
+      throw Object.assign(new Error('isolated write failure'), { code: 'EIO' })
+    return writeFile(target, ...args)
+  })
+  const pending = service.finishContactBackupTask({ taskId, snapshot: { friends: [] } })
+  await started
+  await delay(20)
+  let deleted = false
+  const deleting = service.deleteTask(taskId, true).then(() => {
+    deleted = true
+  })
+  try {
+    await delay(30)
+    assert.equal(deleted, false, 'delete must wait for every pending write, including after EIO')
+    assert.equal((await service.failContactBackupTask({ taskId })).success, false)
+  } finally {
+    release()
+    await Promise.allSettled([pending, deleting])
+  }
+  assert.equal((await pending).cancelled, true)
+  assert.equal(service.getTaskFromDB(taskId), null)
+  assert.equal(await fs.stat(directory).catch(() => null), null)
+})

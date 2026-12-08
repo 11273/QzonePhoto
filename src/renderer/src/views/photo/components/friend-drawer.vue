@@ -1120,6 +1120,7 @@ const handleContactBackup = async (scope = 'all') => {
     const result = await friendStore.startContactBackup(scope, {
       onTaskCreated: () => downloadStore.showManager()
     })
+    if (result.cancelled) return
     if (!result.success) {
       ElMessage.error(result.message)
       return

@@ -391,6 +391,7 @@ export const useFriendStore = defineStore('friend', () => {
       try {
         await onProgress({ progress, detail })
       } catch (error) {
+        if (error?.code === 'BACKUP_CANCELLED') throw error
         console.warn('[FriendStore] 备份进度更新失败，继续收集数据:', error?.message || error)
       }
     }
@@ -551,8 +552,15 @@ export const useFriendStore = defineStore('friend', () => {
         detail: '正在准备联系人数据'
       })
       const snapshot = await collectContactBackup(scope, {
-        onProgress: ({ progress, detail }) =>
-          window.QzoneAPI.download.updateContactBackup({ taskId, progress, detail })
+        onProgress: async ({ progress, detail }) => {
+          const result = await window.QzoneAPI.download.updateContactBackup({
+            taskId,
+            progress,
+            detail
+          })
+          if (result?.success === false)
+            throw Object.assign(new Error('备份任务已删除'), { code: 'BACKUP_CANCELLED' })
+        }
       })
       // Vue 的响应式 Proxy 无法可靠穿过 Electron IPC；在传输边界转换为纯数据。
       const serializableSnapshot = JSON.parse(JSON.stringify(snapshot))
@@ -560,9 +568,11 @@ export const useFriendStore = defineStore('friend', () => {
         taskId,
         snapshot: serializableSnapshot
       })
+      if (result?.cancelled) return { success: false, cancelled: true, taskId }
       if (result?.error) throw new Error(result.error)
       return { success: true, taskId, ...result }
     } catch (error) {
+      if (error?.code === 'BACKUP_CANCELLED') return { success: false, cancelled: true, taskId }
       console.error('[FriendStore] 联系人备份失败:', error?.message || error)
       if (taskId) {
         try {

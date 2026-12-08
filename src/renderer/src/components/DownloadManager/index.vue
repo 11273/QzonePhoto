@@ -559,8 +559,8 @@
                           v-else-if="task.status === 'error'"
                           size="small"
                           text
-                          :title="task.type === 'feed-archive' ? '补齐归档图片' : '重试下载'"
-                          :aria-label="task.type === 'feed-archive' ? '补齐归档图片' : '重试下载'"
+                          :title="task.type === 'feed-archive' ? '补齐离线归档' : '重试下载'"
+                          :aria-label="task.type === 'feed-archive' ? '补齐离线归档' : '重试下载'"
                           @click="retryTask(task)"
                         >
                           <el-icon><Refresh /></el-icon>
@@ -606,21 +606,6 @@
                           >
                             <el-icon><Folder /></el-icon>
                           </el-button>
-                          <el-dropdown trigger="click">
-                            <el-button size="small" text title="删除选项" aria-label="打开删除选项">
-                              <el-icon><Delete /></el-icon>
-                            </el-button>
-                            <template #dropdown>
-                              <el-dropdown-menu>
-                                <el-dropdown-item @click="handleDeleteConfirm(task, 'task')">
-                                  仅删除任务
-                                </el-dropdown-item>
-                                <el-dropdown-item @click="handleDeleteConfirm(task, 'both')">
-                                  删除任务和文件
-                                </el-dropdown-item>
-                              </el-dropdown-menu>
-                            </template>
-                          </el-dropdown>
                         </template>
                         <el-button
                           v-if="
@@ -634,6 +619,23 @@
                           @click="openContactBackupOverview(task)"
                           ><FileText :size="15"
                         /></el-button>
+                        <el-dropdown trigger="click">
+                          <el-button size="small" text title="删除选项" aria-label="打开删除选项">
+                            <el-icon><Delete /></el-icon>
+                          </el-button>
+                          <template #dropdown>
+                            <el-dropdown-menu>
+                              <el-dropdown-item @click="handleDeleteConfirm(task, 'task')">
+                                仅删除任务
+                              </el-dropdown-item>
+                              <el-dropdown-item
+                                v-if="task.status === 'completed' || isDocumentTask(task)"
+                                @click="handleDeleteConfirm(task, 'both')"
+                                >删除任务和文件</el-dropdown-item
+                              >
+                            </el-dropdown-menu>
+                          </template>
+                        </el-dropdown>
                       </div>
                     </div>
                   </div>
@@ -1675,6 +1677,7 @@ const retryContactBackup = async (task) => {
   retryingContactBackupIds.value = new Set(retryingContactBackupIds.value).add(task.id)
   try {
     const result = await friendStore.startContactBackup(task.backup_scope || 'all')
+    if (result.cancelled) return
     if (!result.success) {
       ElMessage.error(result.message)
       return
@@ -1695,7 +1698,9 @@ const retryContactBackup = async (task) => {
 
 const handleDeleteConfirm = async (task, command) => {
   try {
-    let message = '确定要删除此任务吗？'
+    let message = '确定删除此任务记录吗？已保存的文件会保留。'
+    if (['waiting', 'downloading'].includes(task.status))
+      message = '确定删除此任务吗？当前任务会停止，已保存的文件会保留。'
     if (command === 'both') {
       message = '确定要删除任务和文件吗？文件删除后无法恢复！'
     }
@@ -1708,18 +1713,14 @@ const handleDeleteConfirm = async (task, command) => {
     })
 
     const deleteFile = command === 'both'
-    const index = currentPageTasks.value.findIndex((t) => t.id === task.id)
-    if (index !== -1) {
-      currentPageTasks.value.splice(index, 1)
-    }
-
     await window.QzoneAPI.download.deleteTask({ taskId: task.id, deleteFile })
+    currentPageTasks.value = currentPageTasks.value.filter((item) => item.id !== task.id)
     ElMessage.success(deleteFile ? '任务和文件已删除' : '任务已删除')
 
     // 重新加载当前页
-    loadTasksPage()
+    await Promise.all([loadStats(), loadTasksPage()])
   } catch (error) {
-    if (error !== 'cancel') {
+    if (error !== 'cancel' && error !== 'close') {
       console.error('删除任务失败:', error)
       ElMessage.error('删除任务失败')
     }
@@ -3250,6 +3251,8 @@ const handleTimePreferenceChange = async (preference) => {
 @media (max-width: 1024px) {
   .layout-columns {
     display: grid;
+    // 操作按钮增减时，单列宽度仍由窗口决定。
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: 96px minmax(220px, 1fr);
     gap: 10px;
     width: 100%;
