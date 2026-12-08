@@ -2,18 +2,39 @@ import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
 
 export const usePrivacyStore = defineStore('privacy', () => {
-  // 隐私模式状态
-  const privacyMode = ref(false)
+  const privacyMode = ref(true)
+  const rememberPrivacyMode = ref(false)
+  const preferenceKey = 'global-privacy-preference'
 
   // 初始化时从sessionStorage恢复状态
   const initPrivacyMode = () => {
-    const saved = sessionStorage.getItem('global-privacy-mode')
+    let preferred
+    let saved = null
+    try {
+      preferred = JSON.parse(localStorage.getItem(preferenceKey) || 'null')
+    } catch {
+      /* Ignore a damaged or unavailable local preference. */
+    }
+    try {
+      saved = sessionStorage.getItem('global-privacy-mode')
+    } catch {
+      /* Keep the safe default. */
+    }
+    if (typeof preferred?.mode === 'boolean') {
+      rememberPrivacyMode.value = true
+      privacyMode.value = preferred.mode
+      return
+    }
     if (saved !== null) {
-      privacyMode.value = saved === 'true'
+      privacyMode.value = saved !== 'false'
     } else {
       // 默认开启隐私模式
       privacyMode.value = true
-      sessionStorage.setItem('global-privacy-mode', 'true')
+      try {
+        sessionStorage.setItem('global-privacy-mode', 'true')
+      } catch {
+        /* Storage is optional. */
+      }
     }
   }
 
@@ -24,16 +45,34 @@ export const usePrivacyStore = defineStore('privacy', () => {
 
   // 设置隐私模式
   const setPrivacyMode = (mode) => {
-    privacyMode.value = mode
+    privacyMode.value = Boolean(mode)
+  }
+
+  // A second long press stops persisting; the current session stays unchanged.
+  const toggleRememberPrivacyMode = () => {
+    if (rememberPrivacyMode.value) localStorage.removeItem(preferenceKey)
+    else localStorage.setItem(preferenceKey, JSON.stringify({ mode: privacyMode.value }))
+    rememberPrivacyMode.value = !rememberPrivacyMode.value
   }
 
   // 监听变化并保存到sessionStorage
   watch(
     privacyMode,
     (newMode) => {
-      sessionStorage.setItem('global-privacy-mode', newMode.toString())
+      try {
+        sessionStorage.setItem('global-privacy-mode', newMode.toString())
+      } catch {
+        /* Keep toggling usable. */
+      }
+      if (rememberPrivacyMode.value) {
+        try {
+          localStorage.setItem(preferenceKey, JSON.stringify({ mode: newMode }))
+        } catch {
+          /* Storage may be unavailable. */
+        }
+      }
     },
-    { immediate: false }
+    { flush: 'sync' }
   )
 
   // 初始化
@@ -41,7 +80,9 @@ export const usePrivacyStore = defineStore('privacy', () => {
 
   return {
     privacyMode,
+    rememberPrivacyMode,
     togglePrivacyMode,
+    toggleRememberPrivacyMode,
     setPrivacyMode
   }
 })

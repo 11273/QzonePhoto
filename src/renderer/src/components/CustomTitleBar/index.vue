@@ -161,13 +161,7 @@
       <!-- 全局控制按钮组 -->
       <div ref="globalControlsRef" class="global-controls">
         <!-- 全局隐私模式切换 -->
-        <el-tooltip
-          v-if="isLoggedIn"
-          :content="
-            privacyStore.privacyMode ? '关闭隐私模式，显示照片内容' : '开启隐私模式，模糊照片内容'
-          "
-          placement="bottom"
-        >
+        <el-tooltip v-if="isLoggedIn" :content="privacyTooltip" placement="bottom">
           <el-button
             class="global-privacy-btn no-drag"
             size="small"
@@ -175,7 +169,14 @@
             :aria-pressed="privacyStore.privacyMode"
             :aria-label="privacyStore.privacyMode ? '关闭隐私模式' : '开启隐私模式'"
             :type="privacyStore.privacyMode ? 'warning' : undefined"
-            @click="privacyStore.togglePrivacyMode()"
+            @pointerdown="privacyPress.start"
+            @pointermove="privacyPress.move"
+            @pointerup="privacyPress.cancel"
+            @pointerleave="privacyPress.cancel"
+            @pointercancel="privacyPress.cancel"
+            @blur="privacyPress.cancel"
+            @click="privacyPress.click"
+            @contextmenu.prevent
           >
             <el-icon class="privacy-icon">
               <Hide v-if="privacyStore.privacyMode" />
@@ -363,6 +364,8 @@ import { isMac as isMacPlatform } from '@renderer/utils/platform'
 import { IPC_APP, IPC_SHELL, IPC_WINDOW } from '@shared/ipc-channels'
 import { APP_DESCRIPTION, APP_HOMEPAGE, APP_WEBSITE } from '@shared/const'
 import { createBackgroundRefresh } from '@shared/background-refresh.mjs'
+import { createPressGesture } from '@shared/press-gesture.mjs'
+import { ElMessage } from 'element-plus'
 import { Bell } from '@lucide/vue'
 import UpdateDialog from '@renderer/components/UpdateManager/UpdateDialog.vue'
 import FeedbackDialog from '@renderer/components/FeedbackDialog/index.vue'
@@ -415,6 +418,26 @@ const isMaximized = ref(false)
 
 // Store
 const privacyStore = usePrivacyStore()
+const privacyTooltip = computed(() =>
+  privacyStore.rememberPrivacyMode
+    ? `已记住${privacyStore.privacyMode ? '隐私' : '公开'}模式；单击切换，长按取消记住`
+    : '单击切换隐私模式；长按记住当前状态'
+)
+const privacyPress = createPressGesture({
+  click: () => privacyStore.togglePrivacyMode(),
+  hold: () => {
+    try {
+      privacyStore.toggleRememberPrivacyMode()
+      ElMessage.success(
+        privacyStore.rememberPrivacyMode
+          ? `已记住${privacyStore.privacyMode ? '隐私' : '公开'}模式，下次启动保持此状态`
+          : '已取消记住，下次启动默认开启隐私模式'
+      )
+    } catch {
+      ElMessage.error('偏好未能保存，请重试')
+    }
+  }
+})
 const userStore = useUserStore()
 
 // 判断用户是否已登录
@@ -1243,6 +1266,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  privacyPress.cancel()
   if (feedbackUnreadTimer) {
     window.clearInterval(feedbackUnreadTimer)
     feedbackUnreadTimer = null
