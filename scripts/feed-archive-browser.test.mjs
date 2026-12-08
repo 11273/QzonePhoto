@@ -5,7 +5,12 @@ import path from 'node:path'
 import { spawn } from 'node:child_process'
 import test from 'node:test'
 import electron from 'electron'
-import { normalizeFeedArchive, buildFeedArchiveFiles } from '../src/shared/feed-archive.mjs'
+import {
+  normalizeFeedArchive,
+  buildFeedArchiveFiles,
+  feedArchiveStyle,
+  feedArchiveScript
+} from '../src/shared/feed-archive.mjs'
 
 test(
   'native browser: moved HTML archive remains offline, safe, readable and responsive',
@@ -20,19 +25,34 @@ test(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/6N8AAAAASUVORK5CYII=',
       'base64'
     )
-    await fs.writeFile(path.join(original, 'images/image-000001.png'), png)
     const snapshot = normalizeFeedArchive({
+      ownerUin: '10001',
+      ownerName: '[em]e327807[/em]离线归档测试',
       feeds: Array.from({ length: 12 }, (_, index) => ({
         tid: String(index),
+        uin: '10001',
         name: '离线归档测试',
+        appid: index % 3 === 0 ? 311 : 4,
+        appType: index % 3 === 1 ? '视频' : index % 3 === 0 ? '说说' : '相册',
         abstime: 1700000000 - index * 366 * 86400,
-        contentText: `${'离线保存文字\n'.repeat(12)}<script>window.__archiveAttack = true</script><img src="https://example.com/tracker" onerror="alert(1)">`,
-        media: [{ origin: 'https://a.qpic.cn/image' }]
+        contentText: `${index === 0 ? '@{uin:20002,nick:[em]e327807[/em]芜芜木木,who:1}\n我一个电话[em]e401064[/em]\n就有无数个[em]e400846[/em]\n在你屏幕上亲你[em]e400846[/em]XOXO\n' : ''}${'离线保存文字\n'.repeat(4)}<script>window.__archiveAttack = true</script><img src="https://example.com/tracker" onerror="alert(1)">`,
+        media: [
+          index % 3 === 1
+            ? { type: 'video', thumb: 'https://a.qpic.cn/cover' }
+            : { origin: 'https://a.qpic.cn/image' }
+        ]
       }))
     })
-    const files = buildFeedArchiveFiles(snapshot, {
-      'image-000001': { file: 'images/image-000001.png' }
-    })
+    const saved = {}
+    for (const asset of snapshot.assets) {
+      const file = `images/${asset.id}.png`
+      await fs.writeFile(path.join(original, file), png)
+      saved[asset.id] = { file }
+    }
+    const files = buildFeedArchiveFiles(snapshot, saved)
+    await fs.mkdir(path.join(original, 'assets'))
+    await fs.writeFile(path.join(original, 'assets/archive.css'), feedArchiveStyle)
+    await fs.writeFile(path.join(original, 'assets/archive.js'), feedArchiveScript)
     await fs.writeFile(path.join(original, 'index.html'), files.html)
     await fs.writeFile(path.join(original, '动态记录.json'), files.json)
     await fs.rename(original, moved)

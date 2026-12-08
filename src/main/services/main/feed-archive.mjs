@@ -7,7 +7,10 @@ import axios from 'axios'
 import {
   archiveImageUrl,
   buildFeedArchiveFiles,
-  normalizeFeedArchive
+  normalizeFeedArchive,
+  upgradeFeedArchiveSnapshot,
+  feedArchiveStyle,
+  feedArchiveScript
 } from '../../../shared/feed-archive.mjs'
 import { RollingDownloadThroughput } from '../../../shared/download-throughput.mjs'
 import { readMediaFileSignature } from '../../utils/download-media-file.mjs'
@@ -195,12 +198,22 @@ export async function executeFeedArchive(service, task) {
   try {
     check()
     directory = feedArchiveDirectory(task)
-    snapshot = JSON.parse(await fs.readFile(path.join(directory, sourceName), 'utf8'))
+    snapshot = upgradeFeedArchiveSnapshot(
+      JSON.parse(await fs.readFile(path.join(directory, sourceName), 'utf8'))
+    )
+    await writeJson(path.join(directory, sourceName), snapshot)
     saved = await fs
       .readFile(path.join(directory, stateName), 'utf8')
       .then(JSON.parse)
       .catch(() => ({}))
     await fs.mkdir(path.join(directory, 'images'), { recursive: true })
+    await fs.mkdir(path.join(directory, 'assets'), { recursive: true })
+    await fs.writeFile(path.join(directory, 'assets/archive.css'), feedArchiveStyle, {
+      mode: 0o600
+    })
+    await fs.writeFile(path.join(directory, 'assets/archive.js'), feedArchiveScript, {
+      mode: 0o600
+    })
     await writePage(false)
     let processed = 0
     let lastSaved = Date.now()
@@ -226,10 +239,13 @@ export async function executeFeedArchive(service, task) {
                 destination: temporary,
                 limiter: service.getSpeedLimiter(),
                 cancelToken,
-                headers: service.buildDownloadRequestHeaders({
-                  url,
-                  request_headers: service.feedArchiveHeaders
-                }),
+                headers:
+                  asset.kind === 'emoji' || asset.kind === 'avatar'
+                    ? {}
+                    : service.buildDownloadRequestHeaders({
+                        url,
+                        request_headers: service.feedArchiveHeaders
+                      }),
                 onData: (chunk) => {
                   const now = Date.now()
                   service.downloadThroughput.record(chunk.length, now)
@@ -264,7 +280,7 @@ export async function executeFeedArchive(service, task) {
       task.downloaded = processed
       task.total = snapshot.assets.length + 1
       task.progress = Math.min(99, Math.floor((processed / task.total) * 100))
-      task.backup_detail = `${snapshot.feeds.length} 条动态，已处理 ${processed} / ${snapshot.assets.length} 张图片`
+      task.backup_detail = `${snapshot.feeds.length} 条动态，已保存 ${processed} / ${snapshot.assets.length} 项图片、头像与表情`
       await service.updateTaskInDB(task)
       service.triggerUpdate([task.id])
       if (Date.now() - lastSaved > 1000) {
@@ -278,11 +294,11 @@ export async function executeFeedArchive(service, task) {
     task.downloaded = snapshot.assets.length + 1
     task.archive_warning_count = snapshot.warnings.length + (snapshot.complete ? 0 : 1)
     if (result.missing)
-      throw new Error(`${result.missing} 张图片未保存，文字和时间已保留。请重试以补齐图片。`)
+      throw new Error(`${result.missing} 项图片、头像或表情未保存，文字和时间已保留。请重试补齐。`)
     task.status = 'completed'
     task.progress = 100
     task.error = null
-    task.backup_detail = `${snapshot.feeds.length} 条动态，${result.downloaded} 张图片${task.archive_warning_count ? '（部分动态未读全，详见归档说明）' : ''}`
+    task.backup_detail = `${snapshot.feeds.length} 条动态，${result.downloaded} 张图片${result.counts.emojis ? `，${result.counts.emojis} 个表情` : ''}${task.archive_warning_count ? '（部分动态未读全，详见归档说明）' : ''}`
     // Completed folders contain only the offline page, readable records and images.
     await fs.rm(path.join(directory, sourceName), { force: true }).catch(() => {})
     await fs.rm(path.join(directory, stateName), { force: true }).catch(() => {})

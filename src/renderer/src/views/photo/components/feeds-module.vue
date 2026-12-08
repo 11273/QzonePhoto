@@ -3382,6 +3382,8 @@ const archiveHomeFeeds = async () => {
     const archive = await window.QzoneAPI.download.startFeedArchive({
       title: friendMode ? '好友主页动态' : '我的主页动态',
       ownerName: result.feeds[0]?.name || '',
+      ownerUin: hostUin,
+      ownerAvatar: avatarUrl(hostUin),
       ...result,
       feeds: result.feeds.map(feedArchivePayload)
     })

@@ -3,7 +3,8 @@ import test from 'node:test'
 import {
   archiveImageUrl,
   buildFeedArchiveFiles,
-  normalizeFeedArchive
+  normalizeFeedArchive,
+  upgradeFeedArchiveSnapshot
 } from '../src/shared/feed-archive.mjs'
 import {
   collectHomeArchive,
@@ -39,18 +40,90 @@ test('HTML archive preserves pure text, long text, times, image order and full m
     'image-000002': { file: 'images/image-000002.png' }
   })
   assert.match(files.html, /完整文字完整文字/)
-  assert.match(files.html, /@小明 &lt;script&gt;alert\(1\)&lt;\/script&gt;/)
+  assert.match(files.html, /qq-mention">@小明<\/span> &lt;script&gt;alert\(1\)&lt;\/script&gt;/)
   assert.match(files.html, /2023\/11\/15 06:13:20/)
   assert.ok(
     files.html.indexOf('src="images/image-000001.jpg"') <
       files.html.indexOf('src="images/image-000002.png"')
   )
-  assert.doesNotMatch(files.html, /<script|src="https?:|onerror=|<iframe/)
+  assert.doesNotMatch(files.html, /src="https?:|onerror=|<iframe|<script>/)
+  assert.equal((files.html.match(/<script/g) || []).length, 1)
+  assert.match(files.html, /<script src="assets\/archive.js" defer><\/script>/)
   const data = JSON.parse(files.json)
   assert.equal(data.complete, true)
   assert.ok(data.records[0].content.length > 4000)
   assert.equal(data.records[0].publishedAt, 1700000000000)
   assert.doesNotMatch(files.json, /qpic\.cn/)
+})
+
+test('QQ emoji in text, mentions and names is saved once and rendered with local assets', () => {
+  const snapshot = normalizeFeedArchive({
+    ownerUin: '10001',
+    ownerName: '[em]e327807[/em]测试',
+    feeds: [
+      feed('emoji', {
+        name: '[em]e327807[/em]测试',
+        uin: '10001',
+        appid: 311,
+        contentText:
+          '@{uin:20002,nick:[em]e327807[/em]芜芜木木,who:1}\n我一个电话[em]e401064[/em]\n就有无数个[em]e400846[/em]\n在你屏幕上亲你[em]e400846[/em]XOXO'
+      })
+    ]
+  })
+  assert.equal(Object.keys(snapshot.emojis).length, 3)
+  assert.equal(snapshot.assets.filter((asset) => asset.kind === 'avatar').length, 1)
+  const saved = Object.fromEntries(
+    snapshot.assets.map((asset) => [asset.id, { file: `images/${asset.id}.png` }])
+  )
+  const files = buildFeedArchiveFiles(snapshot, saved)
+  assert.equal(files.counts.photos, 0)
+  assert.equal(files.counts.emojis, 3)
+  assert.equal(files.missing, 0)
+  assert.match(files.html, /qq-mention">@<img class="qq-emoji"[^>]+>芜芜木木<\/span>/)
+  assert.match(files.html, /亲你<img class="qq-emoji"[^>]+>XOXO/)
+  assert.doesNotMatch(files.html, /\[em\]|src="https?:|qzonestyle\.gtimg/)
+  const data = JSON.parse(files.json)
+  assert.equal(data.complete, true)
+  assert.equal(data.records[0].kind, 'say')
+  assert.match(data.records[0].richContent, /\[em\]e400846\[\/em\]/)
+  assert.doesNotMatch(files.json, /https?:|p_skey/)
+  const partial = buildFeedArchiveFiles(snapshot)
+  assert.equal(JSON.parse(partial.json).complete, false)
+  assert.match(partial.html, /表情暂未保存/)
+  assert.doesNotMatch(partial.html, /src=""|\[em\]/)
+})
+
+test('resuming an old archive preserves saved photo IDs and adds missing inline emoji', () => {
+  const original = {
+    version: 1,
+    ownerName: '测试',
+    assets: [{ id: 'image-000001', urls: ['https://a.qpic.cn/image'] }],
+    feeds: [
+      {
+        id: 'old',
+        author: '测试',
+        type: '说说',
+        publishedAt: 1700000000000,
+        content: '你好[em]e100[/em]',
+        media: [{ assetId: 'image-000001', video: false }]
+      }
+    ],
+    warnings: [],
+    complete: true,
+    createdAt: '2026-12-02T08:00:00Z'
+  }
+  const upgraded = upgradeFeedArchiveSnapshot(original)
+  assert.equal(upgraded.assets[0].id, 'image-000001')
+  assert.equal(upgraded.emojis.e100, 'image-000002')
+  assert.equal(upgraded.feeds[0].media[0].assetId, 'image-000001')
+  assert.equal(original.assets.length, 1)
+  assert.equal(upgradeFeedArchiveSnapshot(upgraded), upgraded)
+  const files = buildFeedArchiveFiles(upgraded, {
+    'image-000001': { file: 'images/image-000001.jpg' },
+    'image-000002': { file: 'images/image-000002.gif' }
+  })
+  assert.equal(JSON.parse(files.json).complete, true)
+  assert.match(files.html, /你好<img class="qq-emoji"/)
 })
 
 test('archive only downloads trusted image addresses and never treats a video stream as its cover', () => {

@@ -18,7 +18,7 @@ const boundaries = {
   electron:
     'export const app = {}, dialog = {}, shell = { openPath: async (file) => __runtime.opened.push(file) && "" }',
   axios:
-    'export default new Proxy(__runtime.axios, { apply(target, self, args) { return target({ ...args[0], proxy: false, httpAgent: __runtime.agent }) } })',
+    'export default new Proxy(__runtime.axios, { apply(target, self, args) { return target({ ...args[0], url: args[0].url.replace(/^https:/,"http:"), proxy: false, httpAgent: __runtime.agent }) } })',
   '@electron-toolkit/utils': 'export const is = { dev: false }',
   '@main/core/logger': 'export default { error() {}, warn() {} }',
   '@main/services/app-telemetry':
@@ -62,10 +62,13 @@ const png = Buffer.from(
 const setup = async (t) => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'qzone-feed-archive-'))
   const requests = []
-  const controls = { fail: true, large: false }
+  const controls = { fail: true, large: false, failEmoji: false }
   const server = http.createServer((req, res) => {
     requests.push({ url: req.url, cookie: req.headers.cookie || '' })
-    if (req.url === '/denied' && controls.fail) {
+    if (
+      (req.url === '/denied' && controls.fail) ||
+      (req.url.includes('/qzone/em/') && controls.failEmoji)
+    ) {
       res.writeHead(403)
       res.end('denied')
       return
@@ -168,13 +171,53 @@ test('real archive queue writes text and verified images locally; no cookie or r
   assert.equal(records.complete, true)
   assert.match(html, /纯文字\n完整正文/)
   assert.match(html, /&lt;img onerror=alert\(1\)&gt;/)
-  assert.doesNotMatch(html, /src="http|synthetic-only|p_skey|<script/)
+  assert.doesNotMatch(html, /src="http|synthetic-only|p_skey|<script>/)
+  assert.equal((html.match(/<script/g) || []).length, 1)
+  assert.match(
+    await fs.readFile(path.join(result.directory, 'assets/archive.js'), 'utf8'),
+    /showModal/
+  )
   for (const media of records.records.flatMap((item) => item.media))
     assert.deepEqual(await fs.readFile(path.join(result.directory, media.file)), png)
   assert.equal(app.requests.length, 2)
   assert.ok(app.requests.every((request) => request.cookie.includes('synthetic-only')))
   assert.equal((await app.service.openFeedArchive(result.taskId)).success, true)
   assert.equal(app.opened[0], path.join(result.directory, 'index.html'))
+})
+
+test('emoji and avatars are downloaded without credentials, persist offline and retry without redownloading photos', async (t) => {
+  const app = await setup(t)
+  app.controls.failEmoji = true
+  const result = await app.start([], {
+    ownerUin: '10001',
+    ownerName: '测试[em]e100[/em]',
+    feeds: [
+      {
+        tid: 'one',
+        uin: '10001',
+        name: '测试[em]e100[/em]',
+        contentText: '你好[em]e100[/em] [em]e100[/em]',
+        media: [{ origin: 'http://a.qpic.cn/first.jpg' }]
+      }
+    ]
+  })
+  await waitUntil(
+    () => app.task(result.taskId)?.status === 'error' && !app.service.downloadingTasks.size
+  )
+  app.controls.failEmoji = false
+  await app.service.retryTask(result.taskId)
+  await waitUntil(() => app.task(result.taskId)?.status === 'completed')
+  assert.equal(app.requests.filter((req) => req.url === '/first.jpg').length, 1)
+  assert.equal(app.requests.filter((req) => req.url === '/qzone/em/e100.gif').length, 2)
+  assert.equal(app.requests.filter((req) => req.url === '/qzone/10001/10001/100').length, 1)
+  assert.ok(app.requests.filter((req) => req.url.includes('/qzone/')).every((req) => !req.cookie))
+  const data = JSON.parse(await fs.readFile(path.join(result.directory, '动态记录.json'), 'utf8'))
+  assert.equal(data.complete, true)
+  assert.ok(data.owner.avatar)
+  assert.ok(data.emojis.e100)
+  assert.deepEqual(await fs.readFile(path.join(result.directory, data.emojis.e100)), png)
+  const html = await fs.readFile(path.join(result.directory, 'index.html'), 'utf8')
+  assert.doesNotMatch(html, /\[em\]|src="http|synthetic-only/)
 })
 
 test('text-only archive finishes without networking and preserves the JSON metadata', async (t) => {
