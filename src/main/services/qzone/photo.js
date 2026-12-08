@@ -20,7 +20,9 @@ import {
   feeds2_html_today_lastyear,
   get_fav_list,
   get_msgb,
-  get_blog_list
+  get_blog_list,
+  get_blog_detail,
+  get_blog_comments
 } from '@main/api'
 import { fetchPhotosTolerantly } from './photoTolerance'
 
@@ -240,6 +242,14 @@ export class QzonePhotoService {
 
   async getBlogList({ hostUin, pos, num }, { uin, p_skey }) {
     return await get_blog_list(uin, p_skey, hostUin, { pos, num })
+  }
+
+  async getBlogDetail(payload, { uin, p_skey }) {
+    return get_blog_detail(uin, p_skey, payload)
+  }
+
+  async getBlogComments(payload, { uin, p_skey }) {
+    return get_blog_comments(uin, p_skey, payload)
   }
 
   // 删除动态

@@ -81,6 +81,12 @@ export function createPhotoHandlers(service) {
     },
     [IPC_PHOTO.GET_BLOG_LIST]: async (_, { payload, headers }) => {
       return photoService.getBlogList(payload, headers)
+    },
+    [IPC_PHOTO.GET_BLOG_DETAIL]: async (_, { payload, headers }) => {
+      return photoService.getBlogDetail(payload, headers)
+    },
+    [IPC_PHOTO.GET_BLOG_COMMENTS]: async (_, { payload, headers }) => {
+      return photoService.getBlogComments(payload, headers)
     }
   }
 }

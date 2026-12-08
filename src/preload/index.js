@@ -114,6 +114,8 @@ try {
     getMessageBoard: (data, meta) => callReadable(IPC_PHOTO.GET_MESSAGE_BOARD, data, meta),
     // 获取「日志」摘要列表
     getBlogList: (data, meta) => callReadable(IPC_PHOTO.GET_BLOG_LIST, data, meta),
+    getBlogDetail: (data, meta) => callReadable(IPC_PHOTO.GET_BLOG_DETAIL, data, meta),
+    getBlogComments: (data, meta) => callReadable(IPC_PHOTO.GET_BLOG_COMMENTS, data, meta),
     // 获取好友亲密度列表
     getFriendList: (data, meta) => callReadable(IPC_FRIEND.GET_FRIEND_LIST, data, meta),
     // 获取 QQ 好友及分组

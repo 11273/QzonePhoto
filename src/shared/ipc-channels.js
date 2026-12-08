@@ -59,7 +59,10 @@ export const IPC_PHOTO = {
   /** 「留言板」列表（get_msgb） */
   GET_MESSAGE_BOARD: 'photo:getMessageBoard',
   /** 日志摘要列表（blognew/get_abs） */
-  GET_BLOG_LIST: 'photo:getBlogList'
+  GET_BLOG_LIST: 'photo:getBlogList',
+  /** 只读日志正文与评论 */
+  GET_BLOG_DETAIL: 'photo:getBlogDetail',
+  GET_BLOG_COMMENTS: 'photo:getBlogComments'
 }
 
 export const IPC_USER = {

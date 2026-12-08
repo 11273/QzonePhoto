@@ -1,5 +1,6 @@
 import { extractJSONFromCallback, getGTK, parseObjectLiteral } from '@main/api/utils/helpers'
 import request from '@main/api/utils/request'
+import axios from 'axios'
 import { parseSetCookie } from '@main/utils'
 import { buildPhotoDeleteCodelist, normalizeAlbumPrivacy } from '@shared/photo-delete'
 import { buildQzoneBlogListParams } from '@shared/qzone-blog-query'
@@ -1386,7 +1387,7 @@ export async function get_msgb(uin, p_skey, hostUin, opts = {}) {
 
 /**
  * 「日志」摘要列表（b.qzone.qq.com/cgi-bin/blognew/get_abs）。
- * 官方列表只保证标题、摘要、发布时间等列表字段；正文仍交给官网页面展示。
+ * 官方列表只保证标题、摘要、发布时间等字段；离线归档另读正文入口。
  */
 export async function get_blog_list(uin, p_skey, hostUin, opts = {}) {
   const pos = Math.max(0, Number(opts.pos) || 0)
@@ -1453,5 +1454,115 @@ export async function get_blog_list(uin, p_skey, hostUin, opts = {}) {
         ? data.cateInfo.categoryList
         : [],
     months: Array.isArray(data.month_num) ? data.month_num : []
+  }
+}
+
+const blogReadIdentity = (hostUin, blogId) => {
+  const owner = rawUin(hostUin || '')
+  const id = String(blogId || '')
+  if (!/^\d{5,20}$/.test(owner) || !/^[A-Za-z0-9_-]{1,80}$/.test(id))
+    throw new Error('日志标识无效')
+  return { owner, id }
+}
+
+// Official blog_output_data is an HTML document. Read bytes only; never execute its scripts.
+export async function get_blog_detail(uin, p_skey, { hostUin, blogId } = {}) {
+  const { owner, id } = blogReadIdentity(hostUin, blogId)
+  try {
+    const response = await axios.get(
+      'https://user.qzone.qq.com/proxy/domain/b.qzone.qq.com/cgi-bin/blognew/blog_output_data',
+      {
+        params: {
+          uin: owner,
+          blogid: id,
+          styledm: 'qzonestyle.gtimg.cn',
+          imgdm: 'qzs.qq.com',
+          bdm: 'b.qzone.qq.com',
+          mode: 2,
+          numperpage: 50,
+          page: 1,
+          ref: 'qzone',
+          inCharset: 'utf-8',
+          outCharset: 'utf-8',
+          g_tk: getGTK(p_skey)
+        },
+        headers: {
+          Cookie: `uin=${uin};p_uin=${uin};p_skey=${p_skey}`,
+          Referer: `https://user.qzone.qq.com/${owner}/blog/${id}`
+        },
+        responseType: 'arraybuffer',
+        timeout: 15000,
+        maxContentLength: 8 * 1024 * 1024,
+        maxRedirects: 0
+      }
+    )
+    const bytes = Buffer.from(response.data)
+    const charset =
+      String(response.headers['content-type'] || '') + bytes.subarray(0, 2048).toString('latin1')
+    const html = new TextDecoder(
+      /charset\s*=\s*["']?(?:gb2312|gbk|gb18030)/i.test(charset) ? 'gb18030' : 'utf-8'
+    ).decode(bytes)
+    const body = extractJSONFromCallback(html)
+    if (isRecord(body)) {
+      const code = responseCode(body, body.data)
+      if (code !== 0) return { code, message: responseMessage(body, body.data), html: '' }
+      const content = body.data?.html ?? body.data?.blogText ?? body.html ?? body.blogText
+      if (typeof content === 'string') return { code: 0, html: content, fragment: true }
+      return { code: -1, message: '日志正文当前不可读取，已保留可见摘要', html: '' }
+    }
+    if (
+      !/(?:id\s*=\s*["'](?:blogDetailDiv|blogContent|veryContent)|class\s*=\s*["'][^"']*blog_details)/i.test(
+        html
+      )
+    )
+      return { code: -1, message: '日志正文当前不可读取，已保留可见摘要', html: '' }
+    return { code: 0, html, fragment: false }
+  } catch (error) {
+    const status = Number(error?.response?.status) || 0
+    throw new Error(
+      status ? `日志正文暂不可读取（HTTP ${status}）` : '日志正文读取失败，请稍后重试'
+    )
+  }
+}
+
+export async function get_blog_comments(
+  uin,
+  p_skey,
+  { hostUin, blogId, start = 0, num = 50 } = {}
+) {
+  const { owner, id } = blogReadIdentity(hostUin, blogId)
+  const response = await request.get(
+    'https://user.qzone.qq.com/proxy/domain/b.qzone.qq.com/cgi-bin/blognew/get_comment_list',
+    {
+      params: {
+        uin: rawUin(uin),
+        topicId: `${owner}_${id}`,
+        start: Math.max(0, Number(start) || 0),
+        num: Math.min(100, Math.max(1, Number(num) || 50)),
+        iNotice: 0,
+        inCharset: 'utf-8',
+        outCharset: 'utf-8',
+        format: 'jsonp',
+        ref: 'qzone',
+        g_tk: getGTK(p_skey)
+      },
+      telemetry: false,
+      headers: {
+        Cookie: `uin=${uin};p_skey=${p_skey}`,
+        Referer: `https://user.qzone.qq.com/${owner}/blog/${id}`
+      }
+    }
+  )
+  const body = extractJSONFromCallback(response.data)
+  if (!isRecord(body)) return { code: -1, message: '日志评论暂不可读取', comments: [] }
+  const data = isRecord(body.data) ? body.data : body
+  const comments = data.comments || data.commentList || data.commentlist || data.list
+  return {
+    code: responseCode(body, data) || (Array.isArray(comments) ? 0 : -1),
+    message: responseMessage(body, data) || (Array.isArray(comments) ? '' : '日志评论暂不可读取'),
+    comments: Array.isArray(comments) ? comments : [],
+    total: Number(data.total ?? data.totalNum ?? data.commentnum) || 0,
+    hasMore: data.hasMore ?? data.has_more ?? null,
+    valid: Array.isArray(comments)
   }
 }
