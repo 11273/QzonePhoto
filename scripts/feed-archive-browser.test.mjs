@@ -40,6 +40,42 @@ test(
         appType: index % 3 === 1 ? '视频' : index % 3 === 0 ? '说说' : '相册',
         abstime: 1700000000 - index * 366 * 86400,
         contentText: `${index === 0 ? '@{uin:20002,nick:[em]e327807[/em]芜芜木木,who:1}\n我一个电话[em]e401064[/em]\n就有无数个[em]e400846[/em]\n在你屏幕上亲你[em]e400846[/em]XOXO\n' : ''}${'离线保存文字\n'.repeat(4)}<script>window.__archiveAttack = true</script><img src="https://example.com/tracker" onerror="alert(1)">`,
+        cmtCount: index === 0 ? 14 : 0,
+        likeCount: index === 0 ? 10 : 0,
+        commentsComplete: true,
+        likesComplete: true,
+        likers:
+          index === 0
+            ? Array.from({ length: 10 }, (_, person) => ({
+                uin: String(20000 + person),
+                name: '点赞者' + person
+              }))
+            : [],
+        comments:
+          index === 0
+            ? Array.from({ length: 5 }, (_, comment) => ({
+                id: 'comment-' + comment,
+                uin: String(21000 + comment),
+                author: '评论者' + comment,
+                text: '评论换行\n[em]e401064[/em] <script>window.__archiveAttack=true</script>',
+                publishedAt: 1700000000,
+                media:
+                  comment === 0
+                    ? [
+                        { origin: 'https://a.qpic.cn/comment-landscape-1' },
+                        { origin: 'https://a.qpic.cn/comment-landscape-2' }
+                      ]
+                    : [],
+                responses: Array.from({ length: comment === 0 ? 5 : 1 }, (_, reply) => ({
+                  id: `reply-${comment}-${reply}`,
+                  uin: '22000',
+                  author: '回复者',
+                  text: '完整回复' + reply,
+                  targetNick: '评论者' + comment,
+                  targetUin: String(21000 + comment)
+                }))
+              }))
+            : [],
         media: [1, 10].includes(index)
           ? [
               {

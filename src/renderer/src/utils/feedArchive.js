@@ -1,3 +1,5 @@
+import { mergeCommentRoots, mergeLikers } from './feedInteractions.js'
+
 // Sequentially follow the server cursor. A stalled/failed page must never look like a complete export.
 export async function collectHomeArchive({
   load,
@@ -67,12 +69,29 @@ export const feedArchivePayload = (feed) => ({
   uin: feed.uin,
   avatar: feed.avatar,
   appid: feed.appid,
+  typeid: feed.typeid,
+  archivePostId: feed.archivePostId,
   appType: feed.appType,
   deviceName: feed.deviceName,
   likeCount: feed.likeCount,
   cmtCount: feed.cmtCount,
   fwdCount: feed.fwdCount,
   viewCount: feed.viewCount,
+  isTop: feed.isTop,
+  actionText: feed.actionText,
+  linkCard: feed.linkCard
+    ? {
+        title: feed.linkCard.title,
+        description: feed.linkCard.description,
+        source: feed.linkCard.source,
+        url: feed.linkCard.url,
+        thumbnail: feed.linkCard.thumbnail
+      }
+    : undefined,
+  comments: feed.archiveComments || feed.inlineComments || [],
+  likers: feed.archiveLikers || feed.likers || [],
+  commentsComplete: feed.archiveCommentsComplete,
+  likesComplete: feed.archiveLikesComplete,
   abstime: feed.abstime,
   feedstime: feed.feedstime,
   contentText: feed.contentText || '',
@@ -169,4 +188,74 @@ export async function expandArchiveLongText(feeds, { load, signal }) {
     }
   }
   return failed ? [`${failed} 条长说说全文暂未读取成功，已保留目前可读的文字。`] : []
+}
+
+// Keep successfully read pages even if a later page fails; never replace a partial list with “none”.
+export async function collectArchiveInteractions(
+  feeds,
+  { readComments, readLikers, signal, onProgress = () => {} }
+) {
+  let incompleteComments = 0,
+    incompleteLikes = 0
+  const check = () => {
+    if (signal?.aborted) throw new DOMException('已取消归档', 'AbortError')
+  }
+  for (const [index, feed] of feeds.entries()) {
+    check()
+    let comments = mergeCommentRoots([], feed.inlineComments || [])
+    let likers = mergeLikers([], feed.likers || [])
+    const needsComments =
+      Number(feed.cmtCount) > 0 ||
+      comments.length > 0 ||
+      Number(feed.appid) === 311 ||
+      !!feed.topicId
+    const needsLikes = Number(feed.likeCount) > 0 || likers.length > 0 || !!feed.likeUnikey
+    feed.archiveCommentsComplete = !needsComments
+    feed.archiveLikesComplete = !needsLikes
+    if (needsComments && feed.commentsFetchable !== false) {
+      try {
+        const result = await readComments(feed, comments, (items) => {
+          check()
+          comments = mergeCommentRoots(comments, items)
+        })
+        check()
+        comments = mergeCommentRoots(comments, result.comments || [])
+        feed.archiveCommentsComplete = result.complete === true
+      } catch (error) {
+        check()
+        if (error?.name === 'AbortError') throw error
+      }
+    } else if (needsComments) feed.archiveCommentsComplete = feed.commentsComplete === true
+    if (needsLikes && feed.likerFetchable !== false) {
+      try {
+        const result = await readLikers(feed, likers, (items) => {
+          check()
+          likers = mergeLikers(likers, items)
+        })
+        check()
+        likers = mergeLikers(likers, result.likers || [])
+        feed.likeCount = Math.max(Number(feed.likeCount) || 0, Number(result.total) || 0)
+        feed.archiveLikesComplete = result.complete === true
+      } catch (error) {
+        check()
+        if (error?.name === 'AbortError') throw error
+      }
+    } else if (needsLikes) feed.archiveLikesComplete = feed.likeListComplete === true
+    feed.archiveComments = comments
+    feed.archiveLikers = likers
+    if (!feed.archiveCommentsComplete) incompleteComments++
+    if (!feed.archiveLikesComplete) incompleteLikes++
+    onProgress({ count: index + 1, total: feeds.length })
+  }
+  return {
+    complete: !incompleteComments && !incompleteLikes,
+    warnings: [
+      incompleteComments
+        ? `${incompleteComments} 条动态的评论或回复未读全，已保存可读取部分；可稍后重新归档。`
+        : '',
+      incompleteLikes
+        ? `${incompleteLikes} 条动态的点赞名单未读全，已保存可读取部分；可稍后重新归档。`
+        : ''
+    ].filter(Boolean)
+  }
 }

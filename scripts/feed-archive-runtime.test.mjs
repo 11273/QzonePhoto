@@ -520,3 +520,48 @@ test('HLS archive pauses during segment transfer, closes its merger and resumes 
     '-'
   ])
 })
+
+test('social data and participant media are stored offline; partial archives can delete just the task or all local files', async (t) => {
+  const app = await setup(t)
+  for (const deleteFile of [false, true]) {
+    const result = await app.start([], {
+      feeds: [
+        {
+          tid: 'social',
+          name: '测试',
+          cmtCount: 2,
+          likeCount: 1,
+          commentsComplete: true,
+          likesComplete: true,
+          comments: [
+            {
+              id: 'one',
+              uin: '20002',
+              author: '甲',
+              text: '评论[em]e100[/em]',
+              media: [{ origin: 'http://a.qpic.cn/denied' }],
+              responses: [
+                { id: 'reply', uin: '20003', author: '乙', text: '回复', targetNick: '甲' }
+              ]
+            }
+          ],
+          likers: [{ uin: '20002', name: '甲' }]
+        }
+      ]
+    })
+    await waitUntil(
+      () => app.task(result.taskId)?.status === 'error' && !app.service.downloadingTasks.size
+    )
+    const html = await fs.readFile(path.join(result.directory, 'index.html'), 'utf8')
+    const data = JSON.parse(await fs.readFile(path.join(result.directory, '动态记录.json'), 'utf8'))
+    assert.match(html, /已保存的评论与回复/)
+    assert.ok(data.records[0].comments[0].avatar)
+    assert.ok(data.records[0].likers[0].avatar)
+    assert.equal(data.complete, false)
+    assert.doesNotMatch(html, /src="http|synthetic-only/)
+    assert.ok(app.requests.filter((req) => req.url.includes('/qzone/')).every((req) => !req.cookie))
+    await app.service.deleteTask(result.taskId, deleteFile)
+    assert.equal(app.task(result.taskId), null)
+    assert.equal(!!(await fs.stat(result.directory).catch(() => null)), !deleteFile)
+  }
+})

@@ -12,8 +12,10 @@ import {
   collectShuoshuoArchive,
   mergeArchiveFeeds,
   expandArchiveLongText,
-  feedArchivePayload
+  feedArchivePayload,
+  collectArchiveInteractions
 } from '../src/renderer/src/utils/feedArchive.js'
+import { collectAllComments, collectAllLikers } from '../src/renderer/src/utils/feedInteractions.js'
 
 const feed = (tid, extra = {}) => ({
   tid,
@@ -355,4 +357,191 @@ test('only truncated posts request the official detail and a detail failure is e
     }
   })
   assert.match(failed[0], /1 条长说说全文暂未读取成功/)
+})
+
+test('archive collects all comment and liker pages, retaining replies and serializable payload fields', async () => {
+  const feeds = [
+    feed('social', { appid: 311, cmtCount: 3, likeCount: 65, inlineComments: [], likers: [] })
+  ]
+  const cursors = []
+  const result = await collectArchiveInteractions(feeds, {
+    readComments: (feed, initial, onPage) =>
+      collectAllComments({
+        initial,
+        onPage,
+        expected: feed.cmtCount,
+        pageSize: 1,
+        requestPage: async (start) =>
+          start === 0
+            ? {
+                code: 0,
+                comments: [
+                  {
+                    id: 'c1',
+                    uin: '20002',
+                    author: '甲',
+                    text: '评论[em]e100[/em]',
+                    responses: [
+                      { id: 'r1', uin: '20003', author: '乙', text: '回复', responses: [] }
+                    ]
+                  }
+                ],
+                hasMore: true
+              }
+            : {
+                code: 0,
+                comments: [{ id: 'c2', uin: '20004', author: '丙', text: '第二条', responses: [] }],
+                hasMore: false
+              }
+      }),
+    readLikers: (feed, initial, onPage) =>
+      collectAllLikers({
+        initial,
+        onPage,
+        expected: feed.likeCount,
+        requestPage: async (cursor) => {
+          cursors.push(cursor)
+          const offset = cursor === '0' ? 0 : 60
+          return {
+            code: 0,
+            total: 65,
+            likers: Array.from({ length: offset ? 5 : 60 }, (_, index) => ({
+              uin: String(30000 + offset + index),
+              name: '点赞者' + (offset + index)
+            })),
+            nextCursor: '30059',
+            hasMore: !offset
+          }
+        }
+      })
+  })
+  assert.equal(result.complete, true)
+  assert.deepEqual(cursors, ['0', '30059'])
+  const payload = feedArchivePayload(feeds[0])
+  assert.equal(payload.comments.length, 2)
+  assert.equal(payload.comments[0].responses.length, 1)
+  assert.equal(payload.likers.length, 65)
+  assert.equal(payload.commentsComplete, true)
+  assert.equal(payload.likesComplete, true)
+  assert.doesNotThrow(() => structuredClone(payload))
+})
+
+test('failed later interaction pages preserve early data and explicitly mark partial lists', async () => {
+  const feeds = [
+    feed('partial', { cmtCount: 5, likeCount: 4 }),
+    feed('unavailable', {
+      cmtCount: 1,
+      likeCount: 2,
+      commentsFetchable: false,
+      likerFetchable: false
+    })
+  ]
+  const result = await collectArchiveInteractions(feeds, {
+    readComments: async (_, __, onPage) => {
+      onPage([{ id: 'first', text: '已读取内容', responses: [] }])
+      throw Error('later page unavailable')
+    },
+    readLikers: async (_, __, onPage) => {
+      onPage([{ uin: '20002', name: '已读取昵称' }])
+      throw Error('later page unavailable')
+    }
+  })
+  assert.equal(result.complete, false)
+  assert.equal(feeds[0].archiveComments[0].text, '已读取内容')
+  assert.equal(feeds[0].archiveLikers[0].name, '已读取昵称')
+  assert.equal(result.warnings.length, 2)
+  const files = buildFeedArchiveFiles(
+    normalizeFeedArchive({
+      feeds: feeds.map(feedArchivePayload),
+      interactionsComplete: result.complete,
+      warnings: result.warnings
+    })
+  )
+  assert.equal(JSON.parse(files.json).complete, false)
+  assert.match(files.html, /名单未读全|未读全，已保留可读取部分/)
+  assert.match(files.html, /已读取内容/)
+})
+
+test('cancelling interaction collection stops before any following page or feed', async () => {
+  const controller = new AbortController()
+  let calls = 0
+  await assert.rejects(
+    collectArchiveInteractions(
+      [feed('one', { cmtCount: 1, likeCount: 1 }), feed('two', { cmtCount: 1 })],
+      {
+        signal: controller.signal,
+        readComments: async () => {
+          calls++
+          controller.abort()
+          return { comments: [], complete: true }
+        },
+        readLikers: async () => {
+          calls++
+          return { likers: [], complete: true }
+        }
+      }
+    ),
+    { name: 'AbortError' }
+  )
+  assert.equal(calls, 1)
+})
+
+test('offline social snapshots include local avatars, emoji, attachments, reply targets and exact times without remote markup', () => {
+  const snapshot = normalizeFeedArchive({
+    feeds: [
+      feed('social', {
+        isTop: true,
+        actionText: '分享了链接',
+        likeCount: 1,
+        cmtCount: 2,
+        commentsComplete: true,
+        likesComplete: true,
+        linkCard: {
+          title: '链接[em]e100[/em]',
+          url: 'https://example.com/page?g_tk=secret&test=1',
+          thumbnail: 'https://a.qpic.cn/link'
+        },
+        likers: [{ uin: '20002', name: '甲[em]e100[/em]' }],
+        comments: [
+          {
+            id: 'c1',
+            uin: '20002',
+            author: '甲',
+            text: '第一行\n@{uin:20003,nick:乙,who:1} [em]e100[/em] <img src="https://evil.invalid/pixel">',
+            publishedAt: 1700000000,
+            media: [{ origin: 'https://a.qpic.cn/attachment' }],
+            expectedReplyCount: 1,
+            responses: [
+              {
+                id: 'r1',
+                uin: '20003',
+                author: '乙',
+                targetUin: '20002',
+                targetNick: '甲',
+                text: '完整回复',
+                publishedAt: 1700000100
+              }
+            ]
+          }
+        ]
+      })
+    ]
+  })
+  const saved = Object.fromEntries(
+    snapshot.assets.map((asset) => [asset.id, { file: `images/${asset.id}.png` }])
+  )
+  const files = buildFeedArchiveFiles(snapshot, saved)
+  const data = JSON.parse(files.json)
+  assert.equal(data.complete, true)
+  assert.equal(files.counts.comments, 2)
+  assert.equal(files.counts.likers, 1)
+  const comment = data.records[0].comments[0]
+  assert.ok(comment.avatar.startsWith('images/'))
+  assert.equal(comment.time, '2023/11/15 06:13:20')
+  assert.ok(comment.media[0].file.startsWith('images/'))
+  assert.equal(comment.responses[0].targetUin, '20002')
+  assert.doesNotMatch(files.html, /src="https?:|<img src="https|\[em\]/)
+  assert.match(files.html, /&lt;img src=/)
+  assert.doesNotMatch(files.json, /secret|avatarAssetId|thumbnailAssetId|videoAssetId|qpic\.cn/)
+  assert.match(files.json, /https:\/\/example.com\/page\?test=1/)
 })

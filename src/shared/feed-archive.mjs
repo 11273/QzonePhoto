@@ -81,6 +81,20 @@ const counter = (value) => {
   const number = Number(value)
   return Number.isSafeInteger(number) && number >= 0 ? number : null
 }
+const commentItems = (items = []) =>
+  items.flatMap((item) => [item, ...commentItems(item.responses || [])])
+const linkUrl = (value) => {
+  try {
+    const url = new URL(String(value || ''))
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return ''
+    for (const key of [...url.searchParams.keys()])
+      if (/^(?:g_tk|p_skey|skey|qzone_token|qq_photo_key|pt4_token)$/i.test(key))
+        url.searchParams.delete(key)
+    return url.href
+  } catch {
+    return ''
+  }
+}
 
 // Preserve image IDs and already saved files when an older paused archive is resumed.
 export function upgradeFeedArchiveSnapshot(snapshot) {
@@ -139,40 +153,102 @@ export const normalizeFeedArchive = (input = {}, now = new Date()) => {
         emojis[code] = addAsset([`https://qzonestyle.gtimg.cn/qzone/em/${code}.gif`], 'emoji')
     }
   }
+  const normalizeMedia = (items) =>
+    (Array.isArray(items) ? items : [])
+      .filter((picture) => picture && typeof picture === 'object')
+      .map((picture) => {
+        const video =
+          picture.type === 'video' || picture.is_video === true || picture.is_video === 1
+        const sources = video
+          ? [picture.thumb, picture.pre, picture.cover]
+          : [
+              picture.origin,
+              picture.raw,
+              picture.url,
+              ...(Array.isArray(picture.urls) ? picture.urls : []),
+              picture.thumb,
+              picture.pre
+            ]
+        const assetId = addAsset(sources, 'photo')
+        return {
+          video,
+          assetId,
+          ...(video ? { videoAssetId: addAsset(videoSources(picture), 'video') } : {}),
+          width: dimension(picture.width),
+          height: dimension(picture.height),
+          ...(!assetId && !video ? { unavailable: true } : {})
+        }
+      })
+  const normalizePerson = (person) => {
+    const name = text(
+      person.archiveName || person.author || person.name || person.nick || person.uin || '空间用户'
+    )
+    addEmoji(name)
+    return {
+      uin: text(person.uin).replace(/^o/, ''),
+      name,
+      avatarAssetId: addAsset([person.avatar, avatarUrl(person.uin)], 'avatar')
+    }
+  }
+  let deepComments = false
+  const normalizeComments = (items, depth = 0) => {
+    if (depth > 30) {
+      deepComments = true
+      return []
+    }
+    return (Array.isArray(items) ? items : [])
+      .filter((item) => item && typeof item === 'object')
+      .map((item) => {
+        const person = normalizePerson(item)
+        const targetNick = text(item.archiveTargetNick || item.targetNick)
+        for (const value of [item.text, targetNick, item.deviceName]) addEmoji(value)
+        return {
+          id: text(item.id),
+          ...person,
+          text: text(item.text),
+          publishedAt: archiveTime(item.publishedAt),
+          timeText: text(item.time),
+          deviceName: text(item.deviceName),
+          targetUin: text(item.targetUin),
+          targetNick,
+          expectedReplyCount: counter(item.expectedReplyCount) || 0,
+          media: normalizeMedia(item.media),
+          responses: normalizeComments(item.responses, depth + 1)
+        }
+      })
+  }
   for (const [index, item] of input.feeds.entries()) {
     const id = text(item.tid || `feed-${index + 1}`)
     if (knownFeeds.has(id)) continue
     knownFeeds.add(id)
-    const media = (Array.isArray(item.media) ? item.media : []).map((picture) => {
-      const video = picture.type === 'video' || picture.is_video === true || picture.is_video === 1
-      const sources = video
-        ? [picture.thumb, picture.pre, picture.cover]
-        : [
-            picture.origin,
-            picture.raw,
-            picture.url,
-            ...(Array.isArray(picture.urls) ? picture.urls : []),
-            picture.thumb,
-            picture.pre
-          ]
-      const assetId = addAsset(sources, 'photo')
-      return {
-        video,
-        assetId,
-        ...(video ? { videoAssetId: addAsset(videoSources(picture), 'video') } : {}),
-        width: dimension(picture.width),
-        height: dimension(picture.height),
-        ...(!assetId && !video ? { unavailable: true } : {})
-      }
-    })
+    const media = normalizeMedia(item.media)
+    const comments = normalizeComments(item.comments || item.inlineComments)
+    const likers = (Array.isArray(item.likers) ? item.likers : [])
+      .filter((person) => person && typeof person === 'object')
+      .map(normalizePerson)
+    const allComments = commentItems(comments)
+    const commentsComplete =
+      item.commentsComplete !== false &&
+      allComments.length >= (counter(item.cmtCount) || 0) &&
+      allComments.every((comment) => comment.responses.length >= comment.expectedReplyCount)
+    const likesComplete =
+      item.likesComplete !== false && likers.length >= (counter(item.likeCount) || 0)
     const author = text(item.name || item.author || item.uin || input.ownerName || '我的动态')
     const richContent = text(item.contentText)
     const deviceName = text(item.deviceName)
     addEmoji(author)
     addEmoji(richContent)
     addEmoji(deviceName)
+    addEmoji(item.actionText)
+    if (item.linkCard)
+      for (const value of [item.linkCard.title, item.linkCard.description, item.linkCard.source])
+        addEmoji(value)
     feeds.push({
       id,
+      uin: text(item.uin).replace(/^o/, ''),
+      postId: text(item.archivePostId || item.tid),
+      appid: counter(item.appid),
+      typeid: counter(item.typeid),
       author,
       avatarAssetId: addAsset([item.avatar, avatarUrl(item.uin)], 'avatar'),
       type: text(item.appType),
@@ -186,6 +262,21 @@ export const normalizeFeedArchive = (input = {}, now = new Date()) => {
       cmtCount: counter(item.cmtCount),
       fwdCount: counter(item.fwdCount),
       viewCount: counter(item.viewCount),
+      isTop: Boolean(item.isTop),
+      actionText: text(item.actionText),
+      linkCard: item.linkCard
+        ? {
+            title: text(item.linkCard.title),
+            description: text(item.linkCard.description),
+            source: text(item.linkCard.source),
+            url: linkUrl(item.linkCard.url),
+            thumbnailAssetId: addAsset([item.linkCard.thumbnail], 'photo')
+          }
+        : null,
+      comments,
+      likers,
+      commentsComplete,
+      likesComplete,
       media
     })
   }
@@ -202,14 +293,23 @@ export const normalizeFeedArchive = (input = {}, now = new Date()) => {
   addEmoji(ownerName)
   addEmoji(owner.description)
   return {
-    version: 3,
+    version: 4,
     title: text(input.title || '我的主页动态'),
     ownerName,
     owner,
     emojis,
     createdAt: now.toISOString(),
     complete: input.complete !== false,
-    warnings: (Array.isArray(input.warnings) ? input.warnings : []).map(text).filter(Boolean),
+    interactionsComplete:
+      input.interactionsComplete !== false &&
+      !deepComments &&
+      feeds.every((feed) => feed.commentsComplete && feed.likesComplete),
+    warnings: [
+      ...(Array.isArray(input.warnings) ? input.warnings : []),
+      ...(deepComments ? ['部分评论层级超过可展示范围，已保留其余可读评论。'] : [])
+    ]
+      .map(text)
+      .filter(Boolean),
     feeds,
     assets
   }
@@ -239,31 +339,24 @@ export const buildFeedArchiveFiles = (snapshot, saved = {}, { finished = true } 
       : ''
   }
   const downloadedAssets = snapshot.assets.filter((asset) => localAsset(asset.id)).length
-  const unavailablePhotos = snapshot.feeds.reduce(
-    (count, feed) => count + feed.media.filter((media) => !media.assetId && !media.video).length,
-    0
-  )
+  const allMedia = snapshot.feeds.flatMap((feed) => [
+    ...feed.media,
+    ...commentItems(feed.comments).flatMap((comment) => comment.media || [])
+  ])
+  const unavailablePhotos = allMedia.filter((media) => !media.assetId && !media.video).length
   const photoIds = new Set(
-    snapshot.feeds.flatMap((feed) =>
-      feed.media
-        .filter((media) => !media.video)
-        .map((media) => media.assetId)
-        .filter(Boolean)
-    )
+    allMedia
+      .filter((media) => !media.video)
+      .map((media) => media.assetId)
+      .filter(Boolean)
   )
   const videoIds = new Set(
-    snapshot.feeds.flatMap((feed) =>
-      feed.media
-        .filter((media) => media.video)
-        .map((media) => media.videoAssetId)
-        .filter(Boolean)
-    )
+    allMedia
+      .filter((media) => media.video)
+      .map((media) => media.videoAssetId)
+      .filter(Boolean)
   )
-  const unavailableVideos = snapshot.feeds.reduce(
-    (count, feed) =>
-      count + feed.media.filter((media) => media.video && !media.videoAssetId).length,
-    0
-  )
+  const unavailableVideos = allMedia.filter((media) => media.video && !media.videoAssetId).length
   const emojiIds = [...new Set(Object.values(snapshot.emojis || {}))]
   const downloadedPhotos = [...photoIds].filter(localAsset).length
   const missing = snapshot.assets.length - downloadedAssets + unavailablePhotos + unavailableVideos
@@ -280,6 +373,26 @@ export const buildFeedArchiveFiles = (snapshot, saved = {}, { finished = true } 
   const emojiFiles = Object.fromEntries(
     Object.entries(snapshot.emojis || {}).map(([code, id]) => [code, localAsset(id)])
   )
+  const mapMedia = (media) => ({
+    video: media.video,
+    file: localAsset(media.assetId),
+    ...(media.video ? { videoFile: localAsset(media.videoAssetId) } : {}),
+    width: dimension(assets.get(media.assetId)?.width || media.width),
+    height: dimension(assets.get(media.assetId)?.height || media.height),
+    fallback: Boolean(assets.get(media.assetId)?.fallback)
+  })
+  const localPerson = (person) => {
+    const result = { ...person, avatar: localAsset(person.avatarAssetId) }
+    delete result.avatarAssetId
+    return result
+  }
+  const localComments = (comments = []) =>
+    comments.map((comment) => ({
+      ...localPerson(comment),
+      time: comment.publishedAt ? formatDate(comment.publishedAt) : comment.timeText || '',
+      media: (comment.media || []).map(mapMedia),
+      responses: localComments(comment.responses)
+    }))
   const records = snapshot.feeds.map((feed) => {
     const record = {
       ...feed,
@@ -292,18 +405,32 @@ export const buildFeedArchiveFiles = (snapshot, saved = {}, { finished = true } 
           })
         : '时间未知',
       time: feed.publishedAt ? formatDate(feed.publishedAt) : feed.timeText || '时间未知',
-      media: feed.media.map((media) => ({
-        video: media.video,
-        file: localAsset(media.assetId),
-        ...(media.video ? { videoFile: localAsset(media.videoAssetId) } : {}),
-        width: dimension(assets.get(media.assetId)?.width || media.width),
-        height: dimension(assets.get(media.assetId)?.height || media.height),
-        fallback: Boolean(assets.get(media.assetId)?.fallback)
-      }))
+      media: feed.media.map(mapMedia),
+      comments: localComments(feed.comments),
+      likers: (feed.likers || []).map(localPerson),
+      commentsComplete:
+        feed.commentsComplete !== false &&
+        commentItems(feed.comments).length >= (Number(feed.cmtCount) || 0),
+      likesComplete:
+        feed.likesComplete !== false && (feed.likers || []).length >= (Number(feed.likeCount) || 0),
+      linkCard: feed.linkCard
+        ? {
+            title: feed.linkCard.title,
+            description: feed.linkCard.description,
+            source: feed.linkCard.source,
+            url: feed.linkCard.url,
+            thumbnail: localAsset(feed.linkCard.thumbnailAssetId)
+          }
+        : null
     }
     delete record.avatarAssetId
     return record
   })
+  const interactionsComplete =
+    snapshot.interactionsComplete !== false &&
+    records.every((record) => record.commentsComplete && record.likesComplete)
+  if (!interactionsComplete && !warnings.some((warning) => /评论|点赞名单/.test(warning)))
+    warnings.push('部分评论、回复或点赞名单未读全，已保存可读取部分；可稍后重新归档。')
   const owner = {
     name: snapshot.owner?.name || snapshot.ownerName || records[0]?.author || '',
     uin: snapshot.owner?.uin || '',
@@ -314,7 +441,8 @@ export const buildFeedArchiveFiles = (snapshot, saved = {}, { finished = true } 
   const data = {
     title: snapshot.title,
     createdAt: snapshot.createdAt,
-    complete: snapshot.complete && finished && !missing,
+    complete: snapshot.complete && interactionsComplete && finished && !missing,
+    interactionsComplete,
     warnings: uniqueWarnings,
     owner,
     emojis: emojiFiles,
@@ -330,7 +458,9 @@ export const buildFeedArchiveFiles = (snapshot, saved = {}, { finished = true } 
     emojis: emojiIds.length,
     downloadedEmojis: emojiIds.filter(localAsset).length,
     videos: videoIds.size + unavailableVideos,
-    downloadedVideos: [...videoIds].filter(localAsset).length
+    downloadedVideos: [...videoIds].filter(localAsset).length,
+    comments: records.reduce((count, record) => count + commentItems(record.comments).length, 0),
+    likers: records.reduce((count, record) => count + record.likers.length, 0)
   }
   return {
     html: renderFeedArchivePage({
@@ -344,6 +474,7 @@ export const buildFeedArchiveFiles = (snapshot, saved = {}, { finished = true } 
     }),
     json: JSON.stringify(data, null, 2),
     downloaded: downloadedPhotos,
+    interactionsComplete,
     missing,
     counts
   }

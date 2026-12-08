@@ -73,7 +73,26 @@ export const mergeCommentRoots = (base = [], incoming = []) => {
     byId.set(key, previous)
     if (officialKey) byOfficialKey.set(officialKey, previous)
     previous.responses = mergeCommentRoots(previous.responses || [], item.responses || [])
-    for (const field of ['author', 'text', 'time', 'targetNick', 'targetUin']) {
+    if (item.publishedAt && !previous.publishedAt) previous.publishedAt = item.publishedAt
+    if (item.deviceName && !previous.deviceName) previous.deviceName = item.deviceName
+    if (item.media?.length)
+      previous.media = [
+        ...new Map(
+          [...(previous.media || []), ...item.media].map((media) => [
+            media.origin || media.url,
+            media
+          ])
+        ).values()
+      ]
+    for (const field of [
+      'author',
+      'archiveName',
+      'text',
+      'time',
+      'targetNick',
+      'archiveTargetNick',
+      'targetUin'
+    ]) {
       if (
         item[field] &&
         (!previous[field] || (field === 'text' && item[field].length > previous[field].length))
@@ -123,10 +142,16 @@ const moreFlag = (value) => {
   return value === 1 || value === '1' || value === 'true'
 }
 
-export async function collectAllLikers({ initial = [], expected = 0, requestPage, onPage }) {
+export async function collectAllLikers({
+  initial = [],
+  expected = 0,
+  refreshInitial = false,
+  requestPage,
+  onPage
+}) {
   const preview = mergeLikers([], initial)
   const expectedCount = Math.max(0, Number(expected) || 0)
-  if (expectedCount > 0 && preview.length >= expectedCount) {
+  if (!refreshInitial && expectedCount > 0 && preview.length >= expectedCount) {
     return { likers: preview, total: Math.max(expectedCount, preview.length), complete: true }
   }
   let likers = preview
@@ -142,6 +167,9 @@ export async function collectAllLikers({ initial = [], expected = 0, requestPage
     likers = mergeLikers(likers, items)
     total = Math.max(total, Number(response?.total) || 0)
     onPage?.(likers, Math.max(total, likers.length))
+    if (refreshInitial && page === 0 && !items.length && preview.length) {
+      return { likers, total: Math.max(total, likers.length), complete: false }
+    }
     const hasMore = moreFlag(response?.hasMore)
     if (total > 0 && likers.length >= total && hasMore !== true) {
       return { likers, total: Math.max(total, likers.length), complete: true }
@@ -183,11 +211,16 @@ export async function collectAllComments({
     if (Number(response?.code) !== 0) throw responseFailure(response, '评论加载失败')
     const items = Array.isArray(response?.comments) ? response.comments : []
     const signature = items.map(itemId).join('\u001e')
-    if (page > 0 && items.length && signature === previousPage) {
-      return { comments, complete: false }
-    }
     const before = countCommentTree(comments)
     comments = mergeCommentRoots(comments, items)
+    if (
+      page > 0 &&
+      items.length &&
+      signature === previousPage &&
+      countCommentTree(comments) === before
+    ) {
+      return { comments, complete: false }
+    }
     expectedCount = Math.max(expectedCount, Number(response?.total) || 0)
     onPage?.(comments)
     const completeCount =

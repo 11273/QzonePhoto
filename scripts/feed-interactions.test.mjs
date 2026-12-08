@@ -164,6 +164,43 @@ test('an embedded complete liker list needs no extra request despite blank nickn
   assert.equal(result.total, 2)
 })
 
+test('archive refresh verifies an apparently complete preview against newer detail pages', async () => {
+  const cursors = []
+  const result = await collectAllLikers({
+    initial: [{ uin: '34001', name: '34001' }],
+    expected: 1,
+    refreshInitial: true,
+    requestPage: async (cursor) => {
+      cursors.push(cursor)
+      return cursor === '0'
+        ? {
+            code: 0,
+            total: 2,
+            likers: [{ uin: '34001', name: '已补齐的昵称' }],
+            hasMore: true,
+            nextCursor: '34001'
+          }
+        : { code: 0, total: 2, likers: [{ uin: '34002', name: '另一位用户' }], hasMore: false }
+    }
+  })
+  assert.deepEqual(cursors, ['0', '34001'])
+  assert.equal(result.complete, true)
+  assert.equal(result.total, 2)
+  assert.equal(result.likers[0].name, '已补齐的昵称')
+})
+
+test('an empty detail refresh retains the preview without certifying it as complete', async () => {
+  const initial = [{ uin: '35001', name: '可见用户' }]
+  const result = await collectAllLikers({
+    initial,
+    expected: 1,
+    refreshInitial: true,
+    requestPage: async () => ({ code: 0, total: 0, likers: [], hasMore: false })
+  })
+  assert.deepEqual(result.likers, initial)
+  assert.equal(result.complete, false)
+})
+
 test('comment pages retain all roots and nested replies without duplicates', async () => {
   const roots = Array.from({ length: 30 }, (_, index) => ({
     id: `root-${index}`,
@@ -440,4 +477,72 @@ test('a short reply array never claims a complete comment thread', async () => {
   })
   assert.equal(result.complete, false)
   assert.equal(result.comments[0].responses.length, 1)
+})
+
+test('a repeated root page that adds new replies keeps those replies before checking stagnation', async () => {
+  const result = await collectAllComments({
+    expected: 3,
+    pageSize: 1,
+    requestPage: async (start) => ({
+      code: 0,
+      comments: [
+        {
+          id: 'same-root',
+          uin: '20002',
+          text: '根评论',
+          expectedReplyCount: 2,
+          responses:
+            start === 0
+              ? [{ id: 'reply1', text: '第一个回复' }]
+              : [
+                  { id: 'reply1', text: '第一个回复' },
+                  { id: 'reply2', text: '第二个回复' }
+                ]
+        }
+      ],
+      hasMore: start === 0
+    })
+  })
+  assert.equal(result.complete, true)
+  assert.equal(result.comments[0].responses.length, 2)
+})
+
+test('comment normalization preserves original emoji nicknames for offline archives', () => {
+  const [comment] = normalizeShuoshuoComments([
+    {
+      id: 'c',
+      uin: '20002',
+      name: '甲[em]e100[/em]',
+      content: '评论',
+      replylist: [
+        {
+          id: 'r',
+          uin: '20003',
+          name: '乙[em]e101[/em]',
+          touin: '20002',
+          toname: '甲[em]e100[/em]',
+          content: '回复'
+        }
+      ]
+    }
+  ])
+  assert.equal(comment.author, '甲')
+  assert.equal(comment.archiveName, '甲[em]e100[/em]')
+  assert.equal(comment.responses[0].archiveName, '乙[em]e101[/em]')
+  assert.equal(comment.responses[0].archiveTargetNick, '甲[em]e100[/em]')
+  const [merged] = mergeCommentRoots(
+    [
+      {
+        ...comment,
+        archiveName: undefined,
+        responses: [
+          { ...comment.responses[0], archiveName: undefined, archiveTargetNick: undefined }
+        ]
+      }
+    ],
+    [comment]
+  )
+  assert.equal(merged.archiveName, comment.archiveName)
+  assert.equal(merged.responses[0].archiveName, comment.responses[0].archiveName)
+  assert.equal(merged.responses[0].archiveTargetNick, comment.responses[0].archiveTargetNick)
 })

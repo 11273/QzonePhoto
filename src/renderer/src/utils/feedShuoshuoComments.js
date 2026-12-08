@@ -14,8 +14,8 @@ const commenterUin = (item) =>
     item?.uin || item?.owner_uin || item?.poster?.id || item?.poster?.uin || item?.user?.uin || ''
   ).replace(/^o/, '')
 
-const commenterName = (item) =>
-  cleanNick(
+const commenterSourceName = (item) =>
+  String(
     item?.name ||
       item?.nick ||
       item?.nickname ||
@@ -24,12 +24,35 @@ const commenterName = (item) =>
       item?.user?.nickname ||
       item?.userinfo?.nickname ||
       ''
-  )
+  ).trim()
+const commenterName = (item) => cleanNick(commenterSourceName(item))
 
 const commentTime = (item, formatTime) => {
   const time = item?.postTime || item?.create_time || item?.created_time || 0
   return time ? formatTime(time) : ''
 }
+
+const imageAttachments = (item) =>
+  [
+    ...toArray(item?.pic),
+    ...toArray(item?.pictures),
+    ...(Array.isArray(item?.media) ? item.media : [])
+  ]
+    .map((image) => {
+      const origin =
+        typeof image === 'string'
+          ? image
+          : image?.origin || image?.url3 || image?.url2 || image?.url || image?.pic_url
+      return origin
+        ? {
+            type: 'image',
+            origin,
+            thumb: typeof image === 'object' ? image.url1 || image.thumb : ''
+          }
+        : null
+    })
+    .filter(Boolean)
+const publishedAt = (item) => Number(item?.postTime || item?.create_time || item?.created_time) || 0
 
 const replyItems = (item) =>
   [
@@ -52,7 +75,8 @@ const leadingMention = (value) => {
   return {
     text: source.slice(match[0].length).trim(),
     targetUin,
-    targetNick: nick && nick !== targetUin ? nick : ''
+    targetNick: nick && nick !== targetUin ? nick : '',
+    archiveTargetNick: match[2] || ''
   }
 }
 
@@ -75,11 +99,21 @@ const normalizedReply = (item, parent, formatTime) => {
       `${uin}-${item.postTime || item.create_time || ''}-${leading.text}`,
     uin,
     author: commenterName(item),
+    archiveName: commenterSourceName(item),
     text: leading.text,
     time: commentTime(item, formatTime),
+    publishedAt: publishedAt(item),
+    media: imageAttachments(item),
     deviceName: item.source_name || item.source || '',
     targetUin,
     targetNick: targetName && targetName !== targetUin ? targetName : '',
+    archiveTargetNick:
+      item.toname ||
+      item.targetnick ||
+      item.target_nick ||
+      leading.archiveTargetNick ||
+      (targetUin === parent?.uin ? parent.archiveName || parent.author : '') ||
+      targetName,
     responses: []
   }
 }
@@ -101,8 +135,11 @@ export const normalizeShuoshuoComments = (items, formatTime = String) =>
       id: item.tid || item.id || item.commentid || `${uin}-${item.postTime || item.create_time}`,
       uin,
       author: commenterName(item),
+      archiveName: commenterSourceName(item),
       text: item.content || item.text || '',
       time: commentTime(item, formatTime),
+      publishedAt: publishedAt(item),
+      media: imageAttachments(item),
       deviceName: item.source_name || item.source || '',
       expectedReplyCount: Math.max(
         0,

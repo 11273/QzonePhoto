@@ -1,0 +1,30 @@
+import { escapeArchiveHtml as safe } from './feed-archive-text.mjs'
+
+const totalComments = (comments = []) =>
+  comments.reduce((total, comment) => total + 1 + totalComments(comment.responses), 0)
+
+// These are read-only snapshots. Expanding a list only reveals already saved local content.
+export function renderArchiveSocial({ record, rich, avatar, photoLink }) {
+  const person = (item) =>
+    `<span class="archive-person"${item.uin ? ` title="QQ ${safe(item.uin)}"` : ''}>${avatar(item.avatar, item.name || item.author)}<span>${rich(item.name || item.author || item.uin || '空间用户')}</span></span>`
+  const likers = record.likers || []
+  const likes =
+    likers.length || !record.likesComplete
+      ? `<section class="archive-likes" aria-label="已保存的点赞者"><div class="social-heading"><strong>赞</strong><span>${Math.max(Number(record.likeCount) || 0, likers.length)}</span>${record.likesComplete ? '' : `<span class="social-incomplete">已保存 ${likers.length} 位，名单未读全</span>`}</div><div class="archive-people">${likers.slice(0, 8).map(person).join('')}</div>${likers.length > 8 ? `<details><summary>展开其余 ${likers.length - 8} 位点赞者</summary><div class="archive-people">${likers.slice(8).map(person).join('')}</div></details>` : ''}</section>`
+      : ''
+  const comment = (item) => {
+    const replies = item.responses || []
+    return `<li class="archive-comment"><div class="comment-heading">${person(item)}${item.targetNick || item.targetUin ? `<span class="comment-target">回复 <span class="qq-mention">@${rich(item.targetNick || item.targetUin)}</span></span>` : ''}<time>${safe(item.time)}</time>${item.deviceName ? `<span class="comment-device">来自 ${rich(item.deviceName)}</span>` : ''}</div><div class="comment-body">${rich(item.text)}</div>${item.media?.length ? `<div class="feed-media count-${item.media.length} archive-comment-media">${item.media.map((media, index) => (media.file ? `<figure>${photoLink(media, { ...record, author: item.name || item.author, time: item.time }, index)}</figure>` : '<p class="media-unavailable">评论图片暂未保存</p>')).join('')}</div>` : ''}${replies.length ? `<ul class="comment-replies">${replies.slice(0, 3).map(comment).join('')}</ul>${replies.length > 3 ? `<details class="more-replies"><summary>展开其余 ${replies.length - 3} 条回复</summary><ul class="comment-replies">${replies.slice(3).map(comment).join('')}</ul></details>` : ''}` : ''}</li>`
+  }
+  const comments = record.comments || []
+  const discussions =
+    comments.length || !record.commentsComplete
+      ? `<section class="archive-comments" aria-label="已保存的评论与回复"><div class="social-heading"><strong>评论与回复</strong><span>${totalComments(comments)}</span>${record.commentsComplete ? '' : '<span class="social-incomplete">未读全，已保留可读取部分</span>'}</div><ul class="comment-list">${comments.slice(0, 3).map(comment).join('')}</ul>${comments.length > 3 ? `<details><summary>展开其余 ${comments.length - 3} 条评论</summary><ul class="comment-list">${comments.slice(3).map(comment).join('')}</ul></details>` : ''}</section>`
+      : ''
+  return likes || discussions ? `<div class="archive-social">${likes}${discussions}</div>` : ''
+}
+
+export const archiveSocialStyle = `
+.archive-social{margin:16px -20px -20px;padding:13px 20px 16px;background:#fcfcfc;border-top:1px solid #edf0f2;font-size:12px}.feed-stats+.archive-social{margin-top:20px}.social-heading{display:flex;align-items:center;gap:8px;color:#8a949c;font-size:11px;margin-bottom:9px}.social-heading strong{color:#687d8e;font-weight:500;font-size:12px}.archive-people{display:flex;gap:6px 12px;flex-wrap:wrap}.archive-person{display:inline-flex;gap:5px;align-items:center;max-width:100%;color:var(--blue);vertical-align:middle}.archive-person>.avatar{width:22px;height:22px;flex-shrink:0}.archive-person>.avatar .avatar-placeholder svg{width:16px;height:16px}.archive-person>span:last-child{min-width:0;overflow-wrap:anywhere}.archive-social details{margin-top:8px}.archive-social summary{color:var(--blue);cursor:pointer;font-size:11px;margin-bottom:9px;width:fit-content}.archive-social .qq-emoji{width:20px!important;height:20px!important;vertical-align:-5px}.social-incomplete{color:#9d743d}.archive-comments{margin-top:14px;padding-top:12px;border-top:1px solid #eaeef1}.archive-comments:first-child{margin-top:0;padding-top:0;border-top:0}.comment-list,.comment-replies{padding:0;list-style:none;margin:0}.archive-comment{margin:0;padding:8px 0;border-bottom:1px solid #eff1f3}.archive-comment:last-child{border-bottom:0}.comment-heading{display:flex;align-items:center;flex-wrap:wrap;gap:5px 9px;font-size:12px}.comment-heading time,.comment-device{font-size:10px;color:#9ba2a8}.comment-target{color:#8b949c;font-size:11px}.comment-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.85;padding:5px 0 0 27px;color:#515b64}.comment-replies{margin:8px 0 0 27px;padding-left:12px;border-left:2px solid #e6edf3}.comment-replies .avatar{width:18px;height:18px}.comment-replies .comment-body{padding-left:23px}.more-replies{margin-left:27px}.feed-media.archive-comment-media{margin:9px 0 3px 27px;max-width:240px}.archive-comment-media.count-1 .feed-photo img{max-height:260px}.archive-comment-media.count-1.all-portraits{max-width:180px}.archive-link{display:flex;align-items:center;gap:12px;padding:12px;background:#f6f8fa;border:1px solid #e8edf0;margin:0 0 14px}.archive-link>img{width:66px;height:66px;object-fit:cover;flex-shrink:0}.archive-link>div{min-width:0}.archive-link strong{color:#4d718d;font-weight:500}.archive-link p{margin:4px 0 0;font-size:11px;color:#8c969e;white-space:pre-wrap;overflow-wrap:anywhere}.archive-link .link-address{font-size:10px}.feed-action{color:#89949d;font-size:12px;margin:0 0 10px}.archive-top{font-weight:400;color:#c08942;font-size:10px;padding:1px 5px;margin-left:7px;border:1px solid #eddcc5;border-radius:2px}
+@media(max-width:680px){.archive-social{margin:14px -16px -16px;padding:12px 16px 14px}.feed-stats+.archive-social{margin-top:16px}.archive-person>.avatar{width:20px;height:20px}.comment-body{padding-left:25px}.comment-replies{margin-left:12px;padding-left:8px}.feed-media.archive-comment-media{margin-left:25px;max-width:220px}}
+`

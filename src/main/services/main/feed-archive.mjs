@@ -367,7 +367,8 @@ export async function executeFeedArchive(service, task) {
     const result = await writePage(true)
     check()
     task.downloaded = snapshot.assets.length + 1
-    task.archive_warning_count = snapshot.warnings.length + (snapshot.complete ? 0 : 1)
+    task.archive_warning_count =
+      snapshot.warnings.length + (snapshot.complete ? 0 : 1) + (result.interactionsComplete ? 0 : 1)
     if (result.missing)
       throw new Error(
         `${result.missing} 项媒体或表情未保存，文字和时间已保留。请重试补齐；缺少播放地址的视频需刷新后重新归档。`
@@ -375,7 +376,7 @@ export async function executeFeedArchive(service, task) {
     task.status = 'completed'
     task.progress = 100
     task.error = null
-    task.backup_detail = `${snapshot.feeds.length} 条动态，${result.downloaded} 张图片${result.counts.videos ? `，${result.counts.downloadedVideos} 个视频` : ''}${result.counts.emojis ? `，${result.counts.emojis} 个表情` : ''}${task.archive_warning_count ? '（部分动态未读全，详见归档说明）' : ''}`
+    task.backup_detail = `${snapshot.feeds.length} 条动态，${result.downloaded} 张图片${result.counts.videos ? `，${result.counts.downloadedVideos} 个视频` : ''}${result.counts.comments ? `，${result.counts.comments} 条评论与回复` : ''}${result.counts.likers ? `，${result.counts.likers} 条点赞记录` : ''}${task.archive_warning_count ? '（部分数据未读全，详见归档说明）' : ''}`
     // Completed folders contain only the offline page, readable records and images.
     await fs.rm(path.join(directory, sourceName), { force: true }).catch(() => {})
     await fs.rm(path.join(directory, stateName), { force: true }).catch(() => {})

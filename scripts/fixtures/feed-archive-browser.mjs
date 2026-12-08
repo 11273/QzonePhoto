@@ -69,7 +69,7 @@ app
               const images=[...grid.querySelectorAll('.feed-photo img')];
               if(images.length<2)return [];
               const expected=images.length===2?(grid.classList.contains('all-portraits')?3/4:grid.classList.contains('all-landscapes')?4/3:1):1;
-              return images.map(image=>{const rect=image.getBoundingClientRect();return {ratio:rect.width/rect.height,expected}});
+              return images.filter(image=>image.getBoundingClientRect().width>0).map(image=>{const rect=image.getBoundingClientRect();return {ratio:rect.width/rect.height,expected}});
             }),
             initialVideos: [...document.querySelectorAll('video')].map(video=>({paused:video.paused,autoplay:video.autoplay,preload:video.preload,volume:video.volume,ready:video.readyState}))
           };
@@ -124,6 +124,24 @@ app
         }
         assert.equal(filters.search, 1)
         assert.equal(filters.empty, true)
+        const social = await window.webContents.executeJavaScript(`(() => {
+          const social=document.querySelector('.archive-social');
+          const summaries=[...social.querySelectorAll('summary')];
+          summaries.forEach(summary=>summary.click());
+          return {comments:social.querySelectorAll('.archive-comment').length,likers:social.querySelector('.archive-likes').querySelectorAll('.archive-person').length,expanded:[...social.querySelectorAll('details')].every(details=>details.open),emoji:[...social.querySelectorAll('.qq-emoji')].every(image=>image.complete&&image.naturalWidth>0),overflow:document.documentElement.scrollWidth>innerWidth+1};
+        })()`)
+        assert.equal(social.comments, 14)
+        assert.equal(social.likers, 10)
+        assert.equal(social.expanded, true)
+        assert.equal(social.emoji, true)
+        assert.equal(social.overflow, false)
+        assert.equal(
+          await window.webContents.executeJavaScript(
+            `[...document.querySelectorAll('.archive-comment-media')].every(grid => grid.getBoundingClientRect().width > 0 && grid.getBoundingClientRect().width <= 240)`
+          ),
+          true,
+          'comment image grids must remain compact at every viewport width'
+        )
         const playback = await window.webContents.executeJavaScript(
           `(async () => {
           const [first,second]=document.querySelectorAll('video');
@@ -155,7 +173,7 @@ app
         assert.equal(playback.filteredPaused, true)
         assert.equal(playback.volume, 0.12)
         await window.webContents.executeJavaScript(
-          `document.querySelector('.feed-media.count-2 [data-view-photo]').click()`
+          `document.querySelector('.feed-card > .feed-media.count-2 [data-view-photo]').click()`
         )
         const gallery = await window.webContents.executeJavaScript(
           `({open:document.querySelector('#photo-viewer').open,source:document.querySelector('#viewer-image').getAttribute('src')})`

@@ -671,8 +671,9 @@
       :before-close="cancelArchiveCollection"
     >
       <p role="status" aria-live="polite">已读取 {{ archiveCount }} 条动态</p>
+      <p role="status" aria-live="polite">{{ archiveStage }}</p>
       <p class="archive-collection-hint">
-        会继续读取更早的动态。整理完成后，图片会在下载管理中保存，可以暂停或继续。
+        会继续读取历史动态、评论、回复和点赞名单。整理完成后，图片、视频、头像和表情会在下载管理中保存，可以暂停或继续。
       </p>
       <template #footer><el-button @click="cancelArchiveCollection">取消</el-button></template>
     </el-dialog>
@@ -774,6 +775,7 @@ import { feedMutationErrorText, feedMutationResult } from '@renderer/utils/feed-
 import { loadLastYearFeedRange } from '@shared/last-year-feed-state'
 import {
   collectHomeArchive,
+  collectArchiveInteractions,
   collectShuoshuoArchive,
   mergeArchiveFeeds,
   expandArchiveLongText,
@@ -787,6 +789,7 @@ const downloadStore = useDownloadStore()
 const archiving = ref(false)
 const supportsFeedArchive = typeof window.QzoneAPI?.download?.startFeedArchive === 'function'
 const archiveCount = ref(0)
+const archiveStage = ref('正在读取历史动态')
 let archiveController = null
 const cancelArchiveCollection = () => {
   archiveController?.abort()
@@ -3027,6 +3030,11 @@ const parseCommentsHtml = (html) => {
           author: nick,
           text,
           time: timeText,
+          publishedAt: Number(li.getAttribute('data-time') || li.getAttribute('data-abstime')) || 0,
+          media: [...contentEl.querySelectorAll('img')]
+            .filter((image) => !getEmojiCodeFromImg(image))
+            .map((image) => ({ type: 'image', origin: toHttps(image.getAttribute('src')) }))
+            .filter((image) => isImageUrl(image.origin)),
           targetUin,
           targetNick,
           responses: []
@@ -3085,13 +3093,14 @@ const feedResponseError = (result, fallback) => {
   return error
 }
 
-const loadShuoshuoComments = async (feed, initial, authOption, onPage) => {
+const loadShuoshuoComments = async (feed, initial, authOption, onPage, beforePage = () => {}) => {
   return collectAllComments({
     initial,
     expected: feed.cmtCount,
     pageSize: 30,
     onPage,
     requestPage: async (start, num) => {
+      await beforePage()
       const response = await retryPageRequest(
         async () => {
           const result = await window.QzoneAPI.getShuoshuoComments(
@@ -3113,7 +3122,7 @@ const loadShuoshuoComments = async (feed, initial, authOption, onPage) => {
   })
 }
 
-const loadHtmlFeedComments = async (feed, initial, authOption, onPage) => {
+const loadHtmlFeedComments = async (feed, initial, authOption, onPage, beforePage = () => {}) => {
   const topicId = feed.topicId || `${feed.uin}_${feed.tid}__1`
   const pageSize = 50
   const expected = Math.max(0, Number(feed.cmtCount) || 0)
@@ -3121,6 +3130,7 @@ const loadHtmlFeedComments = async (feed, initial, authOption, onPage) => {
   let previousSignature = ''
   let stagnantPages = 0
   for (let page = 0; page < 1000; page += 1) {
+    await beforePage()
     const response = await retryPageRequest(
       async () => {
         const result = await window.QzoneAPI.getFeedComments(
@@ -3141,11 +3151,16 @@ const loadHtmlFeedComments = async (feed, initial, authOption, onPage) => {
     )
     const parsed = parseCommentsHtml(response.feedsHtml)
     const signature = parsed.map((item) => item.id).join('\u001e')
-    if (page > 0 && parsed.length && signature === previousSignature) {
-      return { comments, complete: false }
-    }
     const before = countCommentTree(comments)
     comments = mergeCommentRoots(comments, parsed)
+    if (
+      page > 0 &&
+      parsed.length &&
+      signature === previousSignature &&
+      countCommentTree(comments) === before
+    ) {
+      return { comments, complete: false }
+    }
     onPage?.(comments)
     const enough =
       (expected === 0 || countCommentTree(comments) >= expected) &&
@@ -3316,6 +3331,7 @@ const archiveHomeFeeds = async () => {
   if (archiving.value) return
   archiving.value = true
   archiveCount.value = 0
+  archiveStage.value = '正在读取历史动态'
   const controller = new AbortController()
   archiveController = controller
   const hostUin = activeHostUin.value
@@ -3371,10 +3387,64 @@ const archiveHomeFeeds = async () => {
       ElMessage.info('当前没有可归档的主页动态')
       return
     }
-    if (!result.complete) {
+    archiveCount.value = result.feeds.length
+    const beforePage = async () => {
+      if (hostUin !== activeHostUin.value) controller.abort()
+      controller.signal.throwIfAborted()
+      await new Promise((resolve) => setTimeout(resolve, 180))
+      controller.signal.throwIfAborted()
+    }
+    const interactions = await collectArchiveInteractions(result.feeds, {
+      signal: controller.signal,
+      onProgress: ({ count, total }) => {
+        archiveStage.value = `正在保存评论与点赞名单 ${count}/${total}`
+      },
+      readLikers: async (feed, initial, onPage) => {
+        return collectAllLikers({
+          initial,
+          expected: feed.likeCount,
+          // 列表的点赞数可能滞后，归档时仍核对官方详情首屏。
+          refreshInitial: true,
+          onPage,
+          requestPage: async (cursor) => {
+            await beforePage()
+            return fetchLikerPage(feed, cursor)
+          }
+        })
+      },
+      readComments: async (feed, initial, onPage) => {
+        const authOption =
+          normalizeQzoneUin(feed.uin) !== selfUin.value ? { skipAuthCheck: true } : undefined
+        const postId = feed.archivePostId || feed.tid
+        let current = initial
+        const update = (items) => {
+          current = items
+          onPage(items)
+        }
+        if (Number(feed.appid) === 311 && /^[\w-]+$/.test(String(postId))) {
+          try {
+            const loaded = await loadShuoshuoComments(
+              { ...feed, tid: postId },
+              current,
+              authOption,
+              update,
+              beforePage
+            )
+            if (loaded.complete) return loaded
+            current = loaded.comments
+          } catch {
+            controller.signal.throwIfAborted()
+          }
+        }
+        return loadHtmlFeedComments(feed, current, authOption, update, beforePage)
+      }
+    })
+    result.interactionsComplete = interactions.complete
+    result.warnings.push(...interactions.warnings)
+    if (!result.complete || !interactions.complete) {
       await ElMessageBox.confirm(
-        `已读取 ${result.feeds.length} 条动态，但后续内容暂未读完。是否先保存已读取的部分？`,
-        '部分动态未读全',
+        `已读取 ${result.feeds.length} 条动态，部分动态或互动信息暂未读全。是否先保存可读取的内容？`,
+        '部分内容未读全',
         { confirmButtonText: '保存已读取内容', cancelButtonText: '暂不保存', type: 'warning' }
       )
     }
@@ -3393,7 +3463,7 @@ const archiveHomeFeeds = async () => {
       return
     }
     downloadStore.showDownloadManager = true
-    ElMessage.success(`已整理 ${archive.feedCount} 条动态，正在保存本地图片`)
+    ElMessage.success(`已整理 ${archive.feedCount} 条动态，正在保存本地媒体与表情`)
   } catch (error) {
     if (controller.signal.aborted || error === 'cancel' || error === 'close') return
     ElMessage.error(`归档失败：${error.message || '请稍后重试'}`)
@@ -3861,6 +3931,7 @@ const switchFavoriteFilter = async (type) => {
 watch(
   () => activeHostUin.value,
   async () => {
+    archiveController?.abort()
     activeKey.value = 'home'
     await loadPage({ reset: true })
     await ensureScrollable()
