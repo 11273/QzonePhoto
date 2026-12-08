@@ -4,8 +4,10 @@ import crypto from 'node:crypto'
 import { createWriteStream } from 'node:fs'
 import { pipeline } from 'node:stream/promises'
 import axios from 'axios'
+import { imageSize } from 'image-size'
 import {
   archiveImageUrl,
+  archiveVideoUrl,
   buildFeedArchiveFiles,
   normalizeFeedArchive,
   upgradeFeedArchiveSnapshot,
@@ -14,6 +16,7 @@ import {
 } from '../../../shared/feed-archive.mjs'
 import { RollingDownloadThroughput } from '../../../shared/download-throughput.mjs'
 import { readMediaFileSignature } from '../../utils/download-media-file.mjs'
+import { downloadHlsVideo, isHlsDownload } from '../../utils/hls-download.mjs'
 import {
   isTransientDownloadError,
   retryAfterMilliseconds
@@ -21,7 +24,8 @@ import {
 
 const sourceName = '.qzone-archive-source.json'
 const stateName = '.qzone-archive-state.json'
-const assetPath = /^images\/image-\d{6}\.(?:jpg|png|gif|webp|bmp|avif|heic|heif)$/
+const assetPath =
+  /^images\/image-\d{6}\.(?:jpg|png|gif|webp|bmp|avif|heic|heif)$|^videos\/video-\d{6}\.(?:mp4|mov|webm|avi)$/
 const uin = (value) => String(value || '').replace(/^o/, '')
 
 const writeJson = async (file, value) => {
@@ -72,7 +76,7 @@ export async function startFeedArchive(service, input, headers) {
     thumbnailUrl: ''
   })
   task.backup_title = `${snapshot.title} · 离线归档`
-  task.backup_detail = `${snapshot.feeds.length} 条动态，等待保存 ${snapshot.assets.length} 张图片`
+  task.backup_detail = `${snapshot.feeds.length} 条动态，等待保存 ${snapshot.assets.length} 项资源`
   task.output_path = output
   setFeedArchiveAuth(service, headers)
   service.db.data.tasks.push(task)
@@ -96,9 +100,36 @@ export async function downloadArchiveImage({
   limiter,
   cancelToken,
   headers = {},
-  onData = () => {}
+  onData = () => {},
+  kind = 'image',
+  headersForUrl = () => headers
 }) {
-  if (!archiveImageUrl(url)) throw new Error('图片地址不是受支持的 QQ 空间图片地址')
+  const allowed = kind === 'video' ? archiveVideoUrl : archiveImageUrl
+  const request = async (target, range, signal) => {
+    if (!allowed(target)) throw new Error('媒体地址不是受支持的 QQ 空间地址')
+    return axios({
+      method: 'get',
+      url: target,
+      responseType: 'stream',
+      timeout: 30000,
+      maxRedirects: 5,
+      cancelToken: cancelToken.token,
+      signal,
+      headers: {
+        'User-Agent': 'Mozilla/5.0',
+        ...headersForUrl(target),
+        ...(range ? { Range: range } : {})
+      },
+      beforeRedirect: (options) => {
+        if (
+          !allowed(
+            `${options.protocol}//${options.hostname}${options.port ? `:${options.port}` : ''}${options.path}`
+          )
+        )
+          throw new Error('媒体跳转到了不支持的地址')
+      }
+    })
+  }
   let response
   let transfer
   let writer
@@ -110,25 +141,34 @@ export async function downloadArchiveImage({
   cancelToken.token.subscribe(abort)
   try {
     cancelToken.token.throwIfRequested()
-    response = await axios({
-      method: 'get',
-      url,
-      responseType: 'stream',
-      timeout: 30000,
-      maxRedirects: 5,
-      cancelToken: cancelToken.token,
-      headers: { 'User-Agent': 'Mozilla/5.0', ...headers },
-      beforeRedirect: (options) => {
-        if (!archiveImageUrl(`${options.protocol}//${options.hostname}${options.path}`))
-          throw new Error('图片跳转到了不支持的地址')
-      }
-    })
+    response = await request(url)
+    if (kind === 'video' && isHlsDownload(url, response.headers['content-type'])) {
+      // Segment fetching, merging, cancellation and total bandwidth are shared with normal video downloads.
+      // HLS deliberately waits on the limiter; do not treat that wait as an HTTP timeout.
+      response.request?.setTimeout?.(0)
+      await downloadHlsVideo({
+        url,
+        filePath: destination,
+        response,
+        fetchResource: async (...args) => {
+          const resource = await request(...args)
+          resource.request?.setTimeout?.(0)
+          return resource
+        },
+        limiter,
+        cancelToken,
+        onData
+      })
+      const media = await readMediaFileSignature(destination)
+      if (media?.kind !== 'video') throw new Error('返回的文件不是有效视频')
+      return media
+    }
     if (
       /^(?:text\/|application\/(?:json|xml|javascript|xhtml))/i.test(
         String(response.headers['content-type'] || '')
       )
     )
-      throw new Error('图片地址返回了网页或错误信息')
+      throw new Error('媒体地址返回了网页或错误信息')
     transfer = limiter.createStream((waiting) =>
       response.request?.setTimeout?.(waiting ? 0 : 30000)
     )
@@ -137,7 +177,8 @@ export async function downloadArchiveImage({
     await pipeline(response.data, transfer, writer)
     cancelToken.token.throwIfRequested()
     const media = await readMediaFileSignature(destination)
-    if (media?.kind !== 'image') throw new Error('返回的文件不是有效图片')
+    if (media?.kind !== kind)
+      throw new Error(kind === 'video' ? '返回的文件不是有效视频' : '返回的文件不是有效图片')
     return media
   } catch (error) {
     response?.data.destroy()
@@ -148,6 +189,23 @@ export async function downloadArchiveImage({
     throw error
   } finally {
     cancelToken.token.unsubscribe(abort)
+  }
+}
+
+// Header-sized reads avoid holding large original photos in memory just to choose their layout.
+async function imageDimensions(file) {
+  const handle = await fs.open(file, 'r')
+  try {
+    const buffer = Buffer.alloc(64 * 1024)
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
+    const info = imageSize(buffer.subarray(0, bytesRead))
+    return [5, 6, 7, 8].includes(info.orientation)
+      ? { width: info.height, height: info.width }
+      : { width: info.width, height: info.height }
+  } catch {
+    return {}
+  } finally {
+    await handle.close()
   }
 }
 
@@ -207,6 +265,7 @@ export async function executeFeedArchive(service, task) {
       .then(JSON.parse)
       .catch(() => ({}))
     await fs.mkdir(path.join(directory, 'images'), { recursive: true })
+    await fs.mkdir(path.join(directory, 'videos'), { recursive: true })
     await fs.mkdir(path.join(directory, 'assets'), { recursive: true })
     await fs.writeFile(path.join(directory, 'assets/archive.css'), feedArchiveStyle, {
       mode: 0o600
@@ -219,16 +278,25 @@ export async function executeFeedArchive(service, task) {
     let lastSaved = Date.now()
     for (const asset of snapshot.assets) {
       check()
-      if (!/^image-\d{6}$/.test(asset.id)) throw new Error('归档图片记录无效')
+      const kind = asset.kind === 'video' ? 'video' : 'image'
+      if (!(kind === 'video' ? /^video-\d{6}$/ : /^image-\d{6}$/).test(asset.id))
+        throw new Error('归档媒体记录无效')
+      const folder = kind === 'video' ? 'videos' : 'images'
       let result = saved[asset.id]
-      if (result?.file && assetPath.test(result.file)) {
+      if (
+        result?.file &&
+        assetPath.test(result.file) &&
+        result.file.startsWith(`${folder}/${asset.id}.`)
+      ) {
         const media = await readMediaFileSignature(path.join(directory, result.file)).catch(
           () => null
         )
-        if (media?.kind !== 'image') result = null
+        if (media?.kind !== kind) result = null
+        else if (kind === 'image' && asset.kind === 'photo' && !result.width)
+          Object.assign(result, await imageDimensions(path.join(directory, result.file)))
       } else result = null
       if (!result) {
-        const temporary = path.join(directory, 'images', `${asset.id}.part`)
+        const temporary = path.join(directory, folder, `${asset.id}.part`)
         for (const [index, url] of asset.urls.entries()) {
           check()
           let lastError
@@ -239,11 +307,12 @@ export async function executeFeedArchive(service, task) {
                 destination: temporary,
                 limiter: service.getSpeedLimiter(),
                 cancelToken,
-                headers:
+                kind,
+                headersForUrl: (target) =>
                   asset.kind === 'emoji' || asset.kind === 'avatar'
                     ? {}
                     : service.buildDownloadRequestHeaders({
-                        url,
+                        url: target,
                         request_headers: service.feedArchiveHeaders
                       }),
                 onData: (chunk) => {
@@ -253,9 +322,15 @@ export async function executeFeedArchive(service, task) {
                 }
               })
               check()
-              const file = `images/${asset.id}${media.extension}`
+              const file = `${folder}/${asset.id}${media.extension}`
               await fs.rename(temporary, path.join(directory, file))
-              result = { file, fallback: index > 0 }
+              result = {
+                file,
+                fallback: index > 0,
+                ...(kind === 'image' && asset.kind === 'photo'
+                  ? await imageDimensions(path.join(directory, file))
+                  : {})
+              }
               break
             } catch (error) {
               check()
@@ -270,7 +345,7 @@ export async function executeFeedArchive(service, task) {
             }
           }
           if (result) break
-          result = { error: String(lastError?.message || '图片未保存').slice(0, 160) }
+          result = { error: String(lastError?.message || '媒体未保存').slice(0, 160) }
           saved[asset.id] = result
           result = null
         }
@@ -280,7 +355,7 @@ export async function executeFeedArchive(service, task) {
       task.downloaded = processed
       task.total = snapshot.assets.length + 1
       task.progress = Math.min(99, Math.floor((processed / task.total) * 100))
-      task.backup_detail = `${snapshot.feeds.length} 条动态，已保存 ${processed} / ${snapshot.assets.length} 项图片、头像与表情`
+      task.backup_detail = `${snapshot.feeds.length} 条动态，已处理 ${processed} / ${snapshot.assets.length} 项资源`
       await service.updateTaskInDB(task)
       service.triggerUpdate([task.id])
       if (Date.now() - lastSaved > 1000) {
@@ -294,11 +369,13 @@ export async function executeFeedArchive(service, task) {
     task.downloaded = snapshot.assets.length + 1
     task.archive_warning_count = snapshot.warnings.length + (snapshot.complete ? 0 : 1)
     if (result.missing)
-      throw new Error(`${result.missing} 项图片、头像或表情未保存，文字和时间已保留。请重试补齐。`)
+      throw new Error(
+        `${result.missing} 项媒体或表情未保存，文字和时间已保留。请重试补齐；缺少播放地址的视频需刷新后重新归档。`
+      )
     task.status = 'completed'
     task.progress = 100
     task.error = null
-    task.backup_detail = `${snapshot.feeds.length} 条动态，${result.downloaded} 张图片${result.counts.emojis ? `，${result.counts.emojis} 个表情` : ''}${task.archive_warning_count ? '（部分动态未读全，详见归档说明）' : ''}`
+    task.backup_detail = `${snapshot.feeds.length} 条动态，${result.downloaded} 张图片${result.counts.videos ? `，${result.counts.downloadedVideos} 个视频` : ''}${result.counts.emojis ? `，${result.counts.emojis} 个表情` : ''}${task.archive_warning_count ? '（部分动态未读全，详见归档说明）' : ''}`
     // Completed folders contain only the offline page, readable records and images.
     await fs.rm(path.join(directory, sourceName), { force: true }).catch(() => {})
     await fs.rm(path.join(directory, stateName), { force: true }).catch(() => {})

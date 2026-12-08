@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   archiveImageUrl,
+  archiveVideoUrl,
   buildFeedArchiveFiles,
   normalizeFeedArchive,
   upgradeFeedArchiveSnapshot
@@ -10,7 +11,8 @@ import {
   collectHomeArchive,
   collectShuoshuoArchive,
   mergeArchiveFeeds,
-  expandArchiveLongText
+  expandArchiveLongText,
+  feedArchivePayload
 } from '../src/renderer/src/utils/feedArchive.js'
 
 const feed = (tid, extra = {}) => ({
@@ -153,14 +155,59 @@ test('archive only downloads trusted image addresses and never treats a video st
       })
     ]
   })
-  assert.equal(snapshot.assets.length, 2)
+  assert.equal(snapshot.assets.length, 3)
   assert.equal(snapshot.feeds[0].media.length, 5)
   assert.equal(snapshot.feeds[0].media[0].assetId, snapshot.feeds[0].media[1].assetId)
   const files = buildFeedArchiveFiles(snapshot, { 'image-000001': { file: '../../outside.jpg' } })
   assert.doesNotMatch(files.html, /src="\.\.\//)
   assert.match(files.html, /图片暂未保存/)
-  assert.match(files.html, /视频动态保存了可用封面/)
+  assert.match(files.html, /视频暂未保存/)
   assert.equal(JSON.parse(files.json).complete, false)
+})
+
+test('archive video sources retain playback candidates, exclude covers and store only safe local filenames', () => {
+  const payload = feedArchivePayload(
+    feed('video', {
+      media: [
+        {
+          type: 'video',
+          thumb: 'https://a.qpic.cn/cover',
+          origin: 'https://v.qq.com/play.m3u8',
+          video_download_url: 'https://v.qq.com/full.mp4',
+          width: 1080,
+          height: 1920
+        }
+      ]
+    })
+  )
+  const snapshot = normalizeFeedArchive({ feeds: [payload] })
+  const video = snapshot.assets.find((asset) => asset.kind === 'video')
+  assert.deepEqual(video.urls, ['https://v.qq.com/full.mp4', 'https://v.qq.com/play.m3u8'])
+  const cover = snapshot.assets.find((asset) => asset.kind === 'photo')
+  assert.deepEqual(cover.urls, ['https://a.qpic.cn/cover'])
+  const files = buildFeedArchiveFiles(snapshot, {
+    [cover.id]: { file: `images/${cover.id}.png`, width: 540, height: 960 },
+    [video.id]: { file: `videos/${video.id}.mp4` }
+  })
+  assert.equal(files.missing, 0)
+  assert.equal(files.counts.photos, 0)
+  assert.equal(files.counts.videos, 1)
+  assert.equal(files.counts.downloadedVideos, 1)
+  assert.match(files.html, /<video controls playsinline preload="none"/)
+  assert.match(files.html, /media-src 'self'/)
+  assert.doesNotMatch(files.html, /autoplay|data-view-photo/)
+  assert.doesNotMatch(files.json, /https?:|videoAssetId|assetId/)
+  assert.equal(JSON.parse(files.json).records[0].media[0].height, 960)
+  assert.equal(archiveVideoUrl('https://v.gtimg.com/sample.mp4'), 'https://v.gtimg.com/sample.mp4')
+  assert.equal(archiveVideoUrl('http://127.0.0.1/sample.mp4'), '')
+  assert.equal(archiveVideoUrl('https://v.gtimg.com:444/a.mp4'), '')
+  assert.equal(archiveVideoUrl('https://v.gtimg.com.evil.test/a.mp4'), '')
+  const unavailable = normalizeFeedArchive({
+    feeds: [feed('no-source', { media: [{ type: 'video', thumb: 'https://a.qpic.cn/cover' }] })]
+  })
+  const missing = buildFeedArchiveFiles(unavailable)
+  assert.equal(JSON.parse(missing.json).complete, false)
+  assert.match(missing.html, /没有可用播放地址/)
 })
 
 test('text-only archives complete without images, retain unknown times and deduplicate records', () => {

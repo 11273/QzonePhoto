@@ -77,7 +77,7 @@ export const feedArchivePayload = (feed) => ({
   feedstime: feed.feedstime,
   contentText: feed.contentText || '',
   media: (feed.media || []).map(
-    ({ type, is_video, origin, raw, url, urls, thumb, pre, cover }) => ({
+    ({
       type,
       is_video,
       origin,
@@ -86,7 +86,29 @@ export const feedArchivePayload = (feed) => ({
       urls,
       thumb,
       pre,
-      cover
+      cover,
+      width,
+      height,
+      video_download_url,
+      video_play_url,
+      video_info
+    }) => ({
+      type,
+      is_video,
+      origin,
+      raw,
+      url,
+      urls,
+      thumb,
+      pre,
+      cover,
+      width,
+      height,
+      video_download_url,
+      video_play_url,
+      video_info: video_info
+        ? { download_url: video_info.download_url, video_url: video_info.video_url }
+        : undefined
     })
   )
 })

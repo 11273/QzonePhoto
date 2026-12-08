@@ -9,9 +9,18 @@ import { compileFunction } from 'node:vm'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
 import test from 'node:test'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import ffmpeg from 'ffmpeg-static'
 import { build } from 'esbuild'
 import axios from 'axios'
 import { RollingDownloadThroughput } from '../src/shared/download-throughput.mjs'
+import { createArchiveMediaFixture } from './fixtures/archive-media.mjs'
+
+const mediaDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'qzone-archive-media-'))
+await createArchiveMediaFixture(mediaDirectory)
+const videoBytes = await fs.readFile(path.join(mediaDirectory, 'sample.mp4'))
+test.after(() => fs.rm(mediaDirectory, { recursive: true, force: true }))
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const boundaries = {
@@ -63,7 +72,7 @@ const setup = async (t) => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'qzone-feed-archive-'))
   const requests = []
   const controls = { fail: true, large: false, failEmoji: false }
-  const server = http.createServer((req, res) => {
+  const server = http.createServer(async (req, res) => {
     requests.push({ url: req.url, cookie: req.headers.cookie || '' })
     if (
       (req.url === '/denied' && controls.fail) ||
@@ -76,6 +85,34 @@ const setup = async (t) => {
     if (req.url === '/redirect') {
       res.writeHead(302, { Location: 'http://127.0.0.1/private' })
       res.end()
+      return
+    }
+    if (req.url === '/invalid.mp4') {
+      res.writeHead(200, { 'content-type': 'application/json' }).end('{"error":"expired"}')
+      return
+    }
+    if (req.url === '/bad.m3u8') {
+      res
+        .writeHead(200, { 'content-type': 'application/vnd.apple.mpegurl' })
+        .end(
+          '#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nhttp://127.0.0.1/private\n#EXT-X-ENDLIST\n'
+        )
+      return
+    }
+    if (req.url === '/sample.m3u8' || /^\/segment-\d+\.ts$/.test(req.url)) {
+      res.writeHead(200, {
+        'content-type': req.url.endsWith('.ts') ? 'video/mp2t' : 'application/vnd.apple.mpegurl'
+      })
+      res.end(await fs.readFile(path.join(mediaDirectory, req.url.slice(1))))
+      return
+    }
+    if (req.url.endsWith('.mp4')) {
+      if (controls.fail && req.url === '/retry.mp4') {
+        res.writeHead(403).end('expired')
+        return
+      }
+      res.writeHead(200, { 'content-type': 'video/mp4' })
+      res.end(videoBytes)
       return
     }
     res.writeHead(200, { 'content-type': 'image/png' })
@@ -361,4 +398,125 @@ test('unavailable originals fall back to a verified local image with an explicit
     await fs.readFile(path.join(result.directory, 'index.html'), 'utf8'),
     /已保存可用预览图/
   )
+})
+
+test('archive saves verified MP4 and HLS locally, falls back from JSON errors and retries only missing video', async (t) => {
+  const app = await setup(t)
+  const result = await app.start([
+    {
+      type: 'video',
+      pre: 'http://a.qpic.cn/cover',
+      video_download_url: 'http://v.qq.com/invalid.mp4',
+      raw: 'http://v.qq.com/sample.mp4'
+    },
+    { type: 'video', pre: 'http://a.qpic.cn/cover', raw: 'http://v.qq.com/sample.m3u8' },
+    { type: 'video', raw: 'http://v.qq.com/retry.mp4' }
+  ])
+  await waitUntil(
+    () => app.task(result.taskId)?.status === 'error' && !app.service.downloadingTasks.size
+  )
+  const partial = JSON.parse(
+    await fs.readFile(path.join(result.directory, '动态记录.json'), 'utf8')
+  )
+  assert.equal(partial.complete, false)
+  assert.ok(
+    partial.records[0].media.slice(0, 2).every((media) => media.videoFile?.endsWith('.mp4'))
+  )
+  app.controls.fail = false
+  await app.service.retryTask(result.taskId)
+  await waitUntil(() => app.task(result.taskId)?.status === 'completed')
+  const data = JSON.parse(await fs.readFile(path.join(result.directory, '动态记录.json'), 'utf8'))
+  assert.equal(data.complete, true)
+  assert.doesNotMatch(JSON.stringify(data), /https?:|synthetic-only/)
+  assert.equal(app.requests.filter((req) => req.url === '/sample.mp4').length, 1)
+  assert.equal(app.requests.filter((req) => req.url === '/sample.m3u8').length, 1)
+  assert.equal(app.requests.filter((req) => req.url === '/retry.mp4').length, 2)
+  const media = data.records[0].media
+  assert.deepEqual(await fs.readFile(path.join(result.directory, media[0].videoFile)), videoBytes)
+  for (const item of media) {
+    const file = await fs.readFile(path.join(result.directory, item.videoFile))
+    assert.equal(file.toString('ascii', 4, 8), 'ftyp')
+    assert.ok(file.length > 10000)
+    await promisify(execFile)(ffmpeg, [
+      '-nostdin',
+      '-v',
+      'error',
+      '-i',
+      path.join(result.directory, item.videoFile),
+      '-f',
+      'null',
+      '-'
+    ])
+  }
+  const html = await fs.readFile(path.join(result.directory, 'index.html'), 'utf8')
+  assert.equal((html.match(/<video /g) || []).length, 3)
+  assert.doesNotMatch(html, /autoplay|src="http|synthetic-only/)
+  assert.match(html, /preload="none"/)
+})
+
+test('video archive shares the total limit, pauses promptly and resumes without corrupt files or stale partials', async (t) => {
+  const app = await setup(t)
+  await app.service.setSpeedLimit(32 * 1024)
+  const result = await app.start([{ type: 'video', raw: 'http://v.qq.com/sample.mp4' }])
+  await waitUntil(() => app.service.getSpeedLimiter().queue.length > 0)
+  const started = performance.now()
+  await app.service.pauseTask(result.taskId)
+  await app.service.resumeTask(result.taskId)
+  await app.service.setSpeedLimit(0)
+  await waitUntil(() => app.task(result.taskId)?.status === 'completed')
+  assert.ok(performance.now() - started < 1500)
+  const files = await fs.readdir(path.join(result.directory, 'videos'))
+  assert.equal(files.length, 1)
+  assert.match(files[0], /\.mp4$/)
+  assert.deepEqual(await fs.readFile(path.join(result.directory, 'videos', files[0])), videoBytes)
+  assert.equal(app.service.getSpeedLimiter().queue.length, 0)
+  assert.equal(app.service.cancelTokens.size, 0)
+})
+
+test('archive HLS refuses segments outside QQ hosts before any local service request', async (t) => {
+  const app = await setup(t)
+  const result = await app.start([{ type: 'video', raw: 'http://v.qq.com/bad.m3u8' }])
+  await waitUntil(
+    () => app.task(result.taskId)?.status === 'error' && !app.service.downloadingTasks.size
+  )
+  assert.equal(
+    app.requests.some((req) => req.url === '/private'),
+    false
+  )
+  assert.deepEqual(await fs.readdir(path.join(result.directory, 'videos')), [])
+})
+
+test('HLS archive pauses during segment transfer, closes its merger and resumes with existing covers', async (t) => {
+  const app = await setup(t)
+  await app.service.setSpeedLimit(32 * 1024)
+  const result = await app.start([
+    { type: 'video', pre: 'http://a.qpic.cn/cover', raw: 'http://v.qq.com/sample.m3u8' }
+  ])
+  await waitUntil(
+    () =>
+      app.requests.some((req) => req.url.endsWith('.ts')) &&
+      app.service.getSpeedLimiter().queue.length > 0
+  )
+  const started = performance.now()
+  await app.service.pauseTask(result.taskId)
+  await waitUntil(() => app.service.cancelTokens.size === 0)
+  assert.equal(app.service.cancelTokens.size, 0)
+  assert.deepEqual(await fs.readdir(path.join(result.directory, 'videos')), [])
+  assert.ok(performance.now() - started < 1500)
+  await app.service.resumeTask(result.taskId)
+  await app.service.setSpeedLimit(0)
+  await waitUntil(() => app.task(result.taskId)?.status === 'completed')
+  assert.equal(app.requests.filter((req) => req.url === '/cover').length, 1)
+  const record = JSON.parse(await fs.readFile(path.join(result.directory, '动态记录.json'), 'utf8'))
+    .records[0]
+  await promisify(execFile)(ffmpeg, [
+    '-nostdin',
+    '-v',
+    'error',
+    '-i',
+    path.join(result.directory, record.media[0].videoFile),
+    '-f',
+    'null',
+    '-'
+  ])
 })

@@ -1,5 +1,6 @@
 import { archiveEmojiCodes, archivePlainText } from './feed-archive-text.mjs'
 import { renderFeedArchivePage } from './feed-archive-page.mjs'
+import { resolveVideoDownloadSource } from './video-download-source.mjs'
 export { escapeArchiveHtml } from './feed-archive-text.mjs'
 export { feedArchiveStyle, feedArchiveScript } from './feed-archive-page.mjs'
 
@@ -22,6 +23,44 @@ export const archiveImageUrl = (value) => {
   } catch {
     return ''
   }
+}
+
+export const archiveVideoUrl = (value) => {
+  if (archiveImageUrl(value)) return archiveImageUrl(value)
+  try {
+    const url = new URL(String(value || '').replace(/^\/\//, 'https://'))
+    return ['http:', 'https:'].includes(url.protocol) &&
+      !url.username &&
+      !url.password &&
+      !url.port &&
+      (url.hostname === 'gtimg.com' || url.hostname.endsWith('.gtimg.com'))
+      ? url.href
+      : ''
+  } catch {
+    return ''
+  }
+}
+
+const videoSources = (media) => [
+  ...new Set(
+    [
+      resolveVideoDownloadSource(media),
+      ...[
+        media.video_play_url,
+        media.raw,
+        media.origin,
+        media.url,
+        ...(Array.isArray(media.urls) ? media.urls : [])
+      ].map((value) => resolveVideoDownloadSource({ ...media, video_download_url: value }))
+    ]
+      .map(archiveVideoUrl)
+      .filter(Boolean)
+  )
+]
+
+const dimension = (value) => {
+  const number = Math.round(Number(value))
+  return Number.isFinite(number) && number > 0 && number <= 100000 ? number : 0
 }
 
 const archiveTime = (value) => {
@@ -77,15 +116,21 @@ export const normalizeFeedArchive = (input = {}, now = new Date()) => {
   const knownFeeds = new Set()
   const emojis = {}
   const addAsset = (sources, kind) => {
-    const urls = [...new Set(sources.map(archiveImageUrl).filter(Boolean))]
-    const key = urls[0]
-    if (!key) return ''
+    const urls = [
+      ...new Set(sources.map(kind === 'video' ? archiveVideoUrl : archiveImageUrl).filter(Boolean))
+    ]
+    if (!urls.length) return ''
+    const key = `${kind === 'video' ? 'video' : 'image'}:${urls[0]}`
     let asset = knownAssets.get(key)
     if (!asset) {
-      asset = { id: `image-${String(assets.length + 1).padStart(6, '0')}`, urls, kind }
+      asset = {
+        id: `${kind === 'video' ? 'video' : 'image'}-${String(assets.length + 1).padStart(6, '0')}`,
+        urls,
+        kind
+      }
       assets.push(asset)
       knownAssets.set(key, asset)
-    }
+    } else asset.urls = [...new Set([...asset.urls, ...urls])]
     return asset.id
   }
   const addEmoji = (value) => {
@@ -111,7 +156,14 @@ export const normalizeFeedArchive = (input = {}, now = new Date()) => {
             picture.pre
           ]
       const assetId = addAsset(sources, 'photo')
-      return assetId ? { video, assetId } : { video, assetId: '', unavailable: true }
+      return {
+        video,
+        assetId,
+        ...(video ? { videoAssetId: addAsset(videoSources(picture), 'video') } : {}),
+        width: dimension(picture.width),
+        height: dimension(picture.height),
+        ...(!assetId && !video ? { unavailable: true } : {})
+      }
     })
     const author = text(item.name || item.author || item.uin || input.ownerName || '我的动态')
     const richContent = text(item.contentText)
@@ -150,7 +202,7 @@ export const normalizeFeedArchive = (input = {}, now = new Date()) => {
   addEmoji(ownerName)
   addEmoji(owner.description)
   return {
-    version: 2,
+    version: 3,
     title: text(input.title || '我的主页动态'),
     ownerName,
     owner,
@@ -180,7 +232,9 @@ export const buildFeedArchiveFiles = (snapshot, saved = {}, { finished = true } 
   const localAsset = (id) => {
     const file = assets.get(id)?.file
     return typeof file === 'string' &&
-      /^images\/image-\d{6}\.(?:jpg|png|gif|webp|bmp|avif|heic|heif)$/.test(file)
+      file.startsWith(`${String(id).startsWith('video-') ? 'videos' : 'images'}/${id}.`) &&
+      (/^images\/image-\d{6}\.(?:jpg|png|gif|webp|bmp|avif|heic|heif)$/.test(file) ||
+        /^videos\/video-\d{6}\.(?:mp4|mov|webm|avi)$/.test(file))
       ? file
       : ''
   }
@@ -190,21 +244,39 @@ export const buildFeedArchiveFiles = (snapshot, saved = {}, { finished = true } 
     0
   )
   const photoIds = new Set(
-    snapshot.feeds.flatMap((feed) => feed.media.map((media) => media.assetId).filter(Boolean))
+    snapshot.feeds.flatMap((feed) =>
+      feed.media
+        .filter((media) => !media.video)
+        .map((media) => media.assetId)
+        .filter(Boolean)
+    )
+  )
+  const videoIds = new Set(
+    snapshot.feeds.flatMap((feed) =>
+      feed.media
+        .filter((media) => media.video)
+        .map((media) => media.videoAssetId)
+        .filter(Boolean)
+    )
+  )
+  const unavailableVideos = snapshot.feeds.reduce(
+    (count, feed) =>
+      count + feed.media.filter((media) => media.video && !media.videoAssetId).length,
+    0
   )
   const emojiIds = [...new Set(Object.values(snapshot.emojis || {}))]
   const downloadedPhotos = [...photoIds].filter(localAsset).length
-  const missing = snapshot.assets.length - downloadedAssets + unavailablePhotos
+  const missing = snapshot.assets.length - downloadedAssets + unavailablePhotos + unavailableVideos
   const warnings = [...snapshot.warnings]
   if (!snapshot.complete)
     warnings.push('这次没有读完全部动态，已保留成功读取的内容。可稍后重新归档以补齐。')
-  if (!finished) warnings.push('图片、头像与表情尚未保存完成，可在下载管理中继续或重试。')
+  if (!finished) warnings.push('媒体文件尚未保存完成，可在下载管理中继续或重试。')
   else if (missing)
     warnings.push(
-      `${missing} 项图片、头像或表情暂未保存，文字和时间已保留。可在下载管理中重试补齐。`
+      `${missing} 项图片、视频、头像或表情暂未保存，文字和时间已保留。可在下载管理中重试补齐。`
     )
-  if (snapshot.feeds.some((feed) => feed.media.some((media) => media.video)))
-    warnings.push('视频动态保存了可用封面；视频文件请使用客户端原有的下载功能保存。')
+  if (unavailableVideos)
+    warnings.push(`${unavailableVideos} 个视频没有可用播放地址，请刷新客户端动态后重新归档。`)
   const emojiFiles = Object.fromEntries(
     Object.entries(snapshot.emojis || {}).map(([code, id]) => [code, localAsset(id)])
   )
@@ -223,6 +295,9 @@ export const buildFeedArchiveFiles = (snapshot, saved = {}, { finished = true } 
       media: feed.media.map((media) => ({
         video: media.video,
         file: localAsset(media.assetId),
+        ...(media.video ? { videoFile: localAsset(media.videoAssetId) } : {}),
+        width: dimension(assets.get(media.assetId)?.width || media.width),
+        height: dimension(assets.get(media.assetId)?.height || media.height),
         fallback: Boolean(assets.get(media.assetId)?.fallback)
       }))
     }
@@ -254,7 +329,8 @@ export const buildFeedArchiveFiles = (snapshot, saved = {}, { finished = true } 
     downloadedPhotos,
     emojis: emojiIds.length,
     downloadedEmojis: emojiIds.filter(localAsset).length,
-    videos: records.filter((record) => record.media.some((media) => media.video)).length
+    videos: videoIds.size + unavailableVideos,
+    downloadedVideos: [...videoIds].filter(localAsset).length
   }
   return {
     html: renderFeedArchivePage({

@@ -5,6 +5,7 @@ import path from 'node:path'
 import { spawn } from 'node:child_process'
 import test from 'node:test'
 import electron from 'electron'
+import { createArchiveMediaFixture } from './fixtures/archive-media.mjs'
 import {
   normalizeFeedArchive,
   buildFeedArchiveFiles,
@@ -21,6 +22,9 @@ test(
     const original = path.join(directory, 'original')
     const moved = path.join(directory, '移动后的动态归档')
     await fs.mkdir(path.join(original, 'images'), { recursive: true })
+    await fs.mkdir(path.join(original, 'videos'))
+    const mediaDirectory = path.join(directory, 'media-fixture')
+    await createArchiveMediaFixture(mediaDirectory)
     const png = Buffer.from(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/6N8AAAAASUVORK5CYII=',
       'base64'
@@ -36,18 +40,43 @@ test(
         appType: index % 3 === 1 ? '视频' : index % 3 === 0 ? '说说' : '相册',
         abstime: 1700000000 - index * 366 * 86400,
         contentText: `${index === 0 ? '@{uin:20002,nick:[em]e327807[/em]芜芜木木,who:1}\n我一个电话[em]e401064[/em]\n就有无数个[em]e400846[/em]\n在你屏幕上亲你[em]e400846[/em]XOXO\n' : ''}${'离线保存文字\n'.repeat(4)}<script>window.__archiveAttack = true</script><img src="https://example.com/tracker" onerror="alert(1)">`,
-        media: [
-          index % 3 === 1
-            ? { type: 'video', thumb: 'https://a.qpic.cn/cover' }
-            : { origin: 'https://a.qpic.cn/image' }
-        ]
+        media: [1, 10].includes(index)
+          ? [
+              {
+                type: 'video',
+                thumb: 'https://a.qpic.cn/landscape-cover',
+                raw: 'https://v.qq.com/sample.mp4'
+              }
+            ]
+          : Array.from({ length: index === 0 ? 1 : index === 11 ? 4 : index }, (_, position) => ({
+              origin: `https://a.qpic.cn/${index === 0 || index === 11 ? 'portrait' : 'landscape'}-${index}-${position}`
+            }))
       }))
     })
     const saved = {}
     for (const asset of snapshot.assets) {
-      const file = `images/${asset.id}.png`
-      await fs.writeFile(path.join(original, file), png)
-      saved[asset.id] = { file }
+      const file = asset.kind === 'video' ? `videos/${asset.id}.mp4` : `images/${asset.id}.png`
+      await fs.writeFile(
+        path.join(original, file),
+        asset.kind === 'video'
+          ? await fs.readFile(path.join(mediaDirectory, 'sample.mp4'))
+          : asset.kind === 'photo'
+            ? await fs.readFile(
+                path.join(
+                  mediaDirectory,
+                  asset.urls[0].includes('portrait') ? 'portrait.png' : 'landscape.png'
+                )
+              )
+            : png
+      )
+      saved[asset.id] = {
+        file,
+        ...(asset.kind === 'photo'
+          ? asset.urls[0].includes('portrait')
+            ? { width: 360, height: 540 }
+            : { width: 800, height: 450 }
+          : {})
+      }
     }
     const files = buildFeedArchiveFiles(snapshot, saved)
     await fs.mkdir(path.join(original, 'assets'))
