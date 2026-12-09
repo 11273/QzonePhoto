@@ -122,6 +122,8 @@ app
       const blog = payload.feeds.find((feed) => feed.isBlog)
       assert.equal(blog.archiveDocument.complete, true)
       assert.match(blog.contentText, /图片之后的文字/)
+      assert.doesNotMatch(blog.contentText, /正文外的控件文字|原网页隐藏的文字/)
+      assert.equal(blog.media.length, 1, 'wrapper tracking/spacer images are outside the article')
       assert.equal(blog.comments.length, 1)
       assert.match(blog.comments[0].text, /日志回复\[em\]e100\[\/em\]/)
       assert.equal(blog.comments[0].responses.length, 1)
@@ -219,6 +221,11 @@ app
       assert.equal(malicious.complete, false)
       assert.equal(malicious.media.length, 1)
       assert.equal(await evaluate('!!window.__archiveAttack'), false)
+      const hidden = await evaluate(
+        `window.archiveQA.parse('<div id="blogDetailDiv"><span style="font-size:0px">不显示<img src="https://a.qpic.cn/visible.png"><span style="font-size:14px">可见文字</span></span><p hidden>隐藏段落</p><p style="visibility:hidden">隐藏内容</p><p style="display:none"><img src="https://a.qpic.cn/hidden.png"></p></div>')`
+      )
+      assert.equal(hidden.media.length, 1, 'zero-size text does not hide an inline image')
+      assert.equal(hidden.text, '可见文字')
 
       const output = path.join(process.env.QZONE_SPACE_PROFILE, 'offline')
       await fs.mkdir(path.join(output, 'images'), { recursive: true })
@@ -276,6 +283,29 @@ app
           ),
           true
         )
+        const documentLayout = await evaluate(`(() => {
+          const body=document.querySelector('.blog-entry .archive-document');
+          const rows=[...body.querySelectorAll('div')].filter(row=>/^连续文字第[一二]行$/.test(row.textContent));
+          const pre=body.querySelector('pre');
+          return {whiteSpace:getComputedStyle(body).whiteSpace,
+            rowGap:rows[1].getBoundingClientRect().top-rows[0].getBoundingClientRect().bottom,
+            preText:pre.innerText, preSpace:getComputedStyle(pre).whiteSpace,
+            emoji:body.querySelector('.qq-emoji')?.naturalWidth,
+            rawEmoji:/\\[em\\]e\\d+/.test(body.innerText)};
+        })()`)
+        assert.equal(
+          documentLayout.whiteSpace,
+          'normal',
+          'HTML indentation is not visible blank lines'
+        )
+        assert.ok(
+          Math.abs(documentLayout.rowGap) < 1,
+          'consecutive DIV lines keep the original spacing'
+        )
+        assert.equal(documentLayout.preText, '预排第一行\n  预排第二行')
+        assert.equal(documentLayout.preSpace, 'pre-wrap')
+        assert.ok(documentLayout.emoji > 0, 'body emoji decodes from a local file while offline')
+        assert.equal(documentLayout.rawEmoji, false)
         assert.equal(await evaluate('document.documentElement.scrollWidth>innerWidth+1'), false)
         await evaluate(
           'new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))'

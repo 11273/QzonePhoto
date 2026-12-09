@@ -1499,9 +1499,16 @@ export async function get_blog_detail(uin, p_skey, { hostUin, blogId } = {}) {
     const bytes = Buffer.from(response.data)
     const charset =
       String(response.headers['content-type'] || '') + bytes.subarray(0, 2048).toString('latin1')
-    const html = new TextDecoder(
-      /charset\s*=\s*["']?(?:gb2312|gbk|gb18030)/i.test(charset) ? 'gb18030' : 'utf-8'
-    ).decode(bytes)
+    // blog_output_data can keep a GBK header/meta tag even when outCharset=utf-8
+    // returns UTF-8 bytes. Validate those bytes before falling back to legacy GBK.
+    let html
+    try {
+      html = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+    } catch {
+      if (!/charset\s*=\s*["']?(?:gb2312|gbk|gb18030)/i.test(charset))
+        throw new Error('日志正文编码不完整')
+      html = new TextDecoder('gb18030', { fatal: true }).decode(bytes)
+    }
     const body = extractJSONFromCallback(html)
     if (isRecord(body)) {
       const code = responseCode(body, body.data)
@@ -1548,7 +1555,7 @@ export async function get_blog_comments(
       },
       telemetry: false,
       headers: {
-        Cookie: `uin=${uin};p_skey=${p_skey}`,
+        Cookie: `uin=${uin};p_uin=${uin};p_skey=${p_skey}`,
         Referer: `https://user.qzone.qq.com/${owner}/blog/${id}`
       }
     }

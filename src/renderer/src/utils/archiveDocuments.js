@@ -70,18 +70,32 @@ export function parseArchiveDocument(html, { fragment = false } = {}) {
   const document = new DOMParser().parseFromString(String(html || ''), 'text/html')
   const root = fragment
     ? document.body
-    : document.querySelector(
-        '#blogDetailDiv, [id^="blogDetailDiv_"], .blog_details, [class*="blog_details_"], #blogContent, #veryContent'
-      )
+    : [
+        '#blogDetailDiv',
+        '[id^="blogDetailDiv_"]',
+        '.blog_details',
+        '[class*="blog_details_"]',
+        '#blogContent',
+        '#veryContent'
+      ]
+        .map((selector) => document.querySelector(selector))
+        .find(Boolean)
   if (!root) throw new Error('没有读取到日志正文，已保留可见摘要')
   const media = []
   let unsupported = 0
   let visited = 0
-  const walk = (node, depth = 0) => {
+  const walk = (node, depth = 0, parentTextHidden = false) => {
     if (++visited > 100000 || depth > 80) throw new Error('正文结构过大，已保留可见摘要')
-    if (node.nodeType === 3) return [{ type: 'text', text: node.nodeValue || '' }]
+    if (node.nodeType === 3)
+      return parentTextHidden ? [] : [{ type: 'text', text: node.nodeValue || '' }]
     if (node.nodeType !== 1) return []
     const tag = node.tagName.toLowerCase()
+    if (
+      node.hasAttribute('hidden') ||
+      node.style.display === 'none' ||
+      ['hidden', 'collapse'].includes(node.style.visibility)
+    )
+      return []
     if (['script', 'style', 'link', 'meta', 'noscript', 'form', 'input', 'button'].includes(tag))
       return []
     if (['iframe', 'object', 'embed', 'audio'].includes(tag)) {
@@ -111,7 +125,9 @@ export function parseArchiveDocument(html, { fragment = false } = {}) {
       })
       return [{ type: 'media', index }]
     }
-    const children = [...node.childNodes].flatMap((child) => walk(child, depth + 1))
+    const fontSize = parseFloat(node.style.fontSize)
+    const textHidden = Number.isFinite(fontSize) ? fontSize === 0 : parentTextHidden
+    const children = [...node.childNodes].flatMap((child) => walk(child, depth + 1, textHidden))
     if (!tags.has(tag)) return children
     const format = {
       align: node.style.textAlign || node.getAttribute('align') || '',
@@ -131,7 +147,7 @@ export function parseArchiveDocument(html, { fragment = false } = {}) {
       italic: node.style.fontStyle === 'italic',
       underline: /underline/.test(node.style.textDecoration)
     }
-    if (!node.style.fontSize && !node.getAttribute('size')) format.size = 0
+    if (fontSize === 0 || (!node.style.fontSize && !node.getAttribute('size'))) format.size = 0
     return [
       {
         type: 'element',

@@ -21,11 +21,13 @@ test('real HTTP blog reads validate identity, decode UTF-8/GBK, preserve permiss
     })
     if (url.pathname.endsWith('/get_comment_list')) {
       const denied = url.searchParams.get('topicId').endsWith('_denied')
+      const loggedIn = String(request.headers.cookie || '').includes('p_uin=o10001')
       response.setHeader('Content-Type', 'application/javascript;charset=utf-8')
       response.end(
         '_Callback(' +
           JSON.stringify({
-            code: 0,
+            code: loggedIn ? 0 : -3000,
+            message: loggedIn ? '' : '请登录空间',
             data: denied
               ? { code: -3002, message: '当前不可读取' }
               : { comments: [{ id: 'comment', content: '评论正文' }], total: 1, hasMore: false }
@@ -54,6 +56,14 @@ test('real HTTP blog reads validate identity, decode UTF-8/GBK, preserve permiss
           Buffer.from('</div>')
         ])
       )
+      return
+    }
+    if (id === 'utf8-legacy-header' || id === 'utf8-legacy-meta') {
+      response.setHeader(
+        'Content-Type',
+        id === 'utf8-legacy-header' ? 'text/html;charset=gbk' : 'text/html'
+      )
+      response.end('<meta charset="gb2312"><div id="blogDetailDiv">真实日志中文与表情😀</div>')
       return
     }
     response.setHeader('Content-Type', 'text/html;charset=utf-8')
@@ -118,6 +128,11 @@ test('real HTTP blog reads validate identity, decode UTF-8/GBK, preserve permiss
   assert.equal(globalThis.__blogApiAttack, undefined)
   const gbk = await detail(...account, { hostUin: '20002', blogId: 'gbk' })
   assert.match(gbk.html, /中文/)
+  for (const blogId of ['utf8-legacy-header', 'utf8-legacy-meta']) {
+    const result = await detail(...account, { hostUin: '20002', blogId })
+    assert.match(result.html, /真实日志中文与表情😀/)
+    assert.doesNotMatch(result.html, /\uFFFD/)
+  }
   assert.equal((await detail(...account, { hostUin: '20002', blogId: 'denied' })).code, -1)
   await assert.rejects(detail(...account, { hostUin: '20002', blogId: 'redirect' }), /HTTP 302/)
   const before = requests.length
@@ -135,6 +150,11 @@ test('real HTTP blog reads validate identity, decode UTF-8/GBK, preserve permiss
   assert.match(denied.message, /不可读取/)
   assert.ok(requests.every((request) => request.method === 'GET'))
   assert.ok(requests.every((request) => request.cookie.includes('p_skey=test-only-session')))
+  assert.ok(
+    requests
+      .filter((request) => request.path.endsWith('/get_comment_list'))
+      .every((request) => request.cookie.includes('p_uin=o10001'))
+  )
   assert.equal(requests[0].params.get('uin'), '20002')
   assert.equal(requests.at(-2).params.get('topicId'), '20002_one')
 })

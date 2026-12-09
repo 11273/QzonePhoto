@@ -102,8 +102,11 @@ window.QzoneAPI = {
       ? { code: -1, message: '当前无权读取正文' }
       : {
           code: 0,
-          fragment: true,
-          html: `<div style="color:rgb(51,102,153);text-align:center"><h2>原来的标题</h2><p>第一段 <b>加粗文字</b> [em]e100[/em]</p><img src="${image}"><p style="text-align:right;font-size:18px">图片之后的文字</p><table><tr><td>表格内容</td></tr></table><script>window.__archiveAttack=true</script></div>`
+          fragment: false,
+          html: `<div id="veryContent"><p>正文外的控件文字</p><table id="blogContentTable"><tr><td><div id="blogDetailDiv" style="color:rgb(51,102,153);text-align:center"><h2>原来的标题</h2>
+                         <div>连续文字第一行</div>
+                         <div>连续文字第二行</div><pre>预排第一行
+  预排第二行</pre><p>第一段 <b>加粗文字</b> [em]e100[/em]<span style="FONT-SIZE:0px">原网页隐藏的文字</span></p><img src="${image}"><p style="text-align:right;font-size:18px">图片之后的文字</p><table><tr><td>表格内容</td></tr></table><script>window.__archiveAttack=true</script></div></td></tr></table><div style="display:none"><img src="https://qzs.qq.com/ac/b.gif"></div></div>`
         }
   ),
   getBlogComments: call('blog-comments', {
