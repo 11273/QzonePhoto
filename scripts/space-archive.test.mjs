@@ -3,6 +3,7 @@ import test from 'node:test'
 import {
   archiveSourceOptions,
   defaultArchiveSources,
+  archiveReadLimit,
   collectArchiveSection,
   archivePageResult,
   archiveSectionPayload
@@ -17,7 +18,13 @@ test('archive defaults keep own finite content selected and isolate a single fri
     ['home', 'blog', 'messageBoard']
   )
   assert.deepEqual(defaultArchiveSources({ activeKey: 'blog', friendMode: true }), ['blog'])
-  assert.equal(archiveSourceOptions().find((item) => item.key === 'friend').recentOnly, true)
+  for (const key of ['friend', 'special', 'aboutMe']) {
+    assert.equal(archiveReadLimit(key), 100)
+    assert.equal(archiveReadLimit(key, 500), 500)
+    for (const value of [0, -1, Infinity, 'invalid', 100000])
+      assert.equal(archiveReadLimit(key, value), 100)
+  }
+  assert.equal(archiveReadLimit('home', 100), 0)
 })
 
 test('current-list and friend-stream snapshots never chase a moving history cursor', async () => {
@@ -78,6 +85,75 @@ test('blog and board pagination preserve records across every page and distingui
   })
   assert.equal(partial.complete, false)
   assert.match(partial.warnings[0], /1 \/ 3/)
+})
+
+test('a streaming archive stops at the exact unique-record limit and preserves its offline scope', async () => {
+  let requests = 0
+  const updates = []
+  const result = await collectArchiveSection({
+    key: 'friend',
+    label: '好友动态',
+    maxItems: 3,
+    delayMs: 0,
+    onProgress: (progress) => updates.push(progress),
+    load: async () => ({
+      code: 0,
+      total: 1000,
+      hasMore: true,
+      pager: { page: ++requests },
+      feeds:
+        requests === 1
+          ? [{ tid: 'one' }, { tid: 'two' }]
+          : [{ tid: 'two', revised: true }, { tid: 'three' }, { tid: 'four' }]
+    })
+  })
+  assert.equal(requests, 2)
+  assert.deepEqual(
+    result.feeds.map((feed) => feed.tid),
+    ['one', 'two', 'three']
+  )
+  assert.equal(result.feeds[1].revised, true)
+  assert.equal(result.complete, true)
+  assert.equal(result.scope, 'limited')
+  assert.equal(result.maxItems, 3)
+  assert.equal(updates.at(-1).total, 3)
+  assert.ok(updates.every((progress) => progress.count <= 3))
+  const snapshot = normalizeFeedArchive({
+    feeds: result.feeds.map((feed) => ({ ...feed, archiveSection: 'friend' })),
+    sections: [{ ...result, feeds: undefined }]
+  })
+  const files = buildFeedArchiveFiles(snapshot)
+  const data = JSON.parse(files.json)
+  assert.equal(data.sections[0].scope, 'limited')
+  assert.equal(data.sections[0].maxItems, 3)
+  assert.equal(data.complete, true)
+  assert.match(files.html, /最多 3 条，不代表全部历史/)
+})
+
+test('bounded reads distinguish a genuine end, an early failure and an endless stream', async () => {
+  for (const scenario of ['end', 'error', 'endless']) {
+    let requests = 0
+    const result = await collectArchiveSection({
+      key: 'special',
+      label: '特别关心',
+      maxItems: 100,
+      delayMs: 0,
+      load: async () => {
+        requests++
+        if (scenario === 'error' && requests === 2) return { code: -3002, message: '无权访问' }
+        return {
+          code: 0,
+          feeds: Array.from({ length: 60 }, (_, i) => ({ tid: `${requests}-${i}` })),
+          hasMore: scenario !== 'end',
+          pager: { page: requests }
+        }
+      }
+    })
+    assert.equal(result.feeds.length, scenario === 'endless' ? 100 : 60)
+    assert.equal(result.complete, scenario !== 'error')
+    assert.equal(requests, scenario === 'end' ? 1 : 2)
+    assert.equal(result.scope, 'limited')
+  }
 })
 
 test('error, repeated cursor and cancellation cannot produce a complete or endless space archive', async () => {

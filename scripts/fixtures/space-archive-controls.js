@@ -180,12 +180,12 @@ window.QzoneAPI = {
       }
     ]
   }),
-  getFriendFeeds: call('friend', {
+  getFriendFeeds: call('friend', (payload) => ({
     code: 0,
-    feeds: [{ ...home, tid: 'friend-post', uin: person }],
-    hasMore: true,
+    feeds: payload.pagenum > 1 ? [] : [{ ...home, tid: 'friend-post', uin: person }],
+    hasMore: false,
     pager: { pagenum: 2, begintime: 1600000000 }
-  }),
+  })),
   getAboutMeFeeds: call('aboutMe', { code: 0, feeds: [], hasMore: false, pager: { offset: 0 } }),
   getLastYearFeeds: call('lastYear', { code: 0, feeds: [], hasMore: false }),
   getScheduledShuoshuo: call('scheduled', { code: 0, msglist: [], total: 0, hasMore: false }),

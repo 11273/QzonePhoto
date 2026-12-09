@@ -28,7 +28,7 @@ export const useArchiveStore = defineStore('archive', () => {
     visible.value = true
     expanded.value = true
   }
-  const begin = ({ accountUin, label, sections, isCurrent }) => {
+  const begin = ({ accountUin, label, rangeLabel = '', sections, isCurrent }) => {
     if (busy.value) return null
     reset()
     const id = sequence
@@ -39,14 +39,19 @@ export const useArchiveStore = defineStore('archive', () => {
       id,
       accountUin,
       label,
+      rangeLabel,
       state: 'collecting',
       stage: '正在准备空间内容',
       count: 0,
       completedSections: 0,
-      sections: sections.map(({ key, label }) => ({
+      sections: sections.map(({ key, label, maxItems = 0 }) => ({
         key,
         label,
         count: 0,
+        maxItems,
+        phase: 'records',
+        processed: 0,
+        total: null,
         state: 'waiting',
         warnings: []
       })),

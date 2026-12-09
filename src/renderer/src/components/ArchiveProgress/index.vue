@@ -43,6 +43,44 @@
           <X :size="16" />
         </button>
       </header>
+      <div class="archive-progress-meters">
+        <p v-if="job.rangeLabel" class="archive-progress-range" :title="job.rangeLabel">
+          {{ job.rangeLabel }}
+        </p>
+        <div v-for="meter in meters" :key="meter.key" class="archive-meter">
+          <div class="archive-meter-label">
+            <span>{{ meter.label }}</span
+            ><small>{{ meter.text }}</small>
+          </div>
+          <div
+            class="archive-meter-track"
+            role="progressbar"
+            :aria-label="meter.label"
+            :aria-valuemin="0"
+            :aria-valuemax="meter.total"
+            :aria-valuenow="meter.indeterminate ? undefined : meter.value"
+            :aria-valuetext="meter.text"
+          >
+            <span
+              :class="{ 'is-indeterminate': meter.indeterminate }"
+              :style="
+                meter.indeterminate
+                  ? undefined
+                  : { transform: `scaleX(${meter.total ? meter.value / meter.total : 0})` }
+              "
+            />
+          </div>
+        </div>
+        <p
+          v-if="!archive.expanded"
+          class="archive-compact-status"
+          role="status"
+          aria-live="polite"
+          :title="statusText || job.error || title"
+        >
+          {{ statusText || job.error || title }}
+        </p>
+      </div>
       <template v-if="archive.expanded">
         <div class="archive-progress-body">
           <div class="archive-progress-steps" aria-label="保存步骤">
@@ -70,7 +108,9 @@
                   <div class="archive-section-heading">
                     <span>{{ section.label }}</span
                     ><small>{{
-                      section.state === 'waiting' ? '等待中' : `${section.count} 条`
+                      section.state === 'waiting'
+                        ? '等待中'
+                        : `${section.count}${section.maxItems ? `/${section.maxItems}` : ''} 条`
                     }}</small>
                   </div>
                   <p
@@ -83,19 +123,6 @@
                 </div>
               </li>
             </ul>
-          </template>
-          <template v-else-if="job.taskId && !['removed', 'cancelled'].includes(job.state)">
-            <div
-              class="archive-file-progress"
-              role="progressbar"
-              aria-label="本地保存进度"
-              :aria-valuenow="job.progress"
-              aria-valuemin="0"
-              aria-valuemax="100"
-            >
-              <span :style="{ width: `${job.progress}%` }" />
-            </div>
-            <p class="archive-progress-percent">{{ job.progress }}%</p>
           </template>
           <p v-if="job.error" class="archive-progress-error" role="alert">{{ job.error }}</p>
           <details v-if="job.warnings.length" class="archive-progress-warnings">
@@ -172,7 +199,12 @@ const collecting = computed(() => ['collecting', 'stopping'].includes(job.value?
 const finished = computed(() =>
   ['completed', 'read-error', 'stopped', 'removed', 'cancelled'].includes(job.value?.state)
 )
-const hasIssue = computed(() => !!job.value?.error || !!job.value?.warnings.length)
+const hasIssue = computed(
+  () =>
+    !!job.value?.error ||
+    !!job.value?.warnings.length ||
+    !!job.value?.sections.some((section) => section.state === 'partial' || section.warnings?.length)
+)
 const title = computed(
   () =>
     ({
@@ -195,6 +227,61 @@ const title = computed(
 const statusText = computed(() =>
   job.value?.state === 'stopping' ? '结束当前读取后，自动保存已获取的内容。' : job.value?.stage
 )
+const meters = computed(() => {
+  const current = job.value
+  if (!current) return []
+  if (!collecting.value && current.taskId)
+    return [
+      {
+        key: 'files',
+        label: '本地保存进度',
+        total: 100,
+        value: current.progress,
+        text: `${current.progress}%`
+      }
+    ]
+  if (['submitting', 'save-error'].includes(current.state))
+    return [
+      {
+        key: 'files',
+        label: '保存到本地',
+        total: 100,
+        value: 0,
+        text: current.state === 'save-error' ? '等待重试' : '准备中',
+        indeterminate: current.state === 'submitting'
+      }
+    ]
+  const total = current.sections.length
+  const value = Math.min(total, current.completedSections)
+  const result = [
+    {
+      key: 'sections',
+      label: '栏目读取进度',
+      total: total || 1,
+      value,
+      text: `${value}/${total} 栏已处理`
+    }
+  ]
+  const section = current.sections.find((item) => item.state === 'reading')
+  if (!section || !collecting.value) return result
+  const target = section.total ?? (section.phase === 'records' ? section.maxItems || null : null)
+  const known = Number(target) > 0
+  const processed = Number(section.processed) || 0
+  const phase =
+    { records: '读取记录', details: '整理正文', interactions: '评论与点赞' }[section.phase] ||
+    '读取记录'
+  result.push({
+    key: 'current',
+    label: `${section.label} · ${phase}`,
+    total: known ? Number(target) : 100,
+    value: known ? Math.min(processed, Number(target)) : 0,
+    text: known
+      ? `${processed}/${target}${section.phase === 'records' && section.maxItems === target ? ' 条上限' : ' 条'}`
+      : `已读取 ${section.count} 条`,
+    indeterminate: !known
+  })
+  return result
+})
 let timer
 let disposed = false
 const refresh = async () => {
@@ -337,6 +424,72 @@ const openArchive = async () => {
   overflow-y: auto;
   min-height: 0;
 }
+.archive-progress-meters {
+  padding: 0 16px 12px;
+  flex-shrink: 0;
+}
+.archive-progress-range,
+.archive-compact-status {
+  margin: 0 0 8px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--theme-text-muted);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.archive-compact-status {
+  margin: 8px 0 0;
+  color: var(--theme-text-secondary);
+}
+.archive-meter + .archive-meter {
+  margin-top: 10px;
+}
+.archive-meter-label {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin-bottom: 5px;
+  font-size: 11px;
+  color: var(--theme-text-secondary);
+  span {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  small {
+    flex-shrink: 0;
+    font-size: inherit;
+    font-variant-numeric: tabular-nums;
+  }
+}
+.archive-meter-track {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--theme-border);
+  > span {
+    display: block;
+    height: 100%;
+    background: var(--theme-brand-accent);
+    transform-origin: left;
+    transition: transform 160ms linear;
+    &.is-indeterminate {
+      width: 28%;
+      animation: archive-reading 1.4s ease-in-out infinite alternate;
+    }
+  }
+}
+@keyframes archive-reading {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(255%);
+  }
+}
 .archive-progress-steps {
   display: flex;
   align-items: center;
@@ -434,26 +587,6 @@ const openArchive = async () => {
   line-height: 1.7;
   color: var(--theme-text-muted);
 }
-.archive-file-progress {
-  height: 4px;
-  background: var(--theme-surface-disabled);
-  border-radius: 4px;
-  overflow: hidden;
-  margin-top: 14px;
-  span {
-    display: block;
-    height: 100%;
-    background: var(--theme-brand-accent);
-    transition: width 160ms ease-out;
-  }
-}
-.archive-progress-percent {
-  margin: 6px 0 0;
-  text-align: right;
-  color: var(--theme-text-muted);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
 .archive-progress-error {
   color: var(--theme-danger);
   line-height: 1.7;
@@ -526,6 +659,7 @@ const openArchive = async () => {
   .archive-progress,
   .archive-progress * {
     transition: none !important;
+    animation: none !important;
   }
 }
 </style>

@@ -334,7 +334,10 @@ export const normalizeFeedArchive = (input = {}, now = new Date()) => {
     .map((item) => ({
       key: item.key,
       label: text(item.label),
-      scope: ['loaded', 'recent', 'history'].includes(item.scope) ? item.scope : 'history',
+      scope: ['loaded', 'recent', 'limited', 'history'].includes(item.scope)
+        ? item.scope
+        : 'history',
+      maxItems: Math.min(10000, counter(item.maxItems)),
       complete: item.complete !== false,
       total: counter(item.total),
       warnings: (Array.isArray(item.warnings) ? item.warnings : []).map(text).filter(Boolean)

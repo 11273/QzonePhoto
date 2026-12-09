@@ -161,7 +161,19 @@ app
       const homeBefore = await evaluate(
         'window.archiveQA.calls.filter(call=>call.name==="home"||call.name==="says").length'
       )
+      await evaluate('window.archiveQA.hold="profile"')
       await start()
+      await wait('window.archiveQA.pending === "profile"')
+      const frozenRange = await evaluate('window.archiveQA.store.job.rangeLabel')
+      await pointerClick(
+        `[...document.querySelectorAll('.fm-sources [role=tab]')].find(tab=>tab.textContent.trim()==="我的日志")`
+      )
+      await wait(
+        'document.querySelector(".fm-sources [aria-selected=true]").textContent.trim()==="我的日志"'
+      )
+      assert.equal(await evaluate('window.archiveQA.store.job.rangeLabel'), frozenRange)
+      assert.match(frozenRange, /我的主页.*已加载 1 条/)
+      await evaluate('window.archiveQA.hold="";window.archiveQA.release()')
       await wait('window.archiveQA.results.length === 2')
       assert.equal(
         await evaluate(
@@ -171,16 +183,48 @@ app
       )
       assert.equal(await evaluate('window.archiveQA.results[1].sections[0].scope'), 'loaded')
       assert.equal(await evaluate('window.archiveQA.results[1].feeds.length'), 1)
+      assert.equal(await evaluate('window.archiveQA.results[1].sections[0].key'), 'home')
+      await pointerClick(
+        `[...document.querySelectorAll('.fm-sources [role=tab]')].find(tab=>tab.textContent.trim()==="我的主页")`
+      )
+      await wait(
+        'document.querySelector(".fm-sources [aria-selected=true]").textContent.trim()==="我的主页"'
+      )
 
       await open()
       await select(['friend'])
+      for (const [width, height] of [
+        [375, 812],
+        [540, 375],
+        [1080, 750]
+      ]) {
+        win.setContentSize(width, height)
+        await evaluate(
+          'document.querySelector(".archive-source-limit").scrollIntoView({block:"nearest"});new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))'
+        )
+        assert.equal(await evaluate('document.documentElement.scrollWidth > innerWidth+1'), false)
+        if (process.env.QZONE_SPACE_SCREENSHOTS)
+          await fs.writeFile(
+            path.join(process.env.QZONE_SPACE_SCREENSHOTS, `space-limit-${width}.png`),
+            (await win.webContents.capturePage()).toPNG()
+          )
+      }
+      await pointerClick(`document.querySelector('.archive-source-limit .el-select__wrapper')`)
+      await pointerClick(
+        `[...document.querySelectorAll('[role=option]')].find(item=>item.textContent.trim()==="最多 500 条"&&item.getBoundingClientRect().width>0)`
+      )
+      await wait(
+        'document.querySelector(".archive-source-limit").textContent.includes("500")',
+        'selected read limit must be applied before starting'
+      )
       await start()
       await wait('window.archiveQA.results.length === 3')
       assert.equal(
         await evaluate('window.archiveQA.calls.filter(call=>call.name==="friend").length'),
-        1
+        2
       )
-      assert.equal(await evaluate('window.archiveQA.results[2].sections[0].scope'), 'recent')
+      assert.equal(await evaluate('window.archiveQA.results[2].sections[0].scope'), 'limited')
+      assert.equal(await evaluate('window.archiveQA.results[2].sections[0].maxItems'), 500)
 
       await open()
       await select(['blog'])
@@ -287,6 +331,34 @@ app
         ),
         'false'
       )
+      assert.equal(
+        await evaluate('document.querySelectorAll(".archive-progress [role=progressbar]").length'),
+        2
+      )
+      assert.match(
+        await evaluate('document.querySelector(".archive-compact-status").textContent'),
+        /日志全文/
+      )
+      await evaluate('window.archiveQA.hold="board";window.archiveQA.release()')
+      await wait('window.archiveQA.pending === "board"')
+      assert.equal(
+        await evaluate(
+          'document.querySelector("[aria-label=栏目读取进度]").getAttribute("aria-valuenow")'
+        ),
+        '1'
+      )
+      assert.equal(
+        await evaluate(
+          'document.querySelectorAll(".archive-meter-track")[1].hasAttribute("aria-valuenow")'
+        ),
+        false,
+        'unknown totals must not invent a percentage'
+      )
+      if (process.env.QZONE_SPACE_SCREENSHOTS)
+        await fs.writeFile(
+          path.join(process.env.QZONE_SPACE_SCREENSHOTS, 'space-progress-collapsed.png'),
+          (await win.webContents.capturePage()).toPNG()
+        )
       await evaluate('window.archiveQA.hideFeeds()')
       await wait('!document.querySelector(".feeds-module")')
       await evaluate('window.archiveQA.setHost("20002")')
@@ -363,6 +435,14 @@ app
         'window.archiveQA.tasks[window.archiveQA.store.job.taskId]={id:window.archiveQA.store.job.taskId,status:"paused",progress:45,backup_detail:"测试暂停状态"}'
       )
       await wait('window.archiveQA.store.job.state === "paused"')
+      await pointerClick('document.querySelector(".archive-progress-summary")')
+      await wait('!window.archiveQA.store.expanded')
+      assert.equal(
+        await evaluate(
+          'document.querySelector("[aria-label=本地保存进度]").getAttribute("aria-valuenow")'
+        ),
+        '45'
+      )
       assert.equal(
         await evaluate(
           'document.querySelector(".archive-progress").textContent.includes("已暂停保存")'
@@ -375,6 +455,12 @@ app
       await wait('window.archiveQA.store.job.state === "error"')
       assert.equal(
         await evaluate(
+          'document.querySelector("[aria-label=本地保存进度]").getAttribute("aria-valuenow")'
+        ),
+        '78'
+      )
+      assert.equal(
+        await evaluate(
           'document.querySelector(".archive-progress").textContent.includes("测试文件保存失败")'
         ),
         true
@@ -383,6 +469,12 @@ app
         'window.archiveQA.tasks[window.archiveQA.store.job.taskId]={id:window.archiveQA.store.job.taskId,status:"completed",progress:100,backup_detail:"真实队列状态模拟：保存完成"}'
       )
       await wait('window.archiveQA.store.job.state === "completed"')
+      assert.equal(
+        await evaluate(
+          'document.querySelector("[aria-label=本地保存进度]").getAttribute("aria-valuenow")'
+        ),
+        '100'
+      )
       assert.equal(
         await evaluate(
           'document.querySelector(".archive-progress").textContent.includes("已保存到本地")'

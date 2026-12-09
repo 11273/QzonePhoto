@@ -12,7 +12,7 @@
     </p>
     <el-radio-group v-model="scope" class="archive-scope" aria-label="保存范围">
       <el-radio value="loaded" border
-        ><strong>当前已加载内容</strong
+        ><strong>当前栏目已加载内容</strong
         ><small>{{ activeLabel }} · {{ loadedCount }} 条</small></el-radio
       >
       <el-radio value="history" border
@@ -25,13 +25,36 @@
       class="archive-source-options"
       aria-label="选择离线栏目"
     >
-      <el-checkbox v-for="source in options" :key="source.key" :value="source.key">
-        <span class="archive-source-copy"
-          ><strong>{{ source.label }}</strong
-          ><small>{{ source.detail }}</small></span
+      <div v-for="source in options" :key="source.key" class="archive-source-row">
+        <el-checkbox :value="source.key">
+          <span class="archive-source-copy"
+            ><strong>{{ source.label }}</strong
+            ><small>{{ source.detail }}</small></span
+          >
+        </el-checkbox>
+        <el-select
+          v-if="source.bounded && selected.includes(source.key)"
+          v-model="limits[source.key]"
+          :aria-label="`${source.label}读取条数`"
+          class="archive-source-limit"
+          size="small"
         >
-      </el-checkbox>
+          <el-option
+            v-for="count in [100, 500, 1000]"
+            :key="count"
+            :value="count"
+            :label="`最多 ${count} 条`"
+          />
+        </el-select>
+      </div>
     </el-checkbox-group>
+    <p class="archive-range-hint">
+      {{
+        scope === 'loaded'
+          ? `保存点击开始时「${activeLabel}」已加载的 ${loadedCount} 条，之后切换页面不改变本次范围。`
+          : '持续更新的栏目按设置条数读取，到达上限后自动保存。主页、日志和留言等读取全部可见记录。'
+      }}
+    </p>
     <p class="archive-local-hint">
       后台读取，整理好后自动保存，期间可以继续使用。头像、表情、图片和视频会一并保存，读取不到的内容会标注。
     </p>
@@ -49,7 +72,11 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { archiveSourceOptions, defaultArchiveSources } from '@renderer/utils/spaceArchive'
+import {
+  archiveReadLimit,
+  archiveSourceOptions,
+  defaultArchiveSources
+} from '@renderer/utils/spaceArchive'
 const visible = defineModel({ type: Boolean, default: false })
 const props = defineProps({
   activeKey: { type: String, default: 'home' },
@@ -60,17 +87,23 @@ const props = defineProps({
 const emit = defineEmits(['save'])
 const scope = ref('history')
 const selected = ref([])
+const limits = ref({})
 const options = computed(() => archiveSourceOptions({ friendMode: props.friendMode }))
 watch(visible, (open) => {
   if (!open) return
   scope.value = props.activeKey === 'friend' ? 'loaded' : 'history'
   selected.value = defaultArchiveSources(props)
+  limits.value = Object.fromEntries(
+    options.value
+      .filter((source) => source.bounded)
+      .map((source) => [source.key, archiveReadLimit(source.key)])
+  )
 })
 const confirm = () => {
   const keys = scope.value === 'loaded' ? [props.activeKey] : selected.value
   if (!keys.length || (scope.value === 'loaded' && !props.loadedCount)) return
   visible.value = false
-  emit('save', { scope: scope.value, keys: [...keys] })
+  emit('save', { scope: scope.value, keys: [...keys], limits: { ...limits.value } })
 }
 </script>
 
@@ -85,6 +118,7 @@ const confirm = () => {
     min-height: 0;
     overflow-y: auto;
     scrollbar-gutter: stable;
+    overscroll-behavior: contain;
   }
   .archive-destination {
     margin: 0 0 18px;
@@ -132,15 +166,38 @@ const confirm = () => {
     gap: 0;
     padding: 2px 0;
   }
+  .archive-source-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 1px solid var(--theme-border-subtle);
+  }
   .archive-source-options .el-checkbox {
+    flex: 1;
+    min-width: 0;
     margin: 0;
     height: auto;
     min-height: 55px;
     padding: 9px 4px;
-    border-bottom: 1px solid var(--theme-border-subtle);
+  }
+  .archive-source-limit {
+    width: 128px;
+    flex-shrink: 0;
+  }
+  .archive-range-hint {
+    margin: 12px 0 0;
+    color: var(--theme-text-secondary);
+    font-size: 11px;
+    line-height: 1.7;
   }
   .archive-source-options .el-checkbox__label {
     white-space: normal;
+    min-width: 0;
+    flex: 1;
+  }
+  .archive-source-copy {
+    display: block;
+    min-width: 0;
   }
   .archive-local-hint {
     margin: 15px 0 0;

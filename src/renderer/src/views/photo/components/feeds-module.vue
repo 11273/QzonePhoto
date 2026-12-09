@@ -740,6 +740,7 @@ import {
   collectArchiveSection,
   archiveSectionPayload,
   archiveSourceOptions,
+  archiveReadLimit,
   archivePageResult
 } from '@renderer/utils/spaceArchive'
 import {
@@ -3416,14 +3417,19 @@ const collectHomeArchiveSection = async ({
   return result
 }
 
-const archiveSpaceContent = async ({ scope, keys }) => {
+const archiveSpaceContent = async ({ scope, keys, limits = {} }) => {
   if (archiving.value) return
   const hostUin = activeHostUin.value
   const friendMode = isFriendContext.value
   const available = archiveSourceOptions({ friendMode })
-  const chosen = keys.map((key) => available.find((source) => source.key === key)).filter(Boolean)
+  const chosen = keys
+    .map((key) => available.find((source) => source.key === key))
+    .filter(Boolean)
+    .map((source) => ({
+      ...source,
+      maxItems: scope === 'loaded' ? 0 : archiveReadLimit(source.key, limits[source.key])
+    }))
   if (!chosen.length) return
-  const activeAtStart = activeKey.value
   const activeLabelAtStart = activeSourceTitle.value
   const loaded = JSON.parse(
     JSON.stringify(
@@ -3440,6 +3446,15 @@ const archiveSpaceContent = async ({ scope, keys }) => {
   const task = archiveStore.begin({
     accountUin,
     label: friendMode ? '好友空间' : '我的空间',
+    rangeLabel:
+      scope === 'loaded'
+        ? `${activeLabelAtStart} · 开始时已加载 ${loaded.length} 条`
+        : chosen
+            .map(
+              (source) =>
+                `${source.label} · ${source.maxItems ? `最多 ${source.maxItems} 条` : '全部可见记录'}`
+            )
+            .join('；'),
     sections: chosen,
     isCurrent: () => selfUin.value === accountUin
   })
@@ -3487,18 +3502,21 @@ const archiveSpaceContent = async ({ scope, keys }) => {
       task.update({ stage: `正在读取${definition.label}` })
       task.updateSection(definition.key, { state: 'reading' })
       const previousCount = sections.reduce((sum, section) => sum + section.feeds.length, 0)
-      const onProgress = ({ count, pages, retrying, warnings }) => {
+      const onProgress = ({ count, pages, total, retrying, warnings }) => {
         task.update({ count: previousCount + count })
         if (retrying) task.update({ stage: `QQ 空间暂时繁忙，正在重试${definition.label}` })
         else if (source.key !== 'lastYear')
           task.update({ stage: `正在读取${definition.label}${pages ? ` · 第 ${pages} 页` : ''}` })
-        task.updateSection(definition.key, { count, ...(warnings ? { warnings } : {}) })
+        task.updateSection(definition.key, {
+          count,
+          phase: 'records',
+          processed: count,
+          ...(total !== undefined ? { total } : {}),
+          ...(warnings ? { warnings } : {})
+        })
       }
       let section
-      if (
-        scope === 'loaded' ||
-        (definition.recentOnly && activeAtStart === source.key && loaded.length)
-      ) {
+      if (scope === 'loaded') {
         section = {
           key: source.key,
           label: scope === 'loaded' ? activeLabelAtStart : definition.label,
@@ -3529,7 +3547,8 @@ const archiveSpaceContent = async ({ scope, keys }) => {
         section = await collectArchiveSection({
           key: source.key,
           label: definition.label,
-          scope: definition.recentOnly ? 'recent' : 'history',
+          scope: 'history',
+          maxItems: definition.maxItems,
           initialPager,
           delayMs: 0,
           signal: task.signal,
@@ -3553,6 +3572,11 @@ const archiveSpaceContent = async ({ scope, keys }) => {
                 hostUin,
                 fallbackName: ownerName
               })
+            if (
+              ['friend', 'special'].includes(source.key) &&
+              normalizeQzoneUin(raw?.uin) === accountUin
+            )
+              return null
             return isJunk(raw) && !(source.key === 'lastYear' && raw?.html)
               ? null
               : normalize(raw, { sourceKey: source.key })
@@ -3567,6 +3591,11 @@ const archiveSpaceContent = async ({ scope, keys }) => {
       sections.push(section)
       task.updateSection(definition.key, { warnings: [...section.warnings] })
       onProgress({ count: section.feeds.length })
+      task.updateSection(definition.key, {
+        phase: 'details',
+        processed: 0,
+        total: section.feeds.length
+      })
       for (const [index, feed] of section.feeds.entries()) {
         task.check()
         if (source.kind === 'messageBoard') {
@@ -3642,12 +3671,19 @@ const archiveSpaceContent = async ({ scope, keys }) => {
           feed.likerFetchable = false
           feed.likeListComplete = true
         }
+        task.updateSection(definition.key, { processed: index + 1 })
       }
+      task.updateSection(definition.key, {
+        phase: 'interactions',
+        processed: 0,
+        total: section.feeds.length
+      })
       const interactions = await collectArchiveInteractions(section.feeds, {
         signal: task.signal,
         shouldStop: task.shouldStop,
         onProgress: ({ count, total }) => {
           task.update({ stage: `正在读取${definition.label}的评论与点赞 ${count}/${total}` })
+          task.updateSection(definition.key, { phase: 'interactions', processed: count, total })
         },
         readLikers: (feed, initial, onPage) =>
           collectAllLikers({
@@ -3726,6 +3762,7 @@ const archiveSpaceContent = async ({ scope, keys }) => {
       })
       task.updateSection(definition.key, {
         state: section.complete && interactions.complete ? 'done' : 'partial',
+        phase: 'done',
         warnings: [...section.warnings]
       })
     }
@@ -3751,7 +3788,7 @@ const archiveSpaceContent = async ({ scope, keys }) => {
       if (sections.some((section) => section.key === definition.key)) continue
       sections.push({
         ...definition,
-        scope,
+        scope: scope === 'history' && definition.maxItems ? 'limited' : scope,
         feeds: [],
         complete: false,
         interactionsComplete: false,
@@ -3786,10 +3823,11 @@ const archiveSpaceContent = async ({ scope, keys }) => {
       interactionsComplete: sections.every((section) => section.interactionsComplete),
       warnings,
       sections: sections.map(
-        ({ key, label, scope, complete, interactionsComplete, total, warnings }) => ({
+        ({ key, label, scope, maxItems, complete, interactionsComplete, total, warnings }) => ({
           key,
           label,
           scope,
+          maxItems,
           complete: complete && interactionsComplete,
           total,
           warnings

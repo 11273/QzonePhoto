@@ -103,7 +103,7 @@ export function renderFeedArchivePage({
   const sectionStatus = sections
     .map(
       (section) =>
-        `<div data-section-info="${safe(section.key)}" class="archive-section-status" hidden><p>${safe(section.label)} · ${section.scope === 'loaded' ? '已加载内容快照' : section.scope === 'recent' ? '最近一页快照' : 'QQ 空间当前可读取的记录'} · ${records.filter((record) => record.section === section.key).length} 条${section.complete ? '' : '（未读全）'}</p>${(section.warnings || []).map((warning) => `<p>${safe(warning)}</p>`).join('')}</div>`
+        `<div data-section-info="${safe(section.key)}" class="archive-section-status" hidden><p>${safe(section.label)} · ${section.scope === 'loaded' ? '开始时已加载内容快照' : section.scope === 'recent' ? '最近一页快照' : section.scope === 'limited' ? `按条数保存（最多 ${safe(section.maxItems)} 条，不代表全部历史）` : 'QQ 空间当前可读取的记录'} · ${records.filter((record) => record.section === section.key).length} 条${section.complete ? '' : '（未读全）'}</p>${(section.warnings || []).map((warning) => `<p>${safe(warning)}</p>`).join('')}</div>`
     )
     .join('')
   const mediaFilters =

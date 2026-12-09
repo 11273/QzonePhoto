@@ -17,17 +17,24 @@ export const SPACE_ARCHIVE_SOURCES = [
   { key: 'blog', label: '日志', detail: '全文、排版和正文图片', own: true },
   { key: 'messageBoard', label: '留言板', detail: '楼层、留言、回复和装饰图片', own: true },
   { key: 'fav', label: '我的收藏', detail: '已收藏的内容与原链接' },
-  { key: 'aboutMe', label: '与我相关', detail: '可读取的评论、点赞和提及记录' },
-  { key: 'special', label: '特别关心', detail: '当前可读取的关心动态' },
+  { key: 'aboutMe', label: '与我相关', detail: '可读取的评论、点赞和提及记录', bounded: true },
+  { key: 'special', label: '特别关心', detail: '当前可读取的关心动态', bounded: true },
   { key: 'lastYear', label: '那年今日', detail: '可读取的历年今日记录' },
   { key: 'scheduled', label: '定时说说', detail: '当前待发布内容' },
   {
     key: 'friend',
     label: '好友动态',
-    detail: '只保存已加载内容，未打开时保存最近一页',
-    recentOnly: true
+    detail: '按条数保存最近可读取的动态',
+    bounded: true
   }
 ]
+
+export const archiveReadLimit = (key, value) =>
+  SPACE_ARCHIVE_SOURCES.find((source) => source.key === key)?.bounded
+    ? [100, 500, 1000].includes(Number(value))
+      ? Number(value)
+      : 100
+    : 0
 
 export const archiveSourceOptions = ({ friendMode = false } = {}) =>
   SPACE_ARCHIVE_SOURCES.filter((item) => !friendMode || item.own).map((item) => ({
@@ -58,11 +65,14 @@ export async function collectArchiveSection({
   delayMs = 180,
   retryDelayMs = 800,
   maxPages = 1000,
+  maxItems = 0,
   merge = (_previous, incoming) => incoming
 }) {
   abort(signal)
   if (scope === 'loaded')
     return { key, label, scope, feeds: [...loaded], complete: true, warnings: [] }
+  maxItems = Number.isSafeInteger(maxItems) && maxItems > 0 ? maxItems : 0
+  if (maxItems && scope === 'history') scope = 'limited'
   const rows = new Map()
   const visited = new Set()
   let pager = { ...initialPager }
@@ -102,19 +112,34 @@ export async function collectArchiveSection({
           start: result.start ?? pager.start ?? pager.pos ?? 0,
           total: result.total
         })
-        if (record?.tid) rows.set(record.tid, merge(rows.get(record.tid), record))
+        if (record?.tid) {
+          if (maxItems && !rows.has(record.tid) && rows.size >= maxItems) break
+          rows.set(record.tid, merge(rows.get(record.tid), record))
+        }
       }
       if (Number.isFinite(Number(result.total)) && result.total != null)
         total = Math.max(total || 0, Number(result.total))
-      onProgress({ key, label, count: rows.size, pages: page + 1, warnings: [...warnings] })
+      onProgress({
+        key,
+        label,
+        count: rows.size,
+        pages: page + 1,
+        total: maxItems
+          ? Math.min(total > 0 && total >= rows.size ? total : maxItems, maxItems)
+          : total > 0 && total >= rows.size
+            ? total
+            : null,
+        warnings: [...warnings]
+      })
       if (result.incompleteReason) throw new Error(result.incompleteReason)
-      if (scope === 'recent')
+      if (scope === 'recent' || (maxItems && rows.size >= maxItems))
         return {
           key,
           label,
           scope,
           feeds: [...rows.values()],
           total,
+          maxItems,
           complete: !warnings.length,
           warnings
         }
@@ -127,6 +152,7 @@ export async function collectArchiveSection({
           scope,
           feeds: [...rows.values()],
           total,
+          maxItems,
           complete: !warnings.length,
           warnings
         }
@@ -161,6 +187,7 @@ export async function collectArchiveSection({
       scope,
       feeds: [...rows.values()],
       total,
+      maxItems,
       complete: false,
       warnings: [
         ...warnings,
