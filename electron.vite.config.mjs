@@ -112,6 +112,8 @@ export default defineConfig({
         },
         output: {
           manualChunks(id) {
+            // 将组件导出辅助函数放入公共块，避免视图与组件循环依赖时提前访问。
+            if (id.includes('plugin-vue:export-helper')) return 'vendor-vue'
             if (id.includes('node_modules')) {
               if (id.includes('element-plus')) return 'vendor-element-plus'
               if (id.includes('vue')) return 'vendor-vue'
