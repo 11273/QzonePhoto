@@ -285,6 +285,23 @@ test('text-only archive finishes without networking and preserves the JSON metad
   assert.match(await fs.readFile(path.join(result.directory, 'index.html'), 'utf8'), /2 条动态/)
 })
 
+test('unavailable photo addresses preserve readable content and never report a missing video', async (t) => {
+  const app = await setup(t)
+  const result = await app.start([{ origin: 'https://untrusted.example/unavailable.jpg' }])
+  await waitUntil(
+    () => app.task(result.taskId)?.status === 'error' && !app.service.downloadingTasks.size
+  )
+  const task = app.task(result.taskId)
+  assert.match(task.error, /1 张图片未取得可下载地址/)
+  assert.match(task.error, /重新归档/)
+  assert.doesNotMatch(task.error, /视频|重试补齐/)
+  assert.equal(app.requests.length, 0)
+  const html = await fs.readFile(path.join(result.directory, 'index.html'), 'utf8')
+  assert.match(html, /完整正文/)
+  assert.match(html, /1 张图片未取得可下载地址/)
+  assert.equal((await app.service.openFeedArchive(result.taskId)).success, true)
+})
+
 test('a failed image keeps a readable partial archive; retry only downloads missing images', async (t) => {
   const app = await setup(t)
   const result = await app.start([

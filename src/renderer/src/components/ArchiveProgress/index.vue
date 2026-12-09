@@ -30,7 +30,7 @@
           <ChevronDown
             :size="15"
             class="archive-progress-chevron"
-            :class="{ 'is-open': archive.expanded }"
+            :class="{ 'is-collapsed': !archive.expanded }"
           />
         </button>
         <button
@@ -52,15 +52,35 @@
               ><i />保存到本地</span
             >
           </div>
-          <p class="archive-progress-stage" role="status" aria-live="polite">{{ statusText }}</p>
+          <p
+            v-if="statusText !== job.error"
+            class="archive-progress-stage"
+            role="status"
+            aria-live="polite"
+          >
+            {{ statusText }}
+          </p>
           <template v-if="collecting">
             <ul class="archive-progress-sections" aria-label="栏目读取进度">
               <li v-for="section in job.sections" :key="section.key" :class="`is-${section.state}`">
                 <Check v-if="section.state === 'done'" :size="13" />
                 <CircleAlert v-else-if="section.state === 'partial'" :size="13" />
                 <span v-else class="archive-section-dot" />
-                <span>{{ section.label }}</span
-                ><small>{{ section.state === 'waiting' ? '等待中' : `${section.count} 条` }}</small>
+                <div class="archive-section-copy">
+                  <div class="archive-section-heading">
+                    <span>{{ section.label }}</span
+                    ><small>{{
+                      section.state === 'waiting' ? '等待中' : `${section.count} 条`
+                    }}</small>
+                  </div>
+                  <p
+                    v-if="section.warnings?.length"
+                    class="archive-section-warning"
+                    :title="section.warnings.map(archiveWarningText).join('\n')"
+                  >
+                    {{ archiveWarningText(section.warnings[0]) }}
+                  </p>
+                </div>
               </li>
             </ul>
           </template>
@@ -81,7 +101,9 @@
           <details v-if="job.warnings.length" class="archive-progress-warnings">
             <summary>部分内容未读全，已保留可读取部分</summary>
             <ul>
-              <li v-for="warning in job.warnings" :key="warning">{{ warning }}</li>
+              <li v-for="warning in job.warnings" :key="warning">
+                {{ archiveWarningText(warning) }}
+              </li>
             </ul>
           </details>
           <p v-if="collecting" class="archive-progress-hint">可以继续浏览，整理好后会自动保存。</p>
@@ -94,8 +116,13 @@
             <button type="button" :disabled="job.state === 'stopping'" @click="archive.stop()">
               {{ job.state === 'stopping' ? '正在结束读取…' : '停止读取并保存' }}
             </button>
-            <button type="button" class="is-primary" @click="archive.expanded = false">
-              继续使用
+            <button
+              type="button"
+              class="is-primary"
+              title="仅收起进度，采集和保存会继续"
+              @click="archive.expanded = false"
+            >
+              收起进度
             </button>
           </template>
           <button
@@ -136,6 +163,7 @@ import { Check, ChevronDown, CircleAlert, FileDown, X } from '@lucide/vue'
 import { ElMessage } from 'element-plus'
 import { useArchiveStore } from '@renderer/store/archive.store'
 import { useDownloadStore } from '@renderer/store/download.store'
+import { archiveWarningText } from '@renderer/utils/spaceArchive'
 
 const archive = useArchiveStore()
 const downloads = useDownloadStore()
@@ -291,7 +319,7 @@ const openArchive = async () => {
   color: var(--theme-text-muted);
   flex-shrink: 0;
   transition: transform 160ms;
-  &.is-open {
+  &.is-collapsed {
     transform: rotate(180deg);
   }
 }
@@ -340,6 +368,22 @@ const openArchive = async () => {
     background: var(--theme-border);
   }
 }
+.archive-section-copy {
+  flex: 1;
+  min-width: 0;
+}
+.archive-section-heading {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.archive-section-warning {
+  margin: 5px 0 2px;
+  color: var(--theme-warning-text);
+  font-size: 11px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
 .archive-progress-stage {
   margin: 0;
   line-height: 1.7;
@@ -353,7 +397,7 @@ const openArchive = async () => {
   overflow-y: auto;
   li {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 8px;
     padding: 6px 0;
     font-size: 12px;

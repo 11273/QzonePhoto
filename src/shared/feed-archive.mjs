@@ -416,7 +416,18 @@ export const buildFeedArchiveFiles = (snapshot, saved = {}, { finished = true } 
   const unavailableVideos = allMedia.filter((media) => media.video && !media.videoAssetId).length
   const emojiIds = [...new Set(Object.values(snapshot.emojis || {}))]
   const downloadedPhotos = [...photoIds].filter(localAsset).length
-  const missing = snapshot.assets.length - downloadedAssets + unavailablePhotos + unavailableVideos
+  const unsavedAssets = snapshot.assets.length - downloadedAssets
+  const missing = unsavedAssets + unavailablePhotos + unavailableVideos
+  const missingMessage = [
+    ...(unsavedAssets ? [`${unsavedAssets} 项媒体或表情未保存，可在下载管理中重试补齐。`] : []),
+    ...(unavailablePhotos
+      ? [`${unavailablePhotos} 张图片未取得可下载地址，需刷新对应内容后重新归档。`]
+      : []),
+    ...(unavailableVideos
+      ? [`${unavailableVideos} 个视频没有可用播放地址，需刷新对应内容后重新归档。`]
+      : []),
+    ...(missing ? ['文字和时间已保留。'] : [])
+  ].join('')
   const warnings = [...snapshot.warnings]
   if (!snapshot.complete)
     warnings.push(
@@ -424,13 +435,8 @@ export const buildFeedArchiveFiles = (snapshot, saved = {}, { finished = true } 
         ? '这次没有读完全部内容，已保留成功读取的部分。可稍后重新归档以补齐。'
         : '这次没有读完全部动态，已保留成功读取的内容。可稍后重新归档以补齐。'
     )
-  if (!finished) warnings.push('媒体文件尚未保存完成，可在下载管理中继续或重试。')
-  else if (missing)
-    warnings.push(
-      `${missing} 项图片、视频、头像或表情暂未保存，文字和时间已保留。可在下载管理中重试补齐。`
-    )
-  if (unavailableVideos)
-    warnings.push(`${unavailableVideos} 个视频没有可用播放地址，请刷新客户端动态后重新归档。`)
+  if (!finished && unsavedAssets) warnings.push('媒体文件尚未保存完成，可在下载管理中继续或重试。')
+  if ((finished && missing) || unavailablePhotos || unavailableVideos) warnings.push(missingMessage)
   const emojiFiles = Object.fromEntries(
     Object.entries(snapshot.emojis || {}).map(([code, id]) => [code, localAsset(id)])
   )
@@ -540,6 +546,7 @@ export const buildFeedArchiveFiles = (snapshot, saved = {}, { finished = true } 
     downloaded: downloadedPhotos,
     interactionsComplete,
     missing,
+    missingMessage,
     counts
   }
 }

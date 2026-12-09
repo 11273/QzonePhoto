@@ -1,8 +1,16 @@
-import { shouldContinuePagination } from './paginationGuard.js'
+import { normalizePaginationFlag, shouldContinuePagination } from './paginationGuard.js'
 
 const abort = (signal) => {
   if (signal?.aborted) throw new DOMException('已取消离线保存', 'AbortError')
 }
+
+export const archiveWarningText = (value) =>
+  String(value || '').replace(/network busy/gi, 'QQ 空间暂时繁忙')
+
+const transientPageFailure = (error) =>
+  /network busy|timeout|timed out|ETIMEDOUT|ECONNRESET|暂时繁忙|网络连接异常|网络超时/i.test(
+    `${error?.code || ''} ${error?.message || ''}`
+  ) || [429, 502, 503, 504].includes(Number(error?.code))
 
 export const SPACE_ARCHIVE_SOURCES = [
   { key: 'home', label: '主页与说说', detail: '文字、照片、视频和互动', own: true },
@@ -48,6 +56,7 @@ export async function collectArchiveSection({
   signal,
   onProgress = () => {},
   delayMs = 180,
+  retryDelayMs = 800,
   maxPages = 1000,
   merge = (_previous, incoming) => incoming
 }) {
@@ -59,17 +68,34 @@ export async function collectArchiveSection({
   let pager = { ...initialPager }
   let total = null
   let stagnant = 0
+  const warnings = []
   try {
     for (let page = 0; page < maxPages; page++) {
       abort(signal)
       const cursor = JSON.stringify(pager)
       if (visited.has(cursor)) throw new Error('后续位置没有继续前进')
       visited.add(cursor)
-      const result = await load(pager)
+      let result
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          result = await load(pager)
+          abort(signal)
+          if (Number(result?.code) !== 0 || !Array.isArray(result.feeds))
+            throw Object.assign(new Error(result?.message || '内容暂未读取成功'), {
+              code: result?.code
+            })
+          break
+        } catch (error) {
+          abort(signal)
+          if (attempt || !transientPageFailure(error)) throw error
+          onProgress({ key, label, count: rows.size, pages: page + 1, retrying: true })
+          abort(signal)
+          if (retryDelayMs) await new Promise((resolve) => setTimeout(resolve, retryDelayMs))
+          abort(signal)
+        }
+      }
       abort(signal)
-      if (Number(result?.code) !== 0 || !Array.isArray(result.feeds))
-        throw new Error(result?.message || '内容暂未读取成功')
-      const previous = JSON.stringify([...rows.values()])
+      const previous = rows.size
       for (const [index, raw] of result.feeds.entries()) {
         const record = normalize(raw, {
           index,
@@ -80,17 +106,46 @@ export async function collectArchiveSection({
       }
       if (Number.isFinite(Number(result.total)) && result.total != null)
         total = Math.max(total || 0, Number(result.total))
-      onProgress({ key, label, count: rows.size, pages: page + 1 })
+      onProgress({ key, label, count: rows.size, pages: page + 1, warnings: [...warnings] })
       if (result.incompleteReason) throw new Error(result.incompleteReason)
       if (scope === 'recent')
-        return { key, label, scope, feeds: [...rows.values()], total, complete: true, warnings: [] }
+        return {
+          key,
+          label,
+          scope,
+          feeds: [...rows.values()],
+          total,
+          complete: !warnings.length,
+          warnings
+        }
       if ([false, 0, '0'].includes(result.hasMore)) {
         if (total && rows.size < total)
           throw new Error(`已读取 ${rows.size} / ${total} 条，后续内容不可读取`)
-        return { key, label, scope, feeds: [...rows.values()], total, complete: true, warnings: [] }
+        return {
+          key,
+          label,
+          scope,
+          feeds: [...rows.values()],
+          total,
+          complete: !warnings.length,
+          warnings
+        }
       }
-      stagnant = previous === JSON.stringify([...rows.values()]) ? stagnant + 1 : 0
-      if (stagnant >= 3) throw new Error('连续返回重复或空白内容')
+      // Views, likes and HTML metadata can change on a repeated page. Only new
+      // record identifiers indicate that history collection moved forward.
+      stagnant = previous === rows.size ? stagnant + 1 : 0
+      if (stagnant >= 3) {
+        if (result.stalledPager) {
+          warnings.push(
+            `${label}：${result.pager.year} 年的后续分页没有新记录，已保留已读内容并继续较早年份。`
+          )
+          onProgress({ key, label, count: rows.size, pages: page + 1, warnings: [...warnings] })
+          pager = result.stalledPager
+          stagnant = 0
+          continue
+        }
+        throw new Error('后续分页没有新记录，已结束重复读取')
+      }
       if (!result.pager || JSON.stringify(result.pager) === cursor)
         throw new Error('没有返回后续内容的位置')
       pager = result.pager
@@ -107,7 +162,10 @@ export async function collectArchiveSection({
       feeds: [...rows.values()],
       total,
       complete: false,
-      warnings: [`${label}：${error?.message || '暂未读取完整'}。已保留可读取部分。`]
+      warnings: [
+        ...warnings,
+        `${label}：${archiveWarningText(error?.message) || '暂未读取完整'}。已保留可读取部分。`
+      ]
     }
   }
 }
@@ -143,10 +201,11 @@ export function archivePageResult(key, result, pager, { pageSize = 20, minYear =
     })
   } else if (key === 'lastYear') {
     const year = Number(result.pager?.year || pager.year)
+    const moreInYear = normalizePaginationFlag(result.hasMore) === true
     next = {
       ...pager,
-      year: result.hasMore ? year : year - 1,
-      count: result.hasMore ? Number(pager.count || pageSize) + pageSize : pageSize
+      year: moreInYear ? year : year - 1,
+      count: moreInYear ? Number(pager.count || pageSize) + pageSize : pageSize
     }
     hasMore = next.year >= minYear
   } else {
@@ -166,6 +225,12 @@ export function archivePageResult(key, result, pager, { pageSize = 20, minYear =
     hasMore,
     start: result.start,
     total: result.total,
-    incompleteReason: key === 'lastYear' ? result.emptyDescription : ''
+    incompleteReason: key === 'lastYear' ? result.emptyDescription : '',
+    ...(key === 'lastYear' &&
+    normalizePaginationFlag(result.hasMore) === true &&
+    hasMore &&
+    Number(next.year) > minYear
+      ? { stalledPager: { ...pager, year: next.year - 1, count: pageSize } }
+      : {})
   }
 }

@@ -35,6 +35,25 @@ app
     }
     const button = (label, root = 'document') =>
       `([...${root}.querySelectorAll('button')].find(button => button.textContent.trim() === ${JSON.stringify(label)}))`
+    const pointerClick = async (target) => {
+      await wait(
+        `(() => {
+        const element=${target};
+        if(!element) return false;
+        const rect=element.getBoundingClientRect();
+        const hit=document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2);
+        return rect.width>0 && rect.height>0 && element.contains(hit);
+      })()`,
+        'control must not be covered by the collection panel or a modal overlay'
+      )
+      const point = await evaluate(`(() => {
+        const rect=${target}.getBoundingClientRect();
+        return {x:Math.round(rect.x+rect.width/2),y:Math.round(rect.y+rect.height/2)};
+      })()`)
+      win.webContents.sendInputEvent({ type: 'mouseMove', ...point })
+      win.webContents.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...point })
+      win.webContents.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...point })
+    }
     const open = async () => {
       await wait('!window.archiveQA.store.busy')
       await evaluate(`${button('离线保存')}.click()`)
@@ -199,6 +218,22 @@ app
       await evaluate('window.archiveQA.failBlog=false;window.archiveQA.hold="blog-detail"')
       await start()
       await wait('window.archiveQA.pending === "blog-detail"')
+      for (const label of ['好友动态', '我的日志']) {
+        await pointerClick(
+          `[...document.querySelectorAll('.fm-sources [role=tab]')].find(tab=>tab.textContent.trim()===${JSON.stringify(label)})`
+        )
+        await wait(
+          `document.querySelector('.fm-sources [aria-selected=true]').textContent.trim()===${JSON.stringify(label)}`,
+          'source tabs remain usable while collecting'
+        )
+      }
+      await evaluate(
+        `document.querySelector('.fm-sources [aria-selected=true]').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`
+      )
+      await wait(
+        'document.querySelector(".fm-sources [aria-selected=true]").textContent.trim()==="留言板"',
+        'keyboard source switching while collecting'
+      )
       assert.equal(
         await evaluate(
           'document.querySelector(".archive-progress").closest(".el-overlay") === null'
@@ -228,7 +263,31 @@ app
             (await win.webContents.capturePage()).toPNG()
           )
       }
-      await evaluate(`${button('继续使用')}.click();window.archiveQA.hideFeeds()`)
+      assert.equal(
+        await evaluate(
+          'document.querySelector(".archive-progress-summary").getAttribute("aria-expanded")'
+        ),
+        'true'
+      )
+      assert.equal(
+        await evaluate(
+          'getComputedStyle(document.querySelector(".archive-progress-chevron")).transform'
+        ),
+        'none',
+        'expanded panel arrow points down to collapse'
+      )
+      await pointerClick(button('收起进度'))
+      await wait(
+        'new DOMMatrix(getComputedStyle(document.querySelector(".archive-progress-chevron")).transform).m11 < -0.99',
+        'collapsed panel arrow points up to expand'
+      )
+      assert.equal(
+        await evaluate(
+          'document.querySelector(".archive-progress-summary").getAttribute("aria-expanded")'
+        ),
+        'false'
+      )
+      await evaluate('window.archiveQA.hideFeeds()')
       await wait('!document.querySelector(".feeds-module")')
       await evaluate('window.archiveQA.setHost("20002")')
       assert.equal(
@@ -331,6 +390,28 @@ app
         true
       )
       assert.equal(await evaluate('!!document.querySelector(".el-message-box")'), false)
+
+      await open()
+      await select(['blog', 'messageBoard'])
+      await evaluate('window.archiveQA.failBlog=true;window.archiveQA.hold="board"')
+      await start()
+      await wait('window.archiveQA.pending === "board"')
+      assert.equal(
+        await evaluate(
+          'document.querySelector(".archive-section-warning")?.textContent.includes("当前无权读取正文")'
+        ),
+        true,
+        'the actual warning reason is visible before collection finishes'
+      )
+      if (process.env.QZONE_SPACE_SCREENSHOTS)
+        await fs.writeFile(
+          path.join(process.env.QZONE_SPACE_SCREENSHOTS, 'space-progress-warning.png'),
+          (await win.webContents.capturePage()).toPNG()
+        )
+      await evaluate(
+        `${button('停止读取并保存')}.click();window.archiveQA.hold="";window.archiveQA.release()`
+      )
+      await wait('window.archiveQA.results.length === 9')
 
       await win.loadURL(
         process.env.QZONE_SPACE_URL + '/scripts/fixtures/space-archive-controls.html?friend=1'
@@ -490,7 +571,7 @@ app
       assert.deepEqual(remote, [])
       assert.deepEqual(errors, [])
       console.log(
-        'SPACE_ARCHIVE_OK: background collection survives pane changes; automatic partial save, stop-and-save, retry without rereading, live task states; full blogs and board replies, three offline viewport sizes, zero remote requests and zero console errors'
+        'SPACE_ARCHIVE_OK: mouse and keyboard tabs stay usable during collection; clear collapse control and arrow, visible warning reasons, background collection, partial save and retry; three offline viewport sizes, zero remote requests and zero console errors'
       )
       win.destroy()
       app.exit(0)

@@ -43,7 +43,13 @@ export const useArchiveStore = defineStore('archive', () => {
       stage: '正在准备空间内容',
       count: 0,
       completedSections: 0,
-      sections: sections.map(({ key, label }) => ({ key, label, count: 0, state: 'waiting' })),
+      sections: sections.map(({ key, label }) => ({
+        key,
+        label,
+        count: 0,
+        state: 'waiting',
+        warnings: []
+      })),
       warnings: [],
       taskId: '',
       progress: 0,

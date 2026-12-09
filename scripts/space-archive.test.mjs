@@ -115,6 +115,106 @@ test('error, repeated cursor and cancellation cannot produce a complete or endle
   )
 })
 
+test('changing views and HTML on repeated pages cannot keep an archive running without new records', async () => {
+  let requests = 0
+  const result = await collectArchiveSection({
+    key: 'special',
+    label: '特别关心',
+    delayMs: 0,
+    load: async () => ({
+      code: 0,
+      feeds: [{ tid: 'same-post', viewCount: ++requests, html: `<span>${requests}</span>` }],
+      hasMore: true,
+      pager: { page: requests }
+    })
+  })
+  assert.equal(requests, 4)
+  assert.equal(result.feeds.length, 1)
+  assert.equal(result.complete, false)
+  assert.match(result.warnings[0], /没有新记录/)
+})
+
+test('a busy archive page retries once and permission failures do not retry or erase earlier records', async () => {
+  let requests = 0
+  const busy = await collectArchiveSection({
+    key: 'aboutMe',
+    label: '与我相关',
+    delayMs: 0,
+    retryDelayMs: 0,
+    load: async () =>
+      ++requests === 1
+        ? { code: -1, message: 'network busy' }
+        : { code: 0, feeds: [{ tid: 'saved' }], hasMore: false }
+  })
+  assert.equal(requests, 2)
+  assert.equal(busy.complete, true)
+  for (const failure of [
+    { code: -3002, message: '无权访问' },
+    { code: -1, message: 'network busy' }
+  ]) {
+    requests = 0
+    const result = await collectArchiveSection({
+      key: 'aboutMe',
+      label: '与我相关',
+      delayMs: 0,
+      retryDelayMs: 0,
+      load: async () =>
+        ++requests === 1
+          ? { code: 0, feeds: [{ tid: 'saved' }], hasMore: true, pager: { offset: 1 } }
+          : failure
+    })
+    assert.equal(requests, failure.message === 'network busy' ? 3 : 2)
+    assert.equal(result.complete, false)
+    assert.equal(result.feeds[0].tid, 'saved')
+    assert.doesNotMatch(result.warnings.join(' '), /network busy/)
+  }
+})
+
+test('a capped last-year page continues to earlier years while marking the skipped continuation incomplete', async () => {
+  const requested = []
+  const result = await collectArchiveSection({
+    key: 'lastYear',
+    label: '那年今日',
+    delayMs: 0,
+    initialPager: { year: 2012, count: 2 },
+    load: async (pager) => {
+      requested.push([pager.year, pager.count])
+      return archivePageResult(
+        'lastYear',
+        {
+          code: 0,
+          feeds:
+            pager.year === 2010 ? [] : [{ tid: String(pager.year), viewCount: requested.length }],
+          hasMore: pager.year === 2012,
+          pager: { year: pager.year }
+        },
+        pager,
+        { pageSize: 2, minYear: 2010 }
+      )
+    }
+  })
+  assert.deepEqual(requested, [
+    [2012, 2],
+    [2012, 4],
+    [2012, 6],
+    [2012, 8],
+    [2011, 2],
+    [2010, 2]
+  ])
+  assert.equal(result.feeds.length, 2)
+  assert.equal(result.complete, false)
+  assert.match(result.warnings[0], /2012 年.*继续较早年份/)
+  assert.equal(
+    archivePageResult(
+      'lastYear',
+      { code: 0, feeds: [], hasMore: '0', pager: { year: 2011 } },
+      { year: 2011, count: 2 },
+      { pageSize: 2, minYear: 2010 }
+    ).pager.year,
+    2010
+  )
+})
+
 test('different sections preserve memberships without losing original post identifiers', () => {
   const section = { key: 'special', feeds: [{ tid: 'same', archivePostId: 'original' }] }
   assert.deepEqual(

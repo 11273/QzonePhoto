@@ -386,10 +386,7 @@ export async function executeFeedArchive(service, task) {
     task.downloaded = snapshot.assets.length + 1
     task.archive_warning_count =
       snapshot.warnings.length + (snapshot.complete ? 0 : 1) + (result.interactionsComplete ? 0 : 1)
-    if (result.missing)
-      throw new Error(
-        `${result.missing} 项媒体或表情未保存，文字和时间已保留。请重试补齐；缺少播放地址的视频需刷新后重新归档。`
-      )
+    if (result.missing) throw new Error(result.missingMessage)
     task.status = 'completed'
     task.progress = 100
     task.error = null

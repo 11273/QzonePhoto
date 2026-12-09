@@ -820,11 +820,13 @@ const createSources = ({
   friendMode,
   favorite,
   background = false,
-  beforeRequest = () => {}
+  beforeRequest = () => {},
+  onRead = () => {}
 }) => {
   const auth = friendMode ? { skipAuthCheck: true } : undefined
   const read = (method, payload, meta = auth) => {
     beforeRequest()
+    onRead(method, payload)
     return window.QzoneAPI[method](payload, background ? { ...meta, background: true } : meta)
   }
   return [
@@ -3451,7 +3453,11 @@ const archiveSpaceContent = async ({ scope, keys }) => {
     friendMode,
     favorite: 0,
     background: true,
-    beforeRequest: checkReading
+    beforeRequest: checkReading,
+    onRead: (method, params) => {
+      if (method === 'getLastYearFeeds')
+        task.update({ stage: `正在读取 ${params.year} 年的那年今日` })
+    }
   })
   const sections = []
   let ownerName = friendMode ? '' : userStore.userInfo?.nick || userStore.userInfo?.nickname || ''
@@ -3481,9 +3487,12 @@ const archiveSpaceContent = async ({ scope, keys }) => {
       task.update({ stage: `正在读取${definition.label}` })
       task.updateSection(definition.key, { state: 'reading' })
       const previousCount = sections.reduce((sum, section) => sum + section.feeds.length, 0)
-      const onProgress = ({ count }) => {
+      const onProgress = ({ count, pages, retrying, warnings }) => {
         task.update({ count: previousCount + count })
-        task.updateSection(definition.key, { count })
+        if (retrying) task.update({ stage: `QQ 空间暂时繁忙，正在重试${definition.label}` })
+        else if (source.key !== 'lastYear')
+          task.update({ stage: `正在读取${definition.label}${pages ? ` · 第 ${pages} 页` : ''}` })
+        task.updateSection(definition.key, { count, ...(warnings ? { warnings } : {}) })
       }
       let section
       if (
@@ -3556,6 +3565,7 @@ const archiveSpaceContent = async ({ scope, keys }) => {
       }
       section.interactionsComplete = false
       sections.push(section)
+      task.updateSection(definition.key, { warnings: [...section.warnings] })
       onProgress({ count: section.feeds.length })
       for (const [index, feed] of section.feeds.entries()) {
         task.check()
@@ -3715,7 +3725,8 @@ const archiveSpaceContent = async ({ scope, keys }) => {
         completedSections: sections.length
       })
       task.updateSection(definition.key, {
-        state: section.complete && interactions.complete ? 'done' : 'partial'
+        state: section.complete && interactions.complete ? 'done' : 'partial',
+        warnings: [...section.warnings]
       })
     }
   } catch (error) {
@@ -4207,7 +4218,6 @@ const switchSource = async (
   key,
   sourceIndex = sources.value.findIndex((src) => src.key === key)
 ) => {
-  if (archiving.value) return
   scrollSourceIntoView(sourceIndex)
   if (key === activeKey.value) return
   activeKey.value = key
