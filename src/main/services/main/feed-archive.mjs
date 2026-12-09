@@ -81,7 +81,15 @@ export async function startFeedArchive(service, input, headers) {
   setFeedArchiveAuth(service, headers)
   service.db.data.tasks.push(task)
   service.activeTasks.set(task.id, task)
-  await service.db.write()
+  try {
+    await database.write()
+  } catch (error) {
+    // A rejected handoff must not leave an unacknowledged task that a retry duplicates.
+    database.data.tasks = database.data.tasks.filter((item) => item.id !== task.id)
+    service.activeTasks.delete(task.id)
+    await fs.rm(output, { recursive: true, force: true }).catch(() => {})
+    throw error
+  }
   service.triggerUpdate([task.id])
   service.processQueue()
   return {

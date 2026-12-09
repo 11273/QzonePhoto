@@ -36,6 +36,7 @@ app
     const button = (label, root = 'document') =>
       `([...${root}.querySelectorAll('button')].find(button => button.textContent.trim() === ${JSON.stringify(label)}))`
     const open = async () => {
+      await wait('!window.archiveQA.store.busy')
       await evaluate(`${button('离线保存')}.click()`)
       await wait(
         '!!document.querySelector(".space-archive-dialog") && document.querySelector(".space-archive-dialog").getBoundingClientRect().width > 0'
@@ -166,11 +167,8 @@ app
       await select(['blog'])
       await evaluate('window.archiveQA.failBlog=true')
       await start()
-      await wait('!!document.querySelector(".el-message-box")')
-      await evaluate(
-        `${button('保存已读取内容', 'document.querySelector(".el-message-box")')}.click()`
-      )
       await wait('window.archiveQA.results.length === 4')
+      assert.equal(await evaluate('!!document.querySelector(".el-message-box")'), false)
       assert.equal(await evaluate('window.archiveQA.results[3].complete'), false)
       assert.equal(
         await evaluate('window.archiveQA.results[3].feeds[0].archiveDocument.complete'),
@@ -189,16 +187,150 @@ app
       await open()
       await select(['messageBoard'])
       await start()
-      await wait('!!document.querySelector(".el-message-box")')
-      await evaluate(
-        `${button('保存已读取内容', 'document.querySelector(".el-message-box")')}.click()`
-      )
       await wait('window.archiveQA.results.length === 5')
       assert.equal(await evaluate('window.archiveQA.results[4].sections[0].complete'), false)
       assert.match(
         await evaluate('window.archiveQA.results[4].feeds[0].archiveDocument.unavailableReason'),
         /未返回这条留言的正文/
       )
+
+      await open()
+      await select(['blog', 'messageBoard'])
+      await evaluate('window.archiveQA.failBlog=false;window.archiveQA.hold="blog-detail"')
+      await start()
+      await wait('window.archiveQA.pending === "blog-detail"')
+      assert.equal(
+        await evaluate(
+          'document.querySelector(".archive-progress").closest(".el-overlay") === null'
+        ),
+        true
+      )
+      for (const [width, height] of [
+        [375, 812],
+        [540, 375],
+        [1080, 750]
+      ]) {
+        win.setContentSize(width, height)
+        await evaluate(
+          'new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))'
+        )
+        const fit = await evaluate(
+          `(() => { const panel=document.querySelector('.archive-progress').getBoundingClientRect();return {left:panel.left,right:panel.right,bottom:panel.bottom,top:panel.top,width:innerWidth,height:innerHeight,overflow:document.documentElement.scrollWidth>innerWidth+1} })()`
+        )
+        assert.ok(
+          fit.left >= 0 && fit.top >= 0 && fit.right <= fit.width && fit.bottom <= fit.height,
+          JSON.stringify(fit)
+        )
+        assert.equal(fit.overflow, false)
+        if (process.env.QZONE_SPACE_SCREENSHOTS)
+          await fs.writeFile(
+            path.join(process.env.QZONE_SPACE_SCREENSHOTS, `space-progress-${width}.png`),
+            (await win.webContents.capturePage()).toPNG()
+          )
+      }
+      await evaluate(`${button('继续使用')}.click();window.archiveQA.hideFeeds()`)
+      await wait('!document.querySelector(".feeds-module")')
+      await evaluate('window.archiveQA.setHost("20002")')
+      assert.equal(
+        await evaluate(
+          'document.querySelector(".archive-progress").classList.contains("is-collapsed")'
+        ),
+        true
+      )
+      await evaluate('window.archiveQA.hold="";window.archiveQA.release()')
+      await wait('window.archiveQA.results.length === 6')
+      assert.equal(
+        await evaluate('window.archiveQA.results[5].feeds[0].archiveDocument.complete'),
+        true
+      )
+      assert.equal(
+        await evaluate('window.archiveQA.downloads.showDownloadManager'),
+        false,
+        'background saving must not steal focus'
+      )
+      assert.equal(
+        await evaluate(
+          'window.archiveQA.calls.filter(call=>call.name==="board"&&call.meta?.background).at(-1).payload.hostUin'
+        ),
+        '10001',
+        'navigation cannot change the space being archived'
+      )
+      await evaluate('window.archiveQA.setHost("");window.archiveQA.showFeeds()')
+      await wait('!!document.querySelector(".feeds-module")')
+
+      await open()
+      await select(['blog', 'messageBoard'])
+      await evaluate('window.archiveQA.hold="blog-comments"')
+      await start()
+      await wait('window.archiveQA.pending === "blog-comments"')
+      const likesBeforeStop = await evaluate(
+        'window.archiveQA.calls.filter(call=>call.name==="likes"&&call.meta?.background).length'
+      )
+      await evaluate(
+        `${button('停止读取并保存')}.click();window.archiveQA.hold="";window.archiveQA.release()`
+      )
+      await wait('window.archiveQA.results.length === 7')
+      const stopped = await evaluate('window.archiveQA.results[6]')
+      assert.equal(stopped.complete, false)
+      assert.equal(stopped.feeds.length, 1)
+      assert.equal(stopped.feeds[0].comments.length, 1)
+      assert.equal(
+        stopped.sections.find((section) => section.key === 'messageBoard').complete,
+        false
+      )
+      assert.equal(
+        await evaluate(
+          'window.archiveQA.calls.filter(call=>call.name==="likes"&&call.meta?.background).length'
+        ),
+        likesBeforeStop
+      )
+
+      await open()
+      await select(['blog'])
+      await evaluate('window.archiveQA.failSaveOnce=true')
+      await start()
+      await wait('window.archiveQA.store.job.state === "save-error"')
+      const readsBeforeRetry = await evaluate(
+        'window.archiveQA.calls.filter(call=>call.meta?.background).length'
+      )
+      await evaluate(`${button('重试保存')}.click();${button('重试保存')}.click()`)
+      await wait('window.archiveQA.results.length === 8')
+      assert.equal(
+        await evaluate('window.archiveQA.calls.filter(call=>call.meta?.background).length'),
+        readsBeforeRetry,
+        'retry only submits the prepared snapshot'
+      )
+      await evaluate(
+        'window.archiveQA.tasks[window.archiveQA.store.job.taskId]={id:window.archiveQA.store.job.taskId,status:"paused",progress:45,backup_detail:"测试暂停状态"}'
+      )
+      await wait('window.archiveQA.store.job.state === "paused"')
+      assert.equal(
+        await evaluate(
+          'document.querySelector(".archive-progress").textContent.includes("已暂停保存")'
+        ),
+        true
+      )
+      await evaluate(
+        'window.archiveQA.tasks[window.archiveQA.store.job.taskId]={id:window.archiveQA.store.job.taskId,status:"error",progress:78,error:"测试文件保存失败"}'
+      )
+      await wait('window.archiveQA.store.job.state === "error"')
+      assert.equal(
+        await evaluate(
+          'document.querySelector(".archive-progress").textContent.includes("测试文件保存失败")'
+        ),
+        true
+      )
+      await evaluate(
+        'window.archiveQA.tasks[window.archiveQA.store.job.taskId]={id:window.archiveQA.store.job.taskId,status:"completed",progress:100,backup_detail:"真实队列状态模拟：保存完成"}'
+      )
+      await wait('window.archiveQA.store.job.state === "completed"')
+      assert.equal(
+        await evaluate(
+          'document.querySelector(".archive-progress").textContent.includes("已保存到本地")'
+        ),
+        true
+      )
+      assert.equal(await evaluate('!!document.querySelector(".el-message-box")'), false)
 
       await win.loadURL(
         process.env.QZONE_SPACE_URL + '/scripts/fixtures/space-archive-controls.html?friend=1'
@@ -358,7 +490,7 @@ app
       assert.deepEqual(remote, [])
       assert.deepEqual(errors, [])
       console.log(
-        'SPACE_ARCHIVE_OK: actual chooser and feed component; current/all scopes, full blogs and board replies, finite friend snapshots, permission failure, three offline viewport sizes, formatting, local photos, zero remote requests and zero console errors'
+        'SPACE_ARCHIVE_OK: background collection survives pane changes; automatic partial save, stop-and-save, retry without rereading, live task states; full blogs and board replies, three offline viewport sizes, zero remote requests and zero console errors'
       )
       win.destroy()
       app.exit(0)

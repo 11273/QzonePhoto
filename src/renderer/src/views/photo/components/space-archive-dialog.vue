@@ -33,7 +33,7 @@
       </el-checkbox>
     </el-checkbox-group>
     <p class="archive-local-hint">
-      头像、表情、图片和视频会一并保存。读取不到的内容会标注，已有备份会保留。
+      后台读取，整理好后自动保存，期间可以继续使用。头像、表情、图片和视频会一并保存，读取不到的内容会标注。
     </p>
     <template #footer>
       <el-button @click="visible = false">取消</el-button>

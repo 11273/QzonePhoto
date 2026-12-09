@@ -52,6 +52,12 @@ export function createDownloadHandlers(service) {
 
     // 获取任务列表（分页）
     [IPC_DOWNLOAD.GET_TASKS]: async (event, context) => {
+      const taskId = context?.payload?.taskId
+      if (taskId) {
+        const task =
+          downloadService.activeTasks.get(taskId) || downloadService.getTaskFromDB(taskId)
+        return { tasks: task ? [task] : [] }
+      }
       const { page = 1, pageSize = 50, status = null, sort = null } = context?.payload || {}
       return downloadService.getTasks(page, pageSize, status, sort)
     },

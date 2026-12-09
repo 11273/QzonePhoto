@@ -222,6 +222,25 @@ test('real archive queue writes text and verified images locally; no cookie or r
   assert.equal(app.opened[0], path.join(result.directory, 'index.html'))
 })
 
+test('failed archive queue persistence rolls back the unaccepted task and retries exactly once', async (t) => {
+  const app = await setup(t)
+  let fail = true
+  app.service.db.write = async () => {
+    if (fail) throw Error('database write failed')
+  }
+  await assert.rejects(
+    app.start([{ origin: 'https://a.qpic.cn/first.jpg' }]),
+    /database write failed/
+  )
+  assert.equal(app.service.db.data.tasks.length, 0)
+  assert.equal(app.service.activeTasks.size, 0)
+  assert.deepEqual(await fs.readdir(path.join(app.directory, '10001', '动态归档')), [])
+  fail = false
+  const result = await app.start([{ origin: 'https://a.qpic.cn/first.jpg' }])
+  await waitUntil(() => app.task(result.taskId)?.status === 'completed')
+  assert.equal(app.service.db.data.tasks.length, 1)
+})
+
 test('emoji and avatars are downloaded without credentials, persist offline and retry without redownloading photos', async (t) => {
   const app = await setup(t)
   app.controls.failEmoji = true

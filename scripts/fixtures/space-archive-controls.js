@@ -8,13 +8,23 @@ import '@renderer/styles/index.css'
 import '@renderer/styles/themes/qzone-dark.css'
 import '@renderer/styles/element-theme.css'
 import Feeds from '@renderer/views/photo/components/feeds-module.vue'
+import ArchiveProgress from '@renderer/components/ArchiveProgress/index.vue'
+import { useArchiveStore } from '@renderer/store/archive.store'
+import { useDownloadStore } from '@renderer/store/download.store'
 import { useUserStore } from '@renderer/store/user.store'
 import { parseArchiveDocument, messageArchiveMarkup } from '@renderer/utils/archiveDocuments'
 
 // An isolated UI regression: all APIs below are in-memory read fixtures, with no account or backend.
 const calls = []
-const call = (name, result) => async (payload) => {
-  calls.push({ name, payload })
+const call = (name, result) => async (payload, meta) => {
+  calls.push({ name, payload, meta })
+  if (meta?.background && window.archiveQA.hold === name) {
+    window.archiveQA.pending = name
+    await new Promise((resolve) => {
+      window.archiveQA.release = resolve
+    })
+    window.archiveQA.pending = ''
+  }
   return typeof result === 'function' ? result(payload) : structuredClone(result)
 }
 const actor = '10001'
@@ -28,7 +38,7 @@ const home = {
   abstime: 1700000000,
   html: '<div class="f-info">主页里的文字</div><a class="qz_like_btn_v3" data-likecnt="0" data-unikey="http://user.qzone.qq.com/10001/mood/home-post"></a>'
 }
-window.archiveQA = { calls, results: [], failBlog: false }
+window.archiveQA = { calls, results: [], tasks: {}, attempts: 0, failBlog: false }
 window.QzoneAPI = {
   demoMode: true,
   fetchUserInfo: async () => ({ code: 0, data: { uin: actor, nick: '归档测试' } }),
@@ -187,16 +197,34 @@ window.QzoneAPI = {
   download: {
     setCurrentUser: noop,
     startFeedArchive: async (payload) => {
+      window.archiveQA.attempts++
+      if (window.archiveQA.failSaveOnce) {
+        window.archiveQA.failSaveOnce = false
+        throw new Error('测试写入失败，重试即可保存')
+      }
       window.archiveQA.results.push(structuredClone(payload))
-      return { taskId: 'isolated-space-archive', feedCount: payload.feeds.length }
-    }
+      const taskId = 'isolated-space-archive-' + window.archiveQA.results.length
+      window.archiveQA.tasks[taskId] = { id: taskId, status: 'waiting', progress: 0 }
+      return { taskId, feedCount: payload.feeds.length }
+    },
+    getTasks: async ({ taskId }) => ({
+      tasks: window.archiveQA.tasks[taskId] ? [window.archiveQA.tasks[taskId]] : []
+    }),
+    openFeedArchive: async () => ({ success: true })
   },
   upload: { setCurrentUser: noop }
 }
 const pinia = createPinia()
 const host = ref(new URLSearchParams(location.search).get('friend') ? person : '')
+const feedsVisible = ref(true)
 const left = ref({ updateFeedsStats() {} })
-const app = createApp({ render: () => h(Feeds) })
+const app = createApp({
+  render: () =>
+    h('div', { style: 'height:100%;min-height:0;display:flex;flex-direction:column' }, [
+      feedsVisible.value ? h(Feeds) : h('div', '正在浏览其他内容'),
+      h(ArchiveProgress)
+    ])
+})
   .use(pinia)
   .use(ElementPlus)
 app.provide('hostUinOverride', host)
@@ -205,6 +233,14 @@ const user = useUserStore(pinia)
 user.Uin = actor
 user.PSkey = 'isolated-fixture'
 user.userInfo = { uin: actor, nick: '归档测试' }
+window.archiveQA.store = useArchiveStore(pinia)
+window.archiveQA.downloads = useDownloadStore(pinia)
+window.archiveQA.hideFeeds = () => {
+  feedsVisible.value = false
+}
+window.archiveQA.showFeeds = () => {
+  feedsVisible.value = true
+}
 app.mount('#app')
 document.body.style.cssText = 'margin:0;background:#111116;height:100vh'
 document.querySelector('#app').style.cssText = 'height:100vh;display:flex;flex-direction:column'

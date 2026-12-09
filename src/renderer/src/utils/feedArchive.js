@@ -198,7 +198,7 @@ export async function expandArchiveLongText(feeds, { load, signal }) {
 // Keep successfully read pages even if a later page fails; never replace a partial list with “none”.
 export async function collectArchiveInteractions(
   feeds,
-  { readComments, readLikers, signal, onProgress = () => {} }
+  { readComments, readLikers, signal, shouldStop = () => false, onProgress = () => {} }
 ) {
   let incompleteComments = 0,
     incompleteLikes = 0
@@ -217,7 +217,7 @@ export async function collectArchiveInteractions(
     const needsLikes = Number(feed.likeCount) > 0 || likers.length > 0 || !!feed.likeUnikey
     feed.archiveCommentsComplete = !needsComments
     feed.archiveLikesComplete = !needsLikes
-    if (needsComments && feed.commentsFetchable !== false) {
+    if (needsComments && feed.commentsFetchable !== false && !shouldStop()) {
       try {
         const result = await readComments(feed, comments, (items) => {
           check()
@@ -230,8 +230,10 @@ export async function collectArchiveInteractions(
         check()
         if (error?.name === 'AbortError') throw error
       }
-    } else if (needsComments) feed.archiveCommentsComplete = feed.commentsComplete === true
-    if (needsLikes && feed.likerFetchable !== false) {
+    } else if (needsComments)
+      feed.archiveCommentsComplete =
+        feed.commentsFetchable === false && feed.commentsComplete === true
+    if (needsLikes && feed.likerFetchable !== false && !shouldStop()) {
       try {
         const result = await readLikers(feed, likers, (items) => {
           check()
@@ -245,7 +247,8 @@ export async function collectArchiveInteractions(
         check()
         if (error?.name === 'AbortError') throw error
       }
-    } else if (needsLikes) feed.archiveLikesComplete = feed.likeListComplete === true
+    } else if (needsLikes)
+      feed.archiveLikesComplete = feed.likerFetchable === false && feed.likeListComplete === true
     feed.archiveComments = comments
     feed.archiveLikers = likers
     if (!feed.archiveCommentsComplete) incompleteComments++

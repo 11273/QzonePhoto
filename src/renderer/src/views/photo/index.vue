@@ -20,6 +20,7 @@
       />
     </div>
     <DownloadManager v-model="downloadStore.showDownloadManager" />
+    <ArchiveProgress />
   </div>
 </template>
 
@@ -27,19 +28,27 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import SpacePane from './components/space-pane.vue'
 import DownloadManager from '@renderer/components/DownloadManager/index.vue'
+import ArchiveProgress from '@renderer/components/ArchiveProgress/index.vue'
+import { useArchiveStore } from '@renderer/store/archive.store'
 import { useDownloadStore } from '@renderer/store/download.store'
 import { useUserStore } from '@renderer/store/user.store'
 import { normalizeQzoneUin, resolveSelfQzoneUin } from '@renderer/utils/qzone-identity'
 
 const downloadStore = useDownloadStore()
+const archiveStore = useArchiveStore()
 const userStore = useUserStore()
 const accountUin = computed(() => resolveSelfQzoneUin(userStore))
 // 已打开的空间保持挂载；返回时无需重新请求，滚动容器也保留原位置。
 const spaceStack = ref([])
-watch(accountUin, () => {
-  // 切换登录账号时丢弃旧账号打开的好友空间，避免显示上一账号的数据。
-  spaceStack.value = []
-})
+watch(
+  accountUin,
+  () => {
+    archiveStore.reset()
+    // 切换登录账号时丢弃旧账号打开的好友空间，避免显示上一账号的数据。
+    spaceStack.value = []
+  },
+  { flush: 'sync' }
+)
 
 const handleEnterFriend = ({ friend, module, photoType }) => {
   const targetUin = normalizeQzoneUin(friend?.uin)
