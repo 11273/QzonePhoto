@@ -4,6 +4,7 @@ import {
   archiveSourceOptions,
   defaultArchiveSources,
   archiveReadLimit,
+  isArchiveReadLimit,
   collectArchiveSection,
   archivePageResult,
   archiveSectionPayload
@@ -21,10 +22,34 @@ test('archive defaults keep own finite content selected and isolate a single fri
   for (const key of ['friend', 'special', 'aboutMe']) {
     assert.equal(archiveReadLimit(key), 100)
     assert.equal(archiveReadLimit(key, 500), 500)
-    for (const value of [0, -1, Infinity, 'invalid', 100000])
+    assert.equal(archiveReadLimit(key, '1500'), 1500)
+    assert.equal(archiveReadLimit(key, 10000), 10000)
+    for (const value of [0, -1, Infinity, 'invalid', 100000, 1.5, '1e3', '', '123abc'])
       assert.equal(archiveReadLimit(key, value), 100)
   }
   assert.equal(archiveReadLimit('home', 100), 0)
+})
+
+test('custom archive limits accept whole counts within bounds without coercing malformed input', () => {
+  for (const value of [1, 1500, 10000, '2000', ' 37 '])
+    assert.equal(isArchiveReadLimit(value), true)
+  for (const value of [
+    undefined,
+    null,
+    true,
+    '',
+    ' ',
+    0,
+    -1,
+    1.1,
+    '1e3',
+    '1.5',
+    '500abc',
+    10001,
+    Infinity,
+    NaN
+  ])
+    assert.equal(isArchiveReadLimit(value), false)
 })
 
 test('current-list and friend-stream snapshots never chase a moving history cursor', async () => {

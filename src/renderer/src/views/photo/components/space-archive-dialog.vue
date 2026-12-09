@@ -32,27 +32,53 @@
             ><small>{{ source.detail }}</small></span
           >
         </el-checkbox>
-        <el-select
+        <div
           v-if="source.bounded && selected.includes(source.key)"
-          v-model="limits[source.key]"
-          :aria-label="`${source.label}读取条数`"
           class="archive-source-limit"
-          size="small"
+          :class="{ 'is-invalid': !!limitErrors[source.key] }"
         >
-          <el-option
-            v-for="count in [100, 500, 1000]"
-            :key="count"
-            :value="count"
-            :label="`最多 ${count} 条`"
-          />
-        </el-select>
+          <el-input
+            :ref="(input) => setLimitInput(source.key, input)"
+            v-model="limits[source.key]"
+            :aria-label="`${source.label}读取条数`"
+            :name="`archive-limit-${source.key}`"
+            inputmode="numeric"
+            autocomplete="off"
+            placeholder="例如 2000"
+            :aria-invalid="!!limitErrors[source.key]"
+            :aria-describedby="`archive-limit-error-${source.key}`"
+            size="small"
+            @blur="touched[source.key] = true"
+            ><template #suffix>条</template></el-input
+          >
+          <div class="archive-limit-quick" :aria-label="`${source.label}快捷数量`">
+            <button
+              v-for="count in [100, 500, 1000]"
+              :key="count"
+              type="button"
+              :data-limit="count"
+              :aria-label="`${source.label}最多 ${count} 条`"
+              :aria-pressed="Number(limits[source.key]) === count"
+              @click="limits[source.key] = count"
+            >
+              {{ count }}
+            </button>
+          </div>
+          <p
+            :id="`archive-limit-error-${source.key}`"
+            class="archive-limit-error"
+            :role="limitErrors[source.key] ? 'alert' : undefined"
+          >
+            {{ limitErrors[source.key] || '' }}
+          </p>
+        </div>
       </div>
     </el-checkbox-group>
     <p class="archive-range-hint">
       {{
         scope === 'loaded'
           ? `保存点击开始时「${activeLabel}」已加载的 ${loadedCount} 条，之后切换页面不改变本次范围。`
-          : '持续更新的栏目按设置条数读取，到达上限后自动保存。主页、日志和留言等读取全部可见记录。'
+          : `持续更新的栏目可输入 1–${MAX_ARCHIVE_ITEMS} 条，也可快捷选择，到达上限后自动保存。主页、日志和留言等读取全部可见记录。`
       }}
     </p>
     <p class="archive-local-hint">
@@ -74,6 +100,8 @@
 import { computed, ref, watch } from 'vue'
 import {
   archiveReadLimit,
+  isArchiveReadLimit,
+  MAX_ARCHIVE_ITEMS,
   archiveSourceOptions,
   defaultArchiveSources
 } from '@renderer/utils/spaceArchive'
@@ -88,11 +116,33 @@ const emit = defineEmits(['save'])
 const scope = ref('history')
 const selected = ref([])
 const limits = ref({})
+const touched = ref({})
+const attempted = ref(false)
+const limitInputs = {}
+const setLimitInput = (key, input) => {
+  if (input) limitInputs[key] = input
+  else delete limitInputs[key]
+}
 const options = computed(() => archiveSourceOptions({ friendMode: props.friendMode }))
+const limitErrors = computed(() =>
+  Object.fromEntries(
+    options.value
+      .filter(
+        (source) =>
+          source.bounded &&
+          selected.value.includes(source.key) &&
+          (attempted.value || touched.value[source.key]) &&
+          !isArchiveReadLimit(limits.value[source.key])
+      )
+      .map((source) => [source.key, `请输入 1–${MAX_ARCHIVE_ITEMS} 的整数`])
+  )
+)
 watch(visible, (open) => {
   if (!open) return
   scope.value = props.activeKey === 'friend' ? 'loaded' : 'history'
   selected.value = defaultArchiveSources(props)
+  attempted.value = false
+  touched.value = {}
   limits.value = Object.fromEntries(
     options.value
       .filter((source) => source.bounded)
@@ -102,6 +152,19 @@ watch(visible, (open) => {
 const confirm = () => {
   const keys = scope.value === 'loaded' ? [props.activeKey] : selected.value
   if (!keys.length || (scope.value === 'loaded' && !props.loadedCount)) return
+  if (scope.value === 'history') {
+    attempted.value = true
+    const invalid = options.value.find(
+      (source) =>
+        source.bounded &&
+        selected.value.includes(source.key) &&
+        !isArchiveReadLimit(limits.value[source.key])
+    )
+    if (invalid) {
+      limitInputs[invalid.key]?.focus()
+      return
+    }
+  }
   visible.value = false
   emit('save', { scope: scope.value, keys: [...keys], limits: { ...limits.value } })
 }
@@ -181,8 +244,56 @@ const confirm = () => {
     padding: 9px 4px;
   }
   .archive-source-limit {
-    width: 128px;
+    width: 146px;
     flex-shrink: 0;
+    padding: 8px 0;
+    .el-input__inner {
+      color: var(--theme-text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+    &.is-invalid .el-input__wrapper {
+      box-shadow: 0 0 0 1px var(--theme-danger) inset;
+    }
+  }
+  .archive-limit-quick {
+    display: flex;
+    gap: 4px;
+    margin-top: 4px;
+    button {
+      flex: 1;
+      min-width: 0;
+      border: 1px solid var(--theme-border);
+      border-radius: var(--theme-radius-sm);
+      background: transparent;
+      color: var(--theme-text-secondary);
+      font: inherit;
+      font-size: 11px;
+      line-height: 18px;
+      min-height: 24px;
+      font-variant-numeric: tabular-nums;
+      padding: 2px 4px;
+      cursor: pointer;
+      &:hover {
+        background: var(--theme-surface-hover);
+      }
+      &[aria-pressed='true'] {
+        color: var(--theme-brand-accent);
+        background: var(--theme-brand-soft);
+        border-color: var(--theme-brand);
+      }
+      &:focus-visible {
+        outline: 2px solid var(--theme-focus);
+        outline-offset: 1px;
+      }
+    }
+  }
+  .archive-limit-error {
+    height: 17px;
+    margin: 2px 0 0;
+    line-height: 17px;
+    font-size: 11px;
+    white-space: nowrap;
+    color: var(--theme-danger);
   }
   .archive-range-hint {
     margin: 12px 0 0;

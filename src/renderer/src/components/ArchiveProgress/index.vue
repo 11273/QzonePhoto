@@ -24,8 +24,8 @@
             <FileDown v-else :size="18" />
           </span>
           <span class="archive-progress-heading"
-            ><strong>{{ title }}</strong
-            ><small>{{ job.label }} · {{ job.count }} 条记录</small></span
+            ><strong :title="title">{{ title }}</strong
+            ><small v-if="archive.expanded">{{ job.label }} · {{ job.count }} 条记录</small></span
           >
           <ChevronDown
             :size="15"
@@ -33,24 +33,37 @@
             :class="{ 'is-collapsed': !archive.expanded }"
           />
         </button>
-        <button
-          v-if="finished"
-          class="archive-progress-close"
-          type="button"
-          aria-label="关闭离线保存进度"
-          @click="archive.visible = false"
-        >
-          <X :size="16" />
-        </button>
+        <span class="archive-progress-dismiss-slot"
+          ><button
+            v-if="canDismiss"
+            class="archive-progress-close"
+            type="button"
+            aria-label="关闭离线保存进度"
+            title="仅关闭进度，已保存的文件不会删除"
+            @click="archive.visible = false"
+          >
+            <X :size="16" /></button
+        ></span>
       </header>
       <div class="archive-progress-meters">
-        <p v-if="job.rangeLabel" class="archive-progress-range" :title="job.rangeLabel">
+        <p
+          v-if="archive.expanded && job.rangeLabel"
+          class="archive-progress-range"
+          :title="job.rangeLabel"
+        >
           {{ job.rangeLabel }}
         </p>
         <div v-for="meter in meters" :key="meter.key" class="archive-meter">
-          <div class="archive-meter-label">
-            <span>{{ meter.label }}</span
-            ><small>{{ meter.text }}</small>
+          <div
+            class="archive-meter-label"
+            :title="meter.key === 'current' ? statusText : meter.label"
+            :role="!archive.expanded && meter.key === 'current' ? 'status' : undefined"
+            :aria-live="!archive.expanded && meter.key === 'current' ? 'polite' : undefined"
+          >
+            <span>{{
+              !archive.expanded && meter.key === 'sections' ? '整体进度' : meter.label
+            }}</span
+            ><small>{{ meterText(meter) }}</small>
           </div>
           <div
             class="archive-meter-track"
@@ -72,13 +85,13 @@
           </div>
         </div>
         <p
-          v-if="!archive.expanded"
-          class="archive-compact-status"
+          v-if="!archive.expanded && meters.length < 2"
+          class="archive-compact-activity"
           role="status"
           aria-live="polite"
-          :title="statusText || job.error || title"
+          :title="compactActivity"
         >
-          {{ statusText || job.error || title }}
+          {{ compactActivity }}
         </p>
       </div>
       <template v-if="archive.expanded">
@@ -196,6 +209,7 @@ const archive = useArchiveStore()
 const downloads = useDownloadStore()
 const job = computed(() => archive.job)
 const collecting = computed(() => ['collecting', 'stopping'].includes(job.value?.state))
+const canDismiss = computed(() => !collecting.value && job.value?.state !== 'submitting')
 const finished = computed(() =>
   ['completed', 'read-error', 'stopped', 'removed', 'cancelled'].includes(job.value?.state)
 )
@@ -227,6 +241,13 @@ const title = computed(
 const statusText = computed(() =>
   job.value?.state === 'stopping' ? '结束当前读取后，自动保存已获取的内容。' : job.value?.stage
 )
+const compactActivity = computed(() => job.value?.error || statusText.value || title.value)
+const meterText = (meter) => {
+  if (archive.expanded || meter.key === 'current') return meter.text
+  if (meter.key === 'sections')
+    return `${meter.value}/${job.value.sections.length} 栏 · ${job.value.count} 条`
+  return `${meter.text} · ${job.value.count} 条`
+}
 const meters = computed(() => {
   const current = job.value
   if (!current) return []
@@ -327,6 +348,7 @@ const openArchive = async () => {
   z-index: 1900;
   width: min(380px, calc(100vw - 28px));
   max-height: calc(100dvh - 96px);
+  height: min(480px, calc(100dvh - 96px));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -338,6 +360,43 @@ const openArchive = async () => {
   font-size: 13px;
   &.is-collapsed {
     width: min(300px, calc(100vw - 28px));
+    height: 114px;
+    .archive-progress-header {
+      height: 44px;
+      padding: 8px 12px;
+    }
+    .archive-progress-icon {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+    }
+    .archive-progress-heading strong {
+      font-size: 13px;
+      line-height: 18px;
+    }
+    .archive-progress-summary {
+      gap: 8px;
+    }
+    .archive-progress-meters {
+      flex: 1;
+      block-size: auto;
+      display: grid;
+      grid-template-rows: 24px 24px;
+      row-gap: 6px;
+      padding: 0 12px 8px;
+    }
+    .archive-meter + .archive-meter {
+      margin-top: 0;
+    }
+    .archive-meter-label {
+      line-height: 14px;
+      margin-bottom: 4px;
+      span {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+    }
   }
   button {
     font: inherit;
@@ -350,6 +409,8 @@ const openArchive = async () => {
   }
 }
 .archive-progress-header {
+  flex-shrink: 0;
+  height: 66px;
   display: flex;
   align-items: center;
   padding: 12px 14px;
@@ -392,7 +453,10 @@ const openArchive = async () => {
     display: block;
     font-size: 14px;
     font-weight: 600;
-    overflow-wrap: anywhere;
+    line-height: 20px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   small {
     display: block;
@@ -416,20 +480,34 @@ const openArchive = async () => {
   border: 0;
   background: none;
   color: var(--theme-text-muted);
-  width: 24px;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--theme-radius-sm);
+  &:hover {
+    background: var(--theme-surface-hover);
+    color: var(--theme-text-primary);
+  }
+}
+.archive-progress-dismiss-slot {
+  flex-shrink: 0;
+  width: 28px;
   height: 28px;
 }
 .archive-progress-body {
+  flex: 1;
   padding: 0 16px 14px;
   overflow-y: auto;
   min-height: 0;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
 .archive-progress-meters {
+  block-size: 120px;
   padding: 0 16px 12px;
   flex-shrink: 0;
 }
-.archive-progress-range,
-.archive-compact-status {
+.archive-progress-range {
+  block-size: 35.2px;
   margin: 0 0 8px;
   font-size: 11px;
   line-height: 1.6;
@@ -440,14 +518,21 @@ const openArchive = async () => {
   -webkit-line-clamp: 2;
   overflow: hidden;
 }
-.archive-compact-status {
-  margin: 8px 0 0;
+.archive-compact-activity {
+  margin: 0;
+  align-self: center;
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--theme-text-secondary);
 }
 .archive-meter + .archive-meter {
   margin-top: 10px;
 }
 .archive-meter-label {
+  line-height: 16px;
   display: flex;
   gap: 8px;
   align-items: baseline;
@@ -608,6 +693,7 @@ const openArchive = async () => {
   }
 }
 .archive-progress-actions {
+  flex-shrink: 0;
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;

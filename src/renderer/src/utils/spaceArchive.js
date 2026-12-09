@@ -29,9 +29,16 @@ export const SPACE_ARCHIVE_SOURCES = [
   }
 ]
 
+export const MAX_ARCHIVE_ITEMS = 10000
+export const isArchiveReadLimit = (value) =>
+  (typeof value === 'number' || (typeof value === 'string' && /^\d+$/.test(value.trim()))) &&
+  Number.isSafeInteger(Number(value)) &&
+  Number(value) >= 1 &&
+  Number(value) <= MAX_ARCHIVE_ITEMS
+
 export const archiveReadLimit = (key, value) =>
   SPACE_ARCHIVE_SOURCES.find((source) => source.key === key)?.bounded
-    ? [100, 500, 1000].includes(Number(value))
+    ? isArchiveReadLimit(value)
       ? Number(value)
       : 100
     : 0

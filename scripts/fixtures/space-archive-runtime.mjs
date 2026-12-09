@@ -54,6 +54,38 @@ app
       win.webContents.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...point })
       win.webContents.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...point })
     }
+    const typeLimit = async (text) => {
+      await pointerClick('document.querySelector(".archive-source-limit input")')
+      await wait('document.activeElement === document.querySelector(".archive-source-limit input")')
+      await evaluate('document.activeElement.select()')
+      await win.webContents.insertText(text)
+      await wait(
+        `document.querySelector('.archive-source-limit input').value===${JSON.stringify(text)}`
+      )
+    }
+    const compactGeometry = async () => {
+      await evaluate(
+        'new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))'
+      )
+      const fit = await evaluate(`(() => {
+        const panel=document.querySelector('.archive-progress').getBoundingClientRect();
+        return {height:panel.height,top:panel.top,bottom:panel.bottom,width:panel.width,viewHeight:innerHeight};
+      })()`)
+      assert.ok(Math.abs(fit.height - 114) < 1, JSON.stringify(fit))
+      assert.ok(fit.top >= 0 && fit.bottom <= fit.viewHeight, JSON.stringify(fit))
+      assert.equal(
+        await evaluate(`(() => {
+        const panel=document.querySelector('.archive-progress').getBoundingClientRect();
+        return [...document.querySelectorAll('.archive-progress [role=progressbar], .archive-compact-activity, .archive-progress-summary, .archive-progress-close')].every(element=>{
+          const rect=element.getBoundingClientRect();
+          return rect.top>=panel.top&&rect.bottom<=panel.bottom&&rect.left>=panel.left&&rect.right<=panel.right;
+        });
+      })()`),
+        true,
+        'compact controls and meters must fit inside the fixed height'
+      )
+      return fit
+    }
     const open = async () => {
       await wait('!window.archiveQA.store.busy')
       await evaluate(`${button('离线保存')}.click()`)
@@ -200,21 +232,54 @@ app
       ]) {
         win.setContentSize(width, height)
         await evaluate(
-          'document.querySelector(".archive-source-limit").scrollIntoView({block:"nearest"});new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))'
+          'document.querySelector(".archive-source-limit").closest(".archive-source-row").scrollIntoView({block:"nearest"});new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))'
         )
         assert.equal(await evaluate('document.documentElement.scrollWidth > innerWidth+1'), false)
+        assert.equal(
+          await evaluate(`(() => [...document.querySelectorAll('.archive-limit-quick button')].every(button=>{
+          const rect=button.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(button);
+          const text=range.getBoundingClientRect();
+          return rect.height>=24&&text.top>=rect.top&&text.bottom<=rect.bottom&&text.width<=rect.width;
+        }))()`),
+          true,
+          'quick-count text must fit inside each button'
+        )
         if (process.env.QZONE_SPACE_SCREENSHOTS)
           await fs.writeFile(
             path.join(process.env.QZONE_SPACE_SCREENSHOTS, `space-limit-${width}.png`),
             (await win.webContents.capturePage()).toPNG()
           )
       }
-      await pointerClick(`document.querySelector('.archive-source-limit .el-select__wrapper')`)
-      await pointerClick(
-        `[...document.querySelectorAll('[role=option]')].find(item=>item.textContent.trim()==="最多 500 条"&&item.getBoundingClientRect().width>0)`
+      const limitRowHeight = await evaluate(
+        'document.querySelector(".archive-source-row:has(.archive-source-limit)").getBoundingClientRect().height'
       )
+      for (const invalid of ['0', '10001', '1.5', 'abc', '']) {
+        if (invalid) await typeLimit(invalid)
+        else {
+          await evaluate('document.querySelector(".archive-source-limit input").select()')
+          await win.webContents.insertText(' ')
+          await wait('document.querySelector(".archive-source-limit input").value.trim()===""')
+        }
+        await start()
+        await wait('document.querySelector(".archive-limit-error").textContent.includes("整数")')
+        assert.equal(await evaluate('window.archiveQA.results.length'), 2)
+        assert.equal(
+          await evaluate(
+            'document.activeElement===document.querySelector(".archive-source-limit input")'
+          ),
+          true
+        )
+        assert.equal(
+          await evaluate(
+            'document.querySelector(".archive-source-row:has(.archive-source-limit)").getBoundingClientRect().height'
+          ),
+          limitRowHeight,
+          'validation must not change the row height'
+        )
+      }
+      await pointerClick(`document.querySelector('.archive-source-limit button[data-limit="500"]')`)
       await wait(
-        'document.querySelector(".archive-source-limit").textContent.includes("500")',
+        'document.querySelector(".archive-source-limit input").value === "500"',
         'selected read limit must be applied before starting'
       )
       await start()
@@ -301,6 +366,18 @@ app
           JSON.stringify(fit)
         )
         assert.equal(fit.overflow, false)
+        assert.equal(
+          await evaluate(
+            'document.querySelector(".archive-progress").getBoundingClientRect().height'
+          ),
+          Math.min(480, height - 96)
+        )
+        assert.equal(
+          await evaluate(
+            'document.querySelector(".archive-progress-actions").getBoundingClientRect().bottom <= document.querySelector(".archive-progress").getBoundingClientRect().bottom'
+          ),
+          true
+        )
         if (process.env.QZONE_SPACE_SCREENSHOTS)
           await fs.writeFile(
             path.join(process.env.QZONE_SPACE_SCREENSHOTS, `space-progress-${width}.png`),
@@ -335,12 +412,28 @@ app
         await evaluate('document.querySelectorAll(".archive-progress [role=progressbar]").length'),
         2
       )
-      assert.match(
-        await evaluate('document.querySelector(".archive-compact-status").textContent'),
-        /日志全文/
+      assert.equal(await evaluate('!!document.querySelector(".archive-progress-range")'), false)
+      assert.equal(
+        await evaluate('!!document.querySelector(".archive-progress-heading small")'),
+        false
       )
+      assert.equal(await evaluate('!!document.querySelector(".archive-progress-close")'), false)
+      for (const [width, height] of [
+        [375, 812],
+        [540, 375],
+        [1080, 750]
+      ]) {
+        win.setContentSize(width, height)
+        await compactGeometry()
+        if (process.env.QZONE_SPACE_SCREENSHOTS)
+          await fs.writeFile(
+            path.join(process.env.QZONE_SPACE_SCREENSHOTS, `space-compact-${width}.png`),
+            (await win.webContents.capturePage()).toPNG()
+          )
+      }
       await evaluate('window.archiveQA.hold="board";window.archiveQA.release()')
       await wait('window.archiveQA.pending === "board"')
+      await compactGeometry()
       assert.equal(
         await evaluate(
           'document.querySelector("[aria-label=栏目读取进度]").getAttribute("aria-valuenow")'
@@ -421,6 +514,10 @@ app
       await evaluate('window.archiveQA.failSaveOnce=true')
       await start()
       await wait('window.archiveQA.store.job.state === "save-error"')
+      await pointerClick('document.querySelector(".archive-progress-close")')
+      await wait('!document.querySelector(".archive-progress")')
+      await pointerClick(button('查看保存进度'))
+      await wait('!!document.querySelector(".archive-progress")')
       const readsBeforeRetry = await evaluate(
         'window.archiveQA.calls.filter(call=>call.meta?.background).length'
       )
@@ -437,6 +534,7 @@ app
       await wait('window.archiveQA.store.job.state === "paused"')
       await pointerClick('document.querySelector(".archive-progress-summary")')
       await wait('!window.archiveQA.store.expanded')
+      await compactGeometry()
       assert.equal(
         await evaluate(
           'document.querySelector("[aria-label=本地保存进度]").getAttribute("aria-valuenow")'
@@ -450,9 +548,10 @@ app
         true
       )
       await evaluate(
-        'window.archiveQA.tasks[window.archiveQA.store.job.taskId]={id:window.archiveQA.store.job.taskId,status:"error",progress:78,error:"测试文件保存失败"}'
+        'window.archiveQA.tasks[window.archiveQA.store.job.taskId]={id:window.archiveQA.store.job.taskId,status:"error",progress:78,error:"测试文件保存失败：已保留可读取的文字和时间。".repeat(12)}'
       )
       await wait('window.archiveQA.store.job.state === "error"')
+      await compactGeometry()
       assert.equal(
         await evaluate(
           'document.querySelector("[aria-label=本地保存进度]").getAttribute("aria-valuenow")'
@@ -465,10 +564,23 @@ app
         ),
         true
       )
+      await pointerClick('document.querySelector(".archive-progress-close")')
+      await wait('!document.querySelector(".archive-progress")')
+      assert.equal(
+        await evaluate('!!window.archiveQA.tasks[window.archiveQA.store.job.taskId]'),
+        true
+      )
       await evaluate(
         'window.archiveQA.tasks[window.archiveQA.store.job.taskId]={id:window.archiveQA.store.job.taskId,status:"completed",progress:100,backup_detail:"真实队列状态模拟：保存完成"}'
       )
       await wait('window.archiveQA.store.job.state === "completed"')
+      assert.equal(
+        await evaluate('!!document.querySelector(".archive-progress")'),
+        false,
+        'status refresh must not reopen a dismissed panel'
+      )
+      await evaluate('window.archiveQA.store.show()')
+      await wait('!!document.querySelector(".archive-progress")')
       assert.equal(
         await evaluate(
           'document.querySelector("[aria-label=本地保存进度]").getAttribute("aria-valuenow")'
@@ -482,6 +594,12 @@ app
         true
       )
       assert.equal(await evaluate('!!document.querySelector(".el-message-box")'), false)
+      await pointerClick('document.querySelector(".archive-progress-close")')
+      await wait('!document.querySelector(".archive-progress")')
+      assert.equal(
+        await evaluate('window.archiveQA.tasks[window.archiveQA.store.job.taskId].status'),
+        'completed'
+      )
 
       await open()
       await select(['blog', 'messageBoard'])
@@ -504,6 +622,16 @@ app
         `${button('停止读取并保存')}.click();window.archiveQA.hold="";window.archiveQA.release()`
       )
       await wait('window.archiveQA.results.length === 9')
+
+      await open()
+      await select(['friend'])
+      await evaluate(
+        'document.querySelector(".archive-source-limit").closest(".archive-source-row").scrollIntoView({block:"nearest"})'
+      )
+      await typeLimit('1500')
+      await start()
+      await wait('window.archiveQA.results.length === 10')
+      assert.equal(await evaluate('window.archiveQA.results[9].sections[0].maxItems'), 1500)
 
       await win.loadURL(
         process.env.QZONE_SPACE_URL + '/scripts/fixtures/space-archive-controls.html?friend=1'
@@ -663,7 +791,7 @@ app
       assert.deepEqual(remote, [])
       assert.deepEqual(errors, [])
       console.log(
-        'SPACE_ARCHIVE_OK: mouse and keyboard tabs stay usable during collection; clear collapse control and arrow, visible warning reasons, background collection, partial save and retry; three offline viewport sizes, zero remote requests and zero console errors'
+        'SPACE_ARCHIVE_OK: fixed compact and expanded heights; custom limits and quick counts validate without layout jumps; failures and completed tasks dismiss without data loss or reopening; snapshot, partial save and retry; three offline viewport sizes, zero remote requests and zero console errors'
       )
       win.destroy()
       app.exit(0)
