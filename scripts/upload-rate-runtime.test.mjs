@@ -497,7 +497,8 @@ test('cancelling one HTTP/2 upload leaves other files on the shared connection u
   await app.service.pauseTask(first.id)
   await waitUntil(() => !app.service.uploadingTasks.has(first.id))
   assert.ok(performance.now() - pausedAt < 500)
-  assert.ok(
+  // Client cleanup completes before the server receives the HTTP/2 reset frames.
+  await waitUntil(() =>
     app.chunks
       .filter((chunk) => chunk.body.session === first.id)
       .every((chunk) => chunk.stream.closed)
