@@ -1,4 +1,5 @@
 import { mergeCommentRoots, mergeLikers } from './feedInteractions.js'
+import { normalizeArchiveContent } from '../../../shared/archive-content.mjs'
 
 // Sequentially follow the server cursor. A stalled/failed page must never look like a complete export.
 export async function collectHomeArchive({
@@ -198,8 +199,16 @@ export async function expandArchiveLongText(feeds, { load, signal }) {
 // Keep successfully read pages even if a later page fails; never replace a partial list with “none”.
 export async function collectArchiveInteractions(
   feeds,
-  { readComments, readLikers, signal, shouldStop = () => false, onProgress = () => {} }
+  {
+    readComments,
+    readLikers,
+    signal,
+    contentOptions,
+    shouldStop = () => false,
+    onProgress = () => {}
+  }
 ) {
+  const include = normalizeArchiveContent(contentOptions)
   let incompleteComments = 0,
     incompleteLikes = 0
   const check = () => {
@@ -207,14 +216,16 @@ export async function collectArchiveInteractions(
   }
   for (const [index, feed] of feeds.entries()) {
     check()
-    let comments = mergeCommentRoots([], feed.inlineComments || [])
-    let likers = mergeLikers([], feed.likers || [])
+    let comments = include.comments ? mergeCommentRoots([], feed.inlineComments || []) : []
+    let likers = include.likes ? mergeLikers([], feed.likers || []) : []
     const needsComments =
-      Number(feed.cmtCount) > 0 ||
-      comments.length > 0 ||
-      Number(feed.appid) === 311 ||
-      !!feed.topicId
-    const needsLikes = Number(feed.likeCount) > 0 || likers.length > 0 || !!feed.likeUnikey
+      include.comments &&
+      (Number(feed.cmtCount) > 0 ||
+        comments.length > 0 ||
+        Number(feed.appid) === 311 ||
+        !!feed.topicId)
+    const needsLikes =
+      include.likes && (Number(feed.likeCount) > 0 || likers.length > 0 || !!feed.likeUnikey)
     feed.archiveCommentsComplete = !needsComments
     feed.archiveLikesComplete = !needsLikes
     if (needsComments && feed.commentsFetchable !== false && !shouldStop()) {

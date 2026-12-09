@@ -24,6 +24,118 @@ const feed = (tid, extra = {}) => ({
   abstime: 1700000000,
   ...extra
 })
+
+test('interaction choices skip unrequested calls and discard inline data without reporting it missing', async () => {
+  for (const comments of [false, true])
+    for (const likes of [false, true]) {
+      const calls = []
+      const record = feed('chosen', {
+        appid: 311,
+        cmtCount: 1,
+        likeCount: 1,
+        inlineComments: [{ id: 'comment', uin: '20002', text: 'inline comment' }],
+        likers: [{ uin: '30003', name: 'inline liker' }]
+      })
+      const result = await collectArchiveInteractions([record], {
+        contentOptions: { comments, likes },
+        readComments: async () => {
+          calls.push('comments')
+          return {
+            complete: true,
+            comments: [{ id: 'comment', uin: '20002', text: 'complete comment' }]
+          }
+        },
+        readLikers: async () => {
+          calls.push('likes')
+          return { complete: true, likers: [{ uin: '30003', name: 'complete liker' }] }
+        }
+      })
+      assert.deepEqual(calls, [...(comments ? ['comments'] : []), ...(likes ? ['likes'] : [])])
+      assert.equal(result.complete, true)
+      assert.deepEqual(result.warnings, [])
+      const payload = feedArchivePayload(record)
+      assert.equal(payload.comments.length, comments ? 1 : 0)
+      assert.equal(payload.likers.length, likes ? 1 : 0)
+      assert.equal(payload.cmtCount, 1)
+      assert.equal(payload.likeCount, 1)
+    }
+})
+
+test('excluded content never creates media or participant assets and is recorded as a deliberate choice', () => {
+  const snapshot = normalizeFeedArchive({
+    contentOptions: { media: false, comments: false, likes: false },
+    interactionsComplete: false,
+    feeds: [
+      feed('selection', {
+        uin: '10001',
+        cmtCount: 2,
+        likeCount: 2,
+        commentsComplete: false,
+        likesComplete: false,
+        contentText: '保留正文[em]e100[/em]',
+        media: [
+          { origin: 'https://a.qpic.cn/excluded-photo' },
+          { type: 'video', raw: 'https://v.qq.com/excluded.mp4' }
+        ],
+        comments: [
+          {
+            id: 'comment',
+            uin: '20002',
+            name: 'excluded-commenter',
+            text: 'excluded-comment-body',
+            media: [{ origin: 'https://a.qpic.cn/excluded-comment-photo' }]
+          }
+        ],
+        likers: [{ uin: '30003', name: 'excluded-liker' }],
+        linkCard: { title: '链接文字保留', thumbnail: 'https://a.qpic.cn/excluded-thumb' },
+        archiveDocument: {
+          kind: 'blog',
+          complete: true,
+          blocks: [
+            {
+              type: 'element',
+              tag: 'p',
+              children: [
+                { type: 'text', text: '段落仍保留' },
+                { type: 'media', index: 0 }
+              ]
+            }
+          ]
+        }
+      })
+    ]
+  })
+  assert.equal(
+    snapshot.assets.some((asset) => ['photo', 'video'].includes(asset.kind)),
+    false
+  )
+  assert.equal(snapshot.assets.filter((asset) => asset.kind === 'avatar').length, 1)
+  assert.doesNotMatch(JSON.stringify(snapshot), /excluded-|20002|30003/)
+  const files = buildFeedArchiveFiles(
+    snapshot,
+    Object.fromEntries(
+      snapshot.assets.map((asset) => [asset.id, { file: `images/${asset.id}.png` }])
+    )
+  )
+  const data = JSON.parse(files.json)
+  assert.equal(data.complete, true)
+  assert.equal(data.interactionsComplete, true)
+  assert.equal(data.records[0].commentsIncluded, false)
+  assert.equal(data.records[0].likesIncluded, false)
+  assert.equal(data.records[0].mediaIncluded, false)
+  assert.deepEqual(data.records[0].comments, [])
+  assert.deepEqual(data.records[0].likers, [])
+  assert.equal(data.records[0].cmtCount, 2)
+  assert.equal(data.records[0].likeCount, 2)
+  assert.equal(files.missing, 0)
+  assert.match(files.html, /本次未选择保存：图片与视频、评论与回复、点赞名单/)
+  assert.match(files.html, /段落仍保留/)
+  assert.doesNotMatch(
+    files.html,
+    /未读全|图片暂未保存|<video|class="archive-comment"|class="archive-likes"/
+  )
+})
+
 test('HTML archive preserves pure text, long text, times, image order and full mention text', () => {
   const snapshot = normalizeFeedArchive(
     {

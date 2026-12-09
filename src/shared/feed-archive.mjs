@@ -1,4 +1,5 @@
 import { archiveEmojiCodes, archivePlainText } from './feed-archive-text.mjs'
+import { normalizeArchiveContent } from './archive-content.mjs'
 import { renderFeedArchivePage } from './feed-archive-page.mjs'
 import { resolveVideoDownloadSource } from './video-download-source.mjs'
 import { normalizeArchiveBlocks, archiveDocumentStyles } from './archive-document.mjs'
@@ -10,6 +11,13 @@ const text = (value) =>
   String(value ?? '')
     .replace(/\r\n?/g, '\n')
     .trim()
+const withoutMediaBlocks = (blocks) =>
+  blocks.flatMap((block) => {
+    if (block.type === 'media') return []
+    if (!block.children) return [block]
+    const children = withoutMediaBlocks(block.children)
+    return block.children.length && !children.length ? [] : [{ ...block, children }]
+  })
 export const archiveImageUrl = (value) => {
   try {
     const url = new URL(String(value || '').replace(/^\/\//, 'https://'))
@@ -124,6 +132,7 @@ export function upgradeFeedArchiveSnapshot(snapshot) {
 }
 
 export const normalizeFeedArchive = (input = {}, now = new Date()) => {
+  const contentOptions = normalizeArchiveContent(input.contentOptions)
   if (
     !Array.isArray(input.feeds) ||
     (!input.feeds.length && !(Array.isArray(input.sections) && input.sections.length))
@@ -160,7 +169,7 @@ export const normalizeFeedArchive = (input = {}, now = new Date()) => {
     }
   }
   const normalizeMedia = (items) =>
-    (Array.isArray(items) ? items : [])
+    (contentOptions.media && Array.isArray(items) ? items : [])
       .filter((picture) => picture && typeof picture === 'object')
       .map((picture) => {
         const video =
@@ -228,17 +237,21 @@ export const normalizeFeedArchive = (input = {}, now = new Date()) => {
     if (knownFeeds.has(id)) continue
     knownFeeds.add(id)
     const media = normalizeMedia(item.media)
-    const comments = normalizeComments(item.comments || item.inlineComments)
-    const likers = (Array.isArray(item.likers) ? item.likers : [])
+    const comments = contentOptions.comments
+      ? normalizeComments(item.comments || item.inlineComments)
+      : []
+    const likers = (contentOptions.likes && Array.isArray(item.likers) ? item.likers : [])
       .filter((person) => person && typeof person === 'object')
       .map(normalizePerson)
     const allComments = commentItems(comments)
     const commentsComplete =
-      item.commentsComplete !== false &&
-      allComments.length >= (counter(item.cmtCount) || 0) &&
-      allComments.every((comment) => comment.responses.length >= comment.expectedReplyCount)
+      !contentOptions.comments ||
+      (item.commentsComplete !== false &&
+        allComments.length >= (counter(item.cmtCount) || 0) &&
+        allComments.every((comment) => comment.responses.length >= comment.expectedReplyCount))
     const likesComplete =
-      item.likesComplete !== false && likers.length >= (counter(item.likeCount) || 0)
+      !contentOptions.likes ||
+      (item.likesComplete !== false && likers.length >= (counter(item.likeCount) || 0))
     const author = text(item.name || item.author || item.uin || input.ownerName || '我的动态')
     const richContent = text(item.contentText)
     const deviceName = text(item.deviceName)
@@ -273,7 +286,9 @@ export const normalizeFeedArchive = (input = {}, now = new Date()) => {
             category: text(item.archiveDocument.category),
             complete: item.archiveDocument.complete === true,
             unavailableReason: text(item.archiveDocument.unavailableReason),
-            blocks: normalizeArchiveBlocks(item.archiveDocument.blocks, addEmoji)
+            blocks: contentOptions.media
+              ? normalizeArchiveBlocks(item.archiveDocument.blocks, addEmoji)
+              : withoutMediaBlocks(normalizeArchiveBlocks(item.archiveDocument.blocks, addEmoji))
           }
         : null,
       floor: counter(item.floor),
@@ -296,11 +311,16 @@ export const normalizeFeedArchive = (input = {}, now = new Date()) => {
             description: text(item.linkCard.description),
             source: text(item.linkCard.source),
             url: linkUrl(item.linkCard.url),
-            thumbnailAssetId: addAsset([item.linkCard.thumbnail], 'photo')
+            thumbnailAssetId: contentOptions.media
+              ? addAsset([item.linkCard.thumbnail], 'photo')
+              : ''
           }
         : null,
       comments,
       likers,
+      commentsIncluded: contentOptions.comments,
+      likesIncluded: contentOptions.likes,
+      mediaIncluded: contentOptions.media,
       commentsComplete,
       likesComplete,
       media
@@ -347,6 +367,7 @@ export const normalizeFeedArchive = (input = {}, now = new Date()) => {
   ).length
   return {
     version: 5,
+    contentOptions,
     title: text(input.title || '我的主页动态'),
     ownerName,
     owner,
@@ -358,7 +379,8 @@ export const normalizeFeedArchive = (input = {}, now = new Date()) => {
       !incompleteDocuments &&
       sections.every((section) => section.complete),
     interactionsComplete:
-      input.interactionsComplete !== false &&
+      (!(contentOptions.comments || contentOptions.likes) ||
+        input.interactionsComplete !== false) &&
       !deepComments &&
       feeds.every((feed) => feed.commentsComplete && feed.likesComplete),
     warnings: [
@@ -479,10 +501,13 @@ export const buildFeedArchiveFiles = (snapshot, saved = {}, { finished = true } 
       comments: localComments(feed.comments),
       likers: (feed.likers || []).map(localPerson),
       commentsComplete:
-        feed.commentsComplete !== false &&
-        commentItems(feed.comments).length >= (Number(feed.cmtCount) || 0),
+        feed.commentsIncluded === false ||
+        (feed.commentsComplete !== false &&
+          commentItems(feed.comments).length >= (Number(feed.cmtCount) || 0)),
       likesComplete:
-        feed.likesComplete !== false && (feed.likers || []).length >= (Number(feed.likeCount) || 0),
+        feed.likesIncluded === false ||
+        (feed.likesComplete !== false &&
+          (feed.likers || []).length >= (Number(feed.likeCount) || 0)),
       linkCard: feed.linkCard
         ? {
             title: feed.linkCard.title,
@@ -511,6 +536,7 @@ export const buildFeedArchiveFiles = (snapshot, saved = {}, { finished = true } 
   const uniqueWarnings = [...new Set(warnings)]
   const data = {
     title: snapshot.title,
+    contentOptions: normalizeArchiveContent(snapshot.contentOptions),
     createdAt: snapshot.createdAt,
     complete: snapshot.complete && interactionsComplete && finished && !missing,
     interactionsComplete,

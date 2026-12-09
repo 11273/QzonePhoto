@@ -2,6 +2,7 @@ import { escapeArchiveHtml as safe, renderArchiveText } from './feed-archive-tex
 import { renderArchiveSocial, archiveSocialStyle } from './feed-archive-social.mjs'
 import { renderArchiveDocumentCard } from './archive-document-card.mjs'
 import { archiveDocumentStyle } from './archive-document.mjs'
+import { excludedArchiveContent } from './archive-content.mjs'
 
 const star =
   '<svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="m16 1 4.6 9.8L31 12.2l-7.6 7.4L25.2 30 16 25.1 6.8 30l1.8-10.4L1 12.2l10.4-1.4Z"/><path fill="#fff" d="M10 11.2h13l-8.1 8.2h7.5l-1.2 2.9H9.1l8.4-8.4H9Z"/></svg>'
@@ -77,12 +78,17 @@ export function renderFeedArchivePage({
     return `<article class="feed-card" id="feed-${index}" data-section="${safe(record.section || '')}" data-say="${record.kind === 'say'}" data-photos="${photoCount > 0}" data-video="${record.media.some((media) => media.video)}"><header class="feed-header">${avatar(record.avatar, record.author)}<div class="feed-author"><strong>${rich(record.author)}${record.isTop ? '<small class="archive-top">置顶</small>' : ''}</strong><div class="feed-meta"><time${record.publishedAt ? ` datetime="${new Date(record.publishedAt).toISOString()}"` : ''}>${safe(record.time)}</time>${record.deviceName ? `<span>来自 ${rich(record.deviceName)}</span>` : ''}</div></div>${record.type ? `<span class="feed-type">${safe(record.type)}</span>` : ''}</header>${record.actionText ? `<p class="feed-action">${rich(record.actionText)}</p>` : ''}${record.linkCard ? `<aside class="archive-link">${record.linkCard.thumbnail ? `<img src="${record.linkCard.thumbnail}" alt="分享链接的封面" loading="lazy" decoding="async">` : ''}<div><strong>${rich(record.linkCard.title)}</strong>${record.linkCard.description ? `<p>${rich(record.linkCard.description)}</p>` : ''}${record.linkCard.source ? `<p>${rich(record.linkCard.source)}</p>` : ''}${record.linkCard.url ? `<p class="link-address">${safe(record.linkCard.url)}</p>` : ''}</div></aside>` : ''}${record.richContent || record.content ? `<div class="feed-content">${rich(record.richContent || record.content)}</div>` : ''}${pictures ? `<div class="feed-media count-${photoCount}">${pictures}</div>` : ''}${stats.length ? `<footer class="feed-stats" aria-label="归档时的互动统计">${stats.map(([value, label]) => `<span>${label} ${value.toLocaleString('zh-CN')}</span>`).join('')}</footer>` : ''}${renderArchiveSocial({ record, rich, avatar, photoLink })}</article>`
   }
   let recordIndex = 0
-  const timeline = [...years]
-    .map(
-      ([year, group]) =>
-        `<section class="year-group" id="${group.id}" data-year="${safe(year)}"><h2 class="year-heading">${safe(year)}<span>${group.records.length} 条${recordType}</span></h2>${group.records.map((record) => card(record, ++recordIndex)).join('\n')}</section>`
-    )
-    .join('\n')
+  const excludedContent = excludedArchiveContent(snapshot.contentOptions)
+  const timeline =
+    (excludedContent.length
+      ? `<p class="archive-content-note">本次未选择保存：${safe(excludedContent.join('、'))}。记录仅包含本次所选内容。</p>`
+      : '') +
+    [...years]
+      .map(
+        ([year, group]) =>
+          `<section class="year-group" id="${group.id}" data-year="${safe(year)}"><h2 class="year-heading">${safe(year)}<span>${group.records.length} 条${recordType}</span></h2>${group.records.map((record) => card(record, ++recordIndex)).join('\n')}</section>`
+      )
+      .join('\n')
   const yearsNav = [...years]
     .map(
       ([year, group]) =>

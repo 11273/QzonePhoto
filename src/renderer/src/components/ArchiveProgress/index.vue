@@ -289,6 +289,7 @@ const meters = computed(() => {
   const known = Number(target) > 0
   const processed = Number(section.processed) || 0
   const phase =
+    section.detailLabel ||
     { records: '读取记录', details: '整理正文', interactions: '评论与点赞' }[section.phase] ||
     '读取记录'
   result.push({

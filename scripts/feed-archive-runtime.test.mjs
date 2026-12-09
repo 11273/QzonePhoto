@@ -285,6 +285,47 @@ test('text-only archive finishes without networking and preserves the JSON metad
   assert.match(await fs.readFile(path.join(result.directory, 'index.html'), 'utf8'), /2 条动态/)
 })
 
+test('the real archive queue never requests excluded media or interaction assets', async (t) => {
+  const app = await setup(t)
+  const result = await app.start([], {
+    ownerUin: '10001',
+    contentOptions: { media: false, comments: false, likes: false },
+    feeds: [
+      {
+        tid: 'minimal',
+        uin: '10001',
+        contentText: '正文与表情[em]e100[/em]',
+        cmtCount: 1,
+        likeCount: 1,
+        media: [
+          { origin: 'http://a.qpic.cn/denied' },
+          { type: 'video', raw: 'http://v.qq.com/retry.mp4' }
+        ],
+        comments: [
+          {
+            id: 'unselected',
+            uin: '20002',
+            text: 'excluded comment',
+            media: [{ origin: 'http://a.qpic.cn/denied' }]
+          }
+        ],
+        likers: [{ uin: '30003', name: 'excluded liker' }]
+      }
+    ]
+  })
+  await waitUntil(() => app.task(result.taskId)?.status === 'completed')
+  assert.ok(app.requests.every((request) => request.url.includes('/qzone/')))
+  assert.equal(app.requests.length, 2)
+  assert.equal(app.task(result.taskId).archive_warning_count, 0)
+  const data = JSON.parse(await fs.readFile(path.join(result.directory, '动态记录.json'), 'utf8'))
+  assert.equal(data.complete, true)
+  assert.deepEqual(data.contentOptions, { media: false, comments: false, likes: false })
+  assert.deepEqual(data.records[0].comments, [])
+  assert.deepEqual(data.records[0].likers, [])
+  assert.deepEqual(data.records[0].media, [])
+  assert.doesNotMatch(JSON.stringify(data), /excluded|20002|30003/)
+})
+
 test('unavailable photo addresses preserve readable content and never report a missing video', async (t) => {
   const app = await setup(t)
   const result = await app.start([{ origin: 'https://untrusted.example/unavailable.jpg' }])

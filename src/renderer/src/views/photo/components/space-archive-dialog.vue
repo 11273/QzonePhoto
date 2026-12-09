@@ -19,6 +19,23 @@
         ><strong>选择内容，继续读取历史</strong><small>按栏目保存当前可读取的记录</small></el-radio
       >
     </el-radio-group>
+    <fieldset class="archive-content-options">
+      <legend>附带内容</legend>
+      <p>文字、时间、头像和表情始终保留</p>
+      <el-checkbox-group
+        v-model="includedContent"
+        aria-label="附带内容"
+        class="archive-content-checks"
+      >
+        <el-checkbox
+          v-for="option in ARCHIVE_CONTENT_OPTIONS"
+          :key="option.key"
+          :value="option.key"
+          >{{ option.label }}</el-checkbox
+        >
+      </el-checkbox-group>
+    </fieldset>
+    <p v-if="scope === 'history'" class="archive-section-title">选择栏目</p>
     <el-checkbox-group
       v-if="scope === 'history'"
       v-model="selected"
@@ -81,9 +98,7 @@
           : `持续更新的栏目可输入 1–${MAX_ARCHIVE_ITEMS} 条，也可快捷选择，到达上限后自动保存。主页、日志和留言等读取全部可见记录。`
       }}
     </p>
-    <p class="archive-local-hint">
-      后台读取，整理好后自动保存，期间可以继续使用。头像、表情、图片和视频会一并保存，读取不到的内容会标注。
-    </p>
+    <p class="archive-local-hint">整理期间可以继续使用客户端，完成后自动保存所选内容。</p>
     <template #footer>
       <el-button @click="visible = false">取消</el-button>
       <el-button
@@ -98,6 +113,7 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue'
+import { ARCHIVE_CONTENT_OPTIONS } from '@shared/archive-content.mjs'
 import {
   archiveReadLimit,
   isArchiveReadLimit,
@@ -115,6 +131,7 @@ const props = defineProps({
 const emit = defineEmits(['save'])
 const scope = ref('history')
 const selected = ref([])
+const includedContent = ref(ARCHIVE_CONTENT_OPTIONS.map((option) => option.key))
 const limits = ref({})
 const touched = ref({})
 const attempted = ref(false)
@@ -141,6 +158,7 @@ watch(visible, (open) => {
   if (!open) return
   scope.value = props.activeKey === 'friend' ? 'loaded' : 'history'
   selected.value = defaultArchiveSources(props)
+  includedContent.value = ARCHIVE_CONTENT_OPTIONS.map((option) => option.key)
   attempted.value = false
   touched.value = {}
   limits.value = Object.fromEntries(
@@ -166,7 +184,17 @@ const confirm = () => {
     }
   }
   visible.value = false
-  emit('save', { scope: scope.value, keys: [...keys], limits: { ...limits.value } })
+  emit('save', {
+    scope: scope.value,
+    keys: [...keys],
+    limits: { ...limits.value },
+    contentOptions: Object.fromEntries(
+      ARCHIVE_CONTENT_OPTIONS.map((option) => [
+        option.key,
+        includedContent.value.includes(option.key)
+      ])
+    )
+  })
 }
 </script>
 
@@ -228,6 +256,47 @@ const confirm = () => {
     display: grid;
     gap: 0;
     padding: 2px 0;
+  }
+  .archive-content-options {
+    min-width: 0;
+    margin: 4px 0 16px;
+    padding: 6px 12px 8px;
+    border: 1px solid var(--theme-border-subtle);
+    border-radius: var(--theme-radius-sm);
+    legend {
+      padding: 0 6px;
+      font-size: 13px;
+      color: var(--theme-text-primary);
+    }
+    > p {
+      margin: 0 0 4px;
+      color: var(--theme-text-muted);
+      font-size: 11px;
+      line-height: 1.6;
+    }
+  }
+  .archive-content-checks {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0 8px;
+    .el-checkbox {
+      min-width: 0;
+      height: auto;
+      min-height: 32px;
+      margin: 0;
+    }
+    .el-checkbox__label {
+      white-space: normal;
+      min-width: 0;
+      padding-left: 6px;
+      font-size: 12px;
+      line-height: 18px;
+    }
+  }
+  .archive-section-title {
+    margin: 0 0 4px;
+    font-size: 13px;
+    color: var(--theme-text-primary);
   }
   .archive-source-row {
     display: flex;
@@ -319,6 +388,12 @@ const confirm = () => {
   @media (max-width: 420px) {
     .archive-scope {
       grid-template-columns: 1fr;
+    }
+    .archive-content-checks {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      .el-checkbox:first-child {
+        grid-column: 1/-1;
+      }
     }
   }
 }

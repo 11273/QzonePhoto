@@ -736,6 +736,7 @@ import {
 } from '@renderer/utils/favoriteFilters'
 import { normalizeBlogRecord, safeWebUrl } from '@renderer/utils/blogRecords'
 import SpaceArchiveDialog from './space-archive-dialog.vue'
+import { normalizeArchiveContent, excludedArchiveContent } from '@shared/archive-content.mjs'
 import {
   collectArchiveSection,
   archiveSectionPayload,
@@ -3417,8 +3418,17 @@ const collectHomeArchiveSection = async ({
   return result
 }
 
-const archiveSpaceContent = async ({ scope, keys, limits = {} }) => {
+const archiveSpaceContent = async ({ scope, keys, limits = {}, contentOptions }) => {
   if (archiving.value) return
+  const include = normalizeArchiveContent(contentOptions)
+  const interactionLabel =
+    include.comments && include.likes
+      ? '评论与点赞'
+      : include.comments
+        ? '评论与回复'
+        : include.likes
+          ? '点赞名单'
+          : ''
   const hostUin = activeHostUin.value
   const friendMode = isFriendContext.value
   const available = archiveSourceOptions({ friendMode })
@@ -3443,18 +3453,21 @@ const archiveSpaceContent = async ({ scope, keys, limits = {} }) => {
     )
   )
   const accountUin = selfUin.value
+  const excludedContent = excludedArchiveContent(include)
+  const rangeLabel =
+    scope === 'loaded'
+      ? `${activeLabelAtStart} · 开始时已加载 ${loaded.length} 条`
+      : chosen
+          .map(
+            (source) =>
+              `${source.label} · ${source.maxItems ? `最多 ${source.maxItems} 条` : '全部可见记录'}`
+          )
+          .join('；')
   const task = archiveStore.begin({
     accountUin,
     label: friendMode ? '好友空间' : '我的空间',
     rangeLabel:
-      scope === 'loaded'
-        ? `${activeLabelAtStart} · 开始时已加载 ${loaded.length} 条`
-        : chosen
-            .map(
-              (source) =>
-                `${source.label} · ${source.maxItems ? `最多 ${source.maxItems} 条` : '全部可见记录'}`
-            )
-            .join('；'),
+      rangeLabel + (excludedContent.length ? `；未选择：${excludedContent.join('、')}` : ''),
     sections: chosen,
     isCurrent: () => selfUin.value === accountUin
   })
@@ -3605,7 +3618,7 @@ const archiveSpaceContent = async ({ scope, keys, limits = {} }) => {
           const unavailable = !feed.uin && !document.text && !document.media.length
           feed.archiveDocument = {
             kind: 'messageBoard',
-            complete: document.complete && !unavailable,
+            complete: (document.complete || !include.media) && !unavailable,
             blocks: document.blocks,
             unavailableReason: unavailable
               ? '官方未返回这条留言的正文，当前账号可能无权查看。已保留可见楼层和时间。'
@@ -3622,7 +3635,7 @@ const archiveSpaceContent = async ({ scope, keys, limits = {} }) => {
           feed.commentsComplete = true
           feed.likerFetchable = false
           feed.likeListComplete = true
-          if (!document.complete || unavailable) {
+          if ((!document.complete && include.media) || unavailable) {
             section.complete = false
             section.warnings.push(
               unavailable
@@ -3648,12 +3661,12 @@ const archiveSpaceContent = async ({ scope, keys, limits = {} }) => {
             feed.archiveDocument = {
               ...feed.archiveDocument,
               kind: 'blog',
-              complete: document.complete,
+              complete: document.complete || !include.media,
               blocks: document.blocks
             }
             feed.contentText = document.text
             feed.media = document.media
-            if (!document.complete) throw new Error('包含暂不能离线保存的外部媒体')
+            if (!document.complete && include.media) throw new Error('包含暂不能离线保存的外部媒体')
           } catch (error) {
             task.check()
             section.complete = false
@@ -3674,16 +3687,22 @@ const archiveSpaceContent = async ({ scope, keys, limits = {} }) => {
         task.updateSection(definition.key, { processed: index + 1 })
       }
       task.updateSection(definition.key, {
-        phase: 'interactions',
+        phase: interactionLabel ? 'interactions' : 'details',
+        detailLabel: interactionLabel || '整理记录',
         processed: 0,
         total: section.feeds.length
       })
       const interactions = await collectArchiveInteractions(section.feeds, {
         signal: task.signal,
+        contentOptions: include,
         shouldStop: task.shouldStop,
         onProgress: ({ count, total }) => {
-          task.update({ stage: `正在读取${definition.label}的评论与点赞 ${count}/${total}` })
-          task.updateSection(definition.key, { phase: 'interactions', processed: count, total })
+          task.update({
+            stage: interactionLabel
+              ? `正在读取${definition.label}的${interactionLabel} ${count}/${total}`
+              : `正在整理${definition.label} ${count}/${total}`
+          })
+          task.updateSection(definition.key, { processed: count, total })
         },
         readLikers: (feed, initial, onPage) =>
           collectAllLikers({
@@ -3721,7 +3740,9 @@ const archiveSpaceContent = async ({ scope, keys, limits = {} }) => {
                   auth
                 )
                 if (response?.valid === false) throw new Error('日志评论未读取完整')
-                const page = normalizeArchiveBlogComments(response.comments, formatTime)
+                const page = normalizeArchiveBlogComments(response.comments, formatTime, {
+                  includeMedia: include.media
+                })
                 contentComplete &&= page.complete
                 return {
                   ...response,
@@ -3814,6 +3835,7 @@ const archiveSpaceContent = async ({ scope, keys, limits = {} }) => {
           .feeds.find((feed) => normalizeQzoneUin(feed.uin) === hostUin)?.name || ''
     const payload = {
       title: friendMode ? '好友空间' : '我的空间',
+      contentOptions: include,
       ownerName: ownerName || hostUin,
       ownerUin: hostUin,
       ownerAvatar: avatarUrl(hostUin),

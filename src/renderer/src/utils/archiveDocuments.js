@@ -174,7 +174,7 @@ export function parseArchiveDocument(html, { fragment = false } = {}) {
 }
 
 // Blog comments can contain HTML, UBB pictures and a replyList instead of the say API's replies.
-export function normalizeArchiveBlogComments(items, formatTime) {
+export function normalizeArchiveBlogComments(items, formatTime, { includeMedia = true } = {}) {
   let complete = true
   let visited = 0
   const prepare = (item, depth = 0) => {
@@ -187,13 +187,13 @@ export function normalizeArchiveBlogComments(items, formatTime) {
       messageArchiveMarkup(item.content || item.htmlContent || item.text || ''),
       { fragment: true }
     )
-    complete &&= body.complete
+    complete &&= body.complete || !includeMedia
     const result = {
       ...item,
       content: body.text,
       postTime:
         item.postTime || item.create_time || item.created_time || item.createTime || item.time,
-      media: [...(Array.isArray(item.media) ? item.media : []), ...body.media]
+      media: includeMedia ? [...(Array.isArray(item.media) ? item.media : []), ...body.media] : []
     }
     const replies = [
       'replyList',

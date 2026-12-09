@@ -106,6 +106,16 @@ app
       evaluate(
         `(async () => {const wanted=${JSON.stringify(keys)};for(const input of document.querySelectorAll('.archive-source-options input[type=checkbox]'))if(input.checked !== wanted.includes(input.value)){input.click();await new Promise(resolve=>requestAnimationFrame(resolve))}})()`
       )
+    const chooseContent = async (keys) => {
+      for (const key of ['media', 'comments', 'likes']) {
+        const target = `[...document.querySelectorAll('.archive-content-checks .el-checkbox')].find(label=>label.querySelector('input').value===${JSON.stringify(key)})`
+        if ((await evaluate(`${target}.querySelector('input').checked`)) === keys.includes(key))
+          continue
+        await evaluate(`${target}.scrollIntoView({block:'nearest'})`)
+        await pointerClick(target)
+        await wait(`${target}.querySelector('input').checked===${keys.includes(key)}`)
+      }
+    }
     const start = async () =>
       evaluate(`${button('开始保存', 'document.querySelector(".space-archive-dialog")')}.click()`)
     try {
@@ -123,6 +133,13 @@ app
         'typeof window.archiveQA?.parse === "function" && [...document.querySelectorAll("button")].some(button => button.textContent.includes("离线保存") && !button.disabled)'
       )
       await open()
+      assert.deepEqual(
+        await evaluate(
+          `[...document.querySelectorAll('.archive-content-checks input:checked')].map(input=>input.value)`
+        ),
+        ['media', 'comments', 'likes'],
+        'all content types remain included by default'
+      )
       assert.deepEqual(
         await evaluate(
           `[...document.querySelectorAll('.archive-source-options input:checked')].map(input=>input.value)`
@@ -633,6 +650,68 @@ app
       await wait('window.archiveQA.results.length === 10')
       assert.equal(await evaluate('window.archiveQA.results[9].sections[0].maxItems'), 1500)
 
+      await open()
+      await select(['home', 'blog'])
+      await chooseContent([])
+      await evaluate('window.archiveQA.failBlog=false')
+      const lightStart = await evaluate('window.archiveQA.calls.length')
+      await start()
+      await wait('window.archiveQA.results.length === 11')
+      const lightPayload = await evaluate('window.archiveQA.results[10]')
+      assert.deepEqual(lightPayload.contentOptions, { media: false, comments: false, likes: false })
+      assert.equal(lightPayload.feeds.length, 3)
+      assert.equal(lightPayload.complete, true)
+      assert.ok(lightPayload.feeds.every((feed) => !feed.comments.length && !feed.likers.length))
+      assert.deepEqual(
+        await evaluate(
+          `window.archiveQA.calls.slice(${lightStart}).filter(call=>call.meta?.background&&['comments','html-comments','blog-comments','likes'].includes(call.name)).map(call=>call.name)`
+        ),
+        [],
+        'opting out skips all extra interaction requests'
+      )
+      assert.match(await evaluate('window.archiveQA.store.job.rangeLabel'), /未选择.*评论.*点赞/)
+
+      await open()
+      assert.equal(
+        await evaluate('document.querySelectorAll(".archive-content-checks input:checked").length'),
+        3,
+        'a new archive starts with all content selected'
+      )
+      await select(['blog'])
+      await chooseContent(['comments'])
+      const commentsStart = await evaluate('window.archiveQA.calls.length')
+      await start()
+      await wait('window.archiveQA.results.length === 12')
+      const commentsPayload = await evaluate('window.archiveQA.results[11]')
+      assert.deepEqual(commentsPayload.contentOptions, {
+        media: false,
+        comments: true,
+        likes: false
+      })
+      assert.equal(commentsPayload.feeds[0].comments[0].responses.length, 1)
+      assert.equal(commentsPayload.complete, true)
+      const commentsCalls = await evaluate(
+        `window.archiveQA.calls.slice(${commentsStart}).filter(call=>call.meta?.background).map(call=>call.name)`
+      )
+      assert.ok(commentsCalls.includes('blog-comments'))
+      assert.ok(!commentsCalls.includes('likes'))
+
+      await open()
+      await select(['home'])
+      await chooseContent(['likes'])
+      const likesStart = await evaluate('window.archiveQA.calls.length')
+      await start()
+      await wait('window.archiveQA.results.length === 13')
+      const likesPayload = await evaluate('window.archiveQA.results[12]')
+      assert.equal(likesPayload.complete, true)
+      assert.ok(likesPayload.feeds.some((feed) => feed.likers.length > 0))
+      assert.ok(likesPayload.feeds.every((feed) => !feed.comments.length))
+      const likesCalls = await evaluate(
+        `window.archiveQA.calls.slice(${likesStart}).filter(call=>call.meta?.background).map(call=>call.name)`
+      )
+      assert.ok(likesCalls.includes('likes'))
+      assert.ok(!likesCalls.some((name) => /comments/.test(name)))
+
       await win.loadURL(
         process.env.QZONE_SPACE_URL + '/scripts/fixtures/space-archive-controls.html?friend=1'
       )
@@ -788,10 +867,71 @@ app
         )
         assert.equal(await evaluate('!!window.__archiveAttack'), false)
       }
+      for (const [name, chosenPayload] of [
+        ['text-only', lightPayload],
+        ['comments-only', commentsPayload],
+        ['likes-only', likesPayload]
+      ]) {
+        const chosenOutput = path.join(process.env.QZONE_SPACE_PROFILE, name)
+        await fs.mkdir(path.join(chosenOutput, 'images'), { recursive: true })
+        await fs.mkdir(path.join(chosenOutput, 'assets'))
+        const chosenSnapshot = normalizeFeedArchive(chosenPayload)
+        assert.ok(chosenSnapshot.assets.every((asset) => !['photo', 'video'].includes(asset.kind)))
+        const chosenSaved = {}
+        for (const asset of chosenSnapshot.assets) {
+          const file = `images/${asset.id}.png`
+          await fs.copyFile(
+            path.join(process.env.QZONE_SPACE_PROFILE, 'media/landscape.png'),
+            path.join(chosenOutput, file)
+          )
+          chosenSaved[asset.id] = { file, width: 800, height: 450 }
+        }
+        const chosenFiles = buildFeedArchiveFiles(chosenSnapshot, chosenSaved)
+        assert.equal(JSON.parse(chosenFiles.json).complete, true)
+        assert.equal(chosenFiles.missing, 0)
+        await fs.writeFile(path.join(chosenOutput, 'index.html'), chosenFiles.html)
+        await fs.writeFile(path.join(chosenOutput, 'assets/archive.css'), chosenFiles.styles)
+        await fs.writeFile(path.join(chosenOutput, 'assets/archive.js'), feedArchiveScript)
+        for (const width of [375, 768, 1280]) {
+          win.setContentSize(width, 900)
+          await win.loadFile(path.join(chosenOutput, 'index.html'))
+          await evaluate(
+            `(async()=>{for(const image of [...document.images].filter(image=>image.hasAttribute('src'))){image.loading='eager';await image.decode()}await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))})()`
+          )
+          assert.equal(await evaluate('document.documentElement.scrollWidth>innerWidth+1'), false)
+          assert.equal(await evaluate('!!document.querySelector(".archive-content-note")'), true)
+          assert.equal(await evaluate('!!document.querySelector(".feed-photo, video")'), false)
+          assert.equal(
+            await evaluate('!!document.querySelector(".archive-comments")'),
+            chosenPayload.contentOptions.comments
+          )
+          assert.equal(
+            await evaluate('!!document.querySelector(".archive-likes")'),
+            chosenPayload.contentOptions.likes
+          )
+          assert.equal(
+            await evaluate('/未读全|图片暂未保存/.test(document.body.textContent)'),
+            false,
+            'deliberate exclusions must not look like failed collection'
+          )
+          if (chosenPayload.sections.some((section) => section.key === 'blog')) {
+            assert.equal(
+              await evaluate('document.body.textContent.includes("图片之后的文字")'),
+              true
+            )
+            assert.ok(await evaluate('document.querySelector(".qq-emoji")?.naturalWidth'))
+          }
+          if (process.env.QZONE_SPACE_SCREENSHOTS && width === 1280)
+            await fs.writeFile(
+              path.join(process.env.QZONE_SPACE_SCREENSHOTS, `space-${name}.png`),
+              (await win.webContents.capturePage()).toPNG()
+            )
+        }
+      }
       assert.deepEqual(remote, [])
       assert.deepEqual(errors, [])
       console.log(
-        'SPACE_ARCHIVE_OK: fixed compact and expanded heights; custom limits and quick counts validate without layout jumps; failures and completed tasks dismiss without data loss or reopening; snapshot, partial save and retry; three offline viewport sizes, zero remote requests and zero console errors'
+        'SPACE_ARCHIVE_OK: native content selection skips excluded requests and assets, preserves text and emoji, and stays complete; defaults and independent comments/likes verified; fixed progress heights, custom limits, close/retry; three offline viewport sizes, zero remote requests and zero console errors'
       )
       win.destroy()
       app.exit(0)
