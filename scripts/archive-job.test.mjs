@@ -9,25 +9,40 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { useArchiveStore } from '../src/renderer/src/store/archive.store.js'
 import { collectArchiveInteractions } from '../src/renderer/src/utils/feedArchive.js'
+import { archiveTelemetryProperties } from '../src/shared/archive-telemetry.mjs'
+import { sanitizeTelemetryProperties } from '../src/main/services/telemetry-safety.mjs'
 
-const setup = (submit = async () => ({ taskId: 'saved' })) => {
+const setup = (submit = async () => ({ taskId: 'saved' }), report) => {
+  const events = []
   Object.defineProperty(globalThis, 'window', {
     configurable: true,
-    value: { QzoneAPI: { download: { startFeedArchive: submit } } }
+    value: {
+      QzoneAPI: {
+        download: { startFeedArchive: submit },
+        app: {
+          reportHealth: (payload) => {
+            events.push(structuredClone(payload))
+            return report?.(payload)
+          }
+        }
+      }
+    }
   })
   setActivePinia(createPinia())
   const store = useArchiveStore()
   let account = '10001'
-  const begin = () =>
+  const begin = (options = {}) =>
     store.begin({
       accountUin: account,
       label: '我的空间',
       sections: [{ key: 'blog', label: '日志' }],
-      isCurrent: () => account === '10001'
+      isCurrent: () => account === '10001',
+      ...options
     })
   return {
     store,
     begin,
+    events,
     switchAccount: () => {
       account = '20002'
     }
@@ -37,6 +52,85 @@ const payload = () => ({
   complete: false,
   warnings: ['后续内容未读全'],
   feeds: [{ tid: 'one', contentText: '已经读取的正文' }]
+})
+
+test('archive analytics only serializes fixed choices and keeps omitted content compatible', () => {
+  const properties = archiveTelemetryProperties({
+    scope: 'loaded',
+    sections: [{ key: 'blog' }, { key: 'blog' }, { key: '/Users/private/100012345' }],
+    contentOptions: { media: false, comments: true, likes: false },
+    ownerUin: '100012345',
+    ownerName: 'private-owner',
+    feeds: [{ contentText: 'private-text', comments: [{ text: 'private-reply' }] }]
+  })
+  assert.deepEqual(properties, {
+    module: 'space_archive',
+    source: 'space_archive',
+    scope: 'loaded',
+    target: 'blog',
+    mode: 'comments'
+  })
+  assert.deepEqual(sanitizeTelemetryProperties(properties), properties)
+  assert.doesNotMatch(JSON.stringify(properties), /private|100012345/)
+  assert.equal(archiveTelemetryProperties().mode, 'media+comments+likes')
+  assert.equal(
+    archiveTelemetryProperties({ contentOptions: { media: false, comments: false, likes: false } })
+      .mode,
+    'text'
+  )
+})
+
+test('archive lifecycle reports start and queue/read failures once without progress or private data', async () => {
+  let attempt = 0
+  const app = setup(async () => {
+    if (!attempt++) throw Error('private failure /Users/private/100012345')
+    return { taskId: 'saved' }
+  })
+  const task = app.begin({ scope: 'loaded', contentOptions: { likes: false } })
+  assert.equal(app.begin(), null)
+  app.store.visible = false
+  app.store.show()
+  task.updateSection('blog', { count: 20, processed: 10 })
+  assert.equal(app.events.length, 1)
+  assert.equal(app.events[0].event, 'export_started')
+  assert.equal(app.events[0].properties.mode, 'media+comments')
+  assert.equal(app.events[0].properties.scope, 'loaded')
+  await app.store.save(task, payload())
+  assert.equal(app.store.job.state, 'save-error')
+  assert.equal(app.events[1].event, 'export_failed')
+  assert.equal(app.events[1].properties.stage, 'queue')
+  assert.equal(app.events[1].success, false)
+  await app.store.retry()
+  app.store.syncTask({ id: 'saved', status: 'paused' })
+  app.store.syncTask({ id: 'saved', status: 'completed', progress: 100 })
+  assert.equal(app.events.length, 2, 'queue polling cannot duplicate the main-process result event')
+  assert.doesNotMatch(JSON.stringify(app.events), /private|10001|already|正文|后续内容/)
+  const next = app.begin()
+  app.store.fail(next, Error('private read failure'))
+  app.store.fail(next, Error('late duplicate'))
+  assert.equal(
+    app.events.filter(
+      (event) => event.properties.stage === 'collect' && event.event === 'export_failed'
+    ).length,
+    1
+  )
+})
+
+test('slow, rejected and synchronously broken analytics cannot block collection or handoff', async () => {
+  for (const report of [
+    () => new Promise(() => {}),
+    () => Promise.reject(Error('offline')),
+    () => {
+      throw Error('disabled')
+    }
+  ]) {
+    const app = setup(async () => ({ taskId: 'saved' }), report)
+    const task = app.begin()
+    await app.store.save(task, payload())
+    assert.equal(app.store.job.state, 'queued')
+    assert.equal(app.store.job.taskId, 'saved')
+    assert.equal(app.events.length, 1)
+  }
 })
 
 test('archive collection outlives the originating pane and hands partial content directly to downloads', async () => {

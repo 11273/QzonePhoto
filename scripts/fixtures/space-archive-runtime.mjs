@@ -187,6 +187,12 @@ app
       )
       assert.equal(payload.feeds.length, 5)
       assert.equal(payload.complete, true)
+      assert.equal(await evaluate('window.archiveQA.events[0].event'), 'export_started')
+      assert.equal(await evaluate('window.archiveQA.events[0].properties.scope'), 'history')
+      assert.equal(
+        await evaluate('window.archiveQA.events[0].properties.mode'),
+        'media+comments+likes'
+      )
       assert.equal(payload.ownerName, '归档测试')
       const blog = payload.feeds.find((feed) => feed.isBlog)
       assert.equal(blog.archiveDocument.complete, true)
@@ -658,6 +664,12 @@ app
       await start()
       await wait('window.archiveQA.results.length === 11')
       const lightPayload = await evaluate('window.archiveQA.results[10]')
+      assert.equal(
+        await evaluate(
+          'window.archiveQA.events.filter(event=>event.event==="export_started").at(-1).properties.mode'
+        ),
+        'text'
+      )
       assert.deepEqual(lightPayload.contentOptions, { media: false, comments: false, likes: false })
       assert.equal(lightPayload.feeds.length, 3)
       assert.equal(lightPayload.complete, true)
@@ -711,6 +723,20 @@ app
       )
       assert.ok(likesCalls.includes('likes'))
       assert.ok(!likesCalls.some((name) => /comments/.test(name)))
+      const analytics = await evaluate('window.archiveQA.events')
+      assert.ok(analytics.some((event) => event.properties.scope === 'loaded'))
+      assert.ok(analytics.some((event) => event.properties.mode === 'comments'))
+      assert.equal(analytics.at(-1).properties.mode, 'likes')
+      assert.equal(
+        analytics.filter(
+          (event) => event.event === 'export_failed' && event.properties.stage === 'queue'
+        ).length,
+        1
+      )
+      assert.doesNotMatch(
+        JSON.stringify(analytics),
+        /10001|20002|归档测试|图片之后|谢谢|token|p_skey/
+      )
 
       await win.loadURL(
         process.env.QZONE_SPACE_URL + '/scripts/fixtures/space-archive-controls.html?friend=1'

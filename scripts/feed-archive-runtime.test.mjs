@@ -16,6 +16,7 @@ import { build } from 'esbuild'
 import axios from 'axios'
 import { RollingDownloadThroughput } from '../src/shared/download-throughput.mjs'
 import { createArchiveMediaFixture } from './fixtures/archive-media.mjs'
+import { toCountBucket, toDurationBucket } from '../src/main/services/telemetry-safety.mjs'
 
 const mediaDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'qzone-archive-media-'))
 await createArchiveMediaFixture(mediaDirectory)
@@ -31,7 +32,7 @@ const boundaries = {
   '@electron-toolkit/utils': 'export const is = { dev: false }',
   '@main/core/logger': 'export default { error() {}, warn() {} }',
   '@main/services/app-telemetry':
-    'export const reportHealthEvent = () => {}; export const telemetryBuckets = {}'
+    'export const reportHealthEvent = (payload) => __runtime.report(payload); export const telemetryBuckets = __runtime.buckets'
 }
 const bundle = await build({
   entryPoints: [path.join(root, 'src/main/services/main/download.js')],
@@ -125,7 +126,19 @@ const setup = async (t) => {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   const agent = new http.Agent({ keepAlive: true })
   agent.createConnection = () => net.connect({ host: '127.0.0.1', port: server.address().port })
-  const runtime = { agent, axios, opened: [] }
+  const events = []
+  const runtime = {
+    agent,
+    axios,
+    opened: [],
+    buckets: { count: toCountBucket, duration: toDurationBucket },
+    report: (payload) => {
+      events.push(structuredClone(payload))
+      if (controls.telemetry === 'pending') return new Promise(() => {})
+      if (controls.telemetry === 'reject') return Promise.reject(Error('analytics offline'))
+      return Promise.resolve({ stored: true })
+    }
+  }
   const module = { exports: {} }
   compileFunction(bundle.outputFiles[0].text, ['require', 'module', 'exports', '__runtime'])(
     createRequire(import.meta.url),
@@ -189,9 +202,54 @@ const setup = async (t) => {
     start,
     directory,
     opened: runtime.opened,
+    events,
     task: (id) => service.getTaskFromDB(id)
   }
 }
+
+test('archive results report completed, partial and failed attempts without waiting for analytics', async (t) => {
+  const app = await setup(t)
+  app.controls.telemetry = 'pending'
+  const complete = await app.start([], {
+    sections: [{ key: 'blog', label: '日志', scope: 'loaded' }],
+    contentOptions: { media: false, comments: false, likes: false }
+  })
+  await waitUntil(
+    () => app.task(complete.taskId)?.status === 'completed' && !app.service.downloadingTasks.size
+  )
+  assert.equal(app.events.length, 1)
+  assert.equal(app.events[0].event, 'export_succeeded')
+  assert.equal(app.events[0].properties.status, 'completed')
+  assert.equal(app.events[0].properties.mode, 'text')
+  assert.equal(app.events[0].properties.scope, 'loaded')
+  assert.equal(app.events[0].properties.target, 'blog')
+
+  app.controls.telemetry = 'reject'
+  const partial = await app.start([], { complete: false, warnings: ['private source failure'] })
+  await waitUntil(
+    () => app.task(partial.taskId)?.status === 'completed' && !app.service.downloadingTasks.size
+  )
+  assert.equal(app.events[1].event, 'export_succeeded')
+  assert.equal(app.events[1].properties.status, 'partial')
+
+  const failed = await app.start([{ origin: 'http://a.qpic.cn/denied' }])
+  await waitUntil(
+    () => app.task(failed.taskId)?.status === 'error' && !app.service.downloadingTasks.size
+  )
+  assert.equal(app.events[2].event, 'export_failed')
+  assert.equal(app.events[2].success, false)
+  assert.equal(app.events[2].properties.stage, 'save')
+  app.controls.fail = false
+  await app.service.retryTask(failed.taskId)
+  await waitUntil(
+    () => app.task(failed.taskId)?.status === 'completed' && !app.service.downloadingTasks.size
+  )
+  assert.equal(app.events[3].event, 'export_succeeded')
+  assert.doesNotMatch(
+    JSON.stringify(app.events),
+    /private|synthetic|10001|测试|归档回归|http|p_skey|\/Users/
+  )
+})
 
 test('real archive queue writes text and verified images locally; no cookie or remote media reaches HTML/JSON', async (t) => {
   const app = await setup(t)
@@ -374,6 +432,7 @@ test('shared limit, prompt pause, immediate resume and returning to unlimited pr
   await waitUntil(() => app.service.getSpeedLimiter().queue.length > 0)
   const started = performance.now()
   await app.service.pauseTask(result.taskId)
+  assert.equal(app.events.length, 0, 'pausing is not an export failure')
   await app.service.resumeTask(result.taskId)
   await app.service.setSpeedLimit(0)
   await waitUntil(() => app.task(result.taskId)?.status === 'completed')
@@ -381,6 +440,10 @@ test('shared limit, prompt pause, immediate resume and returning to unlimited pr
   assert.equal(app.requests.length, 2)
   assert.equal(app.service.cancelTokens.size, 0)
   assert.equal(app.service.getSpeedLimiter().queue.length, 0)
+  assert.deepEqual(
+    app.events.map((event) => event.event),
+    ['export_succeeded']
+  )
   const images = await fs.readdir(path.join(result.directory, 'images'))
   assert.deepEqual(images, ['image-000001.png'])
   assert.deepEqual(
@@ -405,6 +468,7 @@ test('redirects to local services are refused, and deleting an active archive ca
   await waitUntil(() => app.service.getSpeedLimiter().queue.length > 0)
   await app.service.deleteTask(active.taskId, true)
   await delay(40)
+  assert.equal(app.events.length, 1, 'deleting the active archive cannot report a false failure')
   assert.equal(app.task(active.taskId), null)
   assert.equal(await fs.stat(active.directory).catch(() => null), null)
   assert.equal(app.service.downloadingTasks.size, 0)

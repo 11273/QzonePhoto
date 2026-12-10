@@ -21,6 +21,8 @@ import {
   isTransientDownloadError,
   retryAfterMilliseconds
 } from '../../../shared/download-concurrency.mjs'
+import { archiveTelemetryProperties } from '../../../shared/archive-telemetry.mjs'
+import { reportHealthEvent, telemetryBuckets } from '@main/services/app-telemetry'
 
 const sourceName = '.qzone-archive-source.json'
 const stateName = '.qzone-archive-state.json'
@@ -234,6 +236,7 @@ const cancelledDelay = (milliseconds, token) =>
 
 export async function executeFeedArchive(service, task) {
   if (service.downloadingTasks.has(task.id)) return
+  const startedAt = Date.now()
   const cancelToken = axios.CancelToken.source()
   let finish
   cancelToken.archiveDone = new Promise((resolve) => {
@@ -411,6 +414,7 @@ export async function executeFeedArchive(service, task) {
         await service.saveDatabase()
         service.triggerUpdate([task.id])
         if (task.status === 'completed') service.activeTasks.delete(task.id)
+        reportArchiveResult(task, snapshot, startedAt)
       }
     } finally {
       if (service.cancelTokens.get(task.id) === cancelToken) {
@@ -421,5 +425,27 @@ export async function executeFeedArchive(service, task) {
       finish()
       setImmediate(() => service.processQueue())
     }
+  }
+}
+
+function reportArchiveResult(task, snapshot, startedAt) {
+  try {
+    const succeeded = task.status === 'completed'
+    if (!succeeded && task.status !== 'error') return
+    void reportHealthEvent({
+      event: succeeded ? 'export_succeeded' : 'export_failed',
+      page: 'main:archive',
+      success: succeeded,
+      ...(succeeded ? {} : { errorCode: 'archive_save_failed' }),
+      properties: {
+        ...archiveTelemetryProperties(snapshot),
+        stage: 'save',
+        status: succeeded ? (task.archive_warning_count ? 'partial' : 'completed') : 'failed',
+        countBucket: telemetryBuckets.count(snapshot?.feeds?.length || 0),
+        durationBucket: telemetryBuckets.duration(Date.now() - startedAt)
+      }
+    }).catch(() => {})
+  } catch {
+    // A slow, unavailable or disabled backend must not affect the download queue.
   }
 }

@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
+import { archiveTelemetryProperties } from '../../../shared/archive-telemetry.mjs'
 
 // Collection outlives a content pane. Only serializable progress reaches the view;
 // the prepared snapshot stays private until the existing download queue accepts it.
@@ -14,6 +15,26 @@ export const useArchiveStore = defineStore('archive', () => {
   let controller
   let pendingPayload
   let accountIsCurrent
+  let eventProperties
+
+  const report = (event, stage, status) => {
+    try {
+      const send = window.QzoneAPI?.app?.reportHealth
+      if (!send || !eventProperties) return
+      void Promise.resolve(
+        send({
+          event,
+          page: 'main:archive',
+          ...(event === 'export_failed'
+            ? { success: false, errorCode: `archive_${stage}_failed` }
+            : {}),
+          properties: { ...eventProperties, stage, status }
+        })
+      ).catch(() => {})
+    } catch {
+      // Analytics cannot interrupt collection, navigation or retry.
+    }
+  }
 
   const reset = () => {
     sequence++
@@ -21,6 +42,7 @@ export const useArchiveStore = defineStore('archive', () => {
     controller = null
     pendingPayload = null
     accountIsCurrent = null
+    eventProperties = null
     job.value = null
     visible.value = false
   }
@@ -28,13 +50,22 @@ export const useArchiveStore = defineStore('archive', () => {
     visible.value = true
     expanded.value = true
   }
-  const begin = ({ accountUin, label, rangeLabel = '', sections, isCurrent }) => {
+  const begin = ({
+    accountUin,
+    label,
+    rangeLabel = '',
+    sections,
+    isCurrent,
+    scope,
+    contentOptions
+  }) => {
     if (busy.value) return null
     reset()
     const id = sequence
     const currentController = new AbortController()
     controller = currentController
     accountIsCurrent = isCurrent
+    eventProperties = archiveTelemetryProperties({ sections, scope, contentOptions })
     job.value = {
       id,
       accountUin,
@@ -61,6 +92,7 @@ export const useArchiveStore = defineStore('archive', () => {
       error: ''
     }
     show()
+    report('export_started', 'collect', 'started')
     const check = () => {
       if (id === sequence && !isCurrent()) reset()
       currentController.signal.throwIfAborted()
@@ -116,6 +148,7 @@ export const useArchiveStore = defineStore('archive', () => {
       job.value.state = 'save-error'
       job.value.stage = '内容已整理，暂未加入下载'
       job.value.error = error?.message || '请重试保存'
+      report('export_failed', 'queue', 'failed')
     }
   }
   const save = async (context, payload) => {
@@ -127,6 +160,7 @@ export const useArchiveStore = defineStore('archive', () => {
   }
   const fail = (context, error) => {
     if (job.value?.id !== context.id || context.signal.aborted) return
+    if (job.value.state !== 'read-error') report('export_failed', 'collect', 'failed')
     job.value.state = 'read-error'
     job.value.stage = '暂未读取到可保存的内容'
     job.value.error = error?.message || '请稍后重新开始'

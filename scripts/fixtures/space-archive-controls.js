@@ -38,9 +38,15 @@ const home = {
   abstime: 1700000000,
   html: '<div class="f-info">主页里的文字</div><a class="qz_like_btn_v3" data-likecnt="0" data-unikey="http://user.qzone.qq.com/10001/mood/home-post"></a>'
 }
-window.archiveQA = { calls, results: [], tasks: {}, attempts: 0, failBlog: false }
+window.archiveQA = { calls, results: [], tasks: {}, events: [], attempts: 0, failBlog: false }
 window.QzoneAPI = {
   demoMode: true,
+  app: {
+    reportHealth: async (payload) => {
+      window.archiveQA.events.push(structuredClone(payload))
+      return { stored: true }
+    }
+  },
   fetchUserInfo: async () => ({ code: 0, data: { uin: actor, nick: '归档测试' } }),
   getPersonalCard: call('profile', (payload) => ({
     code: 0,

@@ -3469,6 +3469,8 @@ const archiveSpaceContent = async ({ scope, keys, limits = {}, contentOptions })
     rangeLabel:
       rangeLabel + (excludedContent.length ? `；未选择：${excludedContent.join('、')}` : ''),
     sections: chosen,
+    scope,
+    contentOptions: include,
     isCurrent: () => selfUin.value === accountUin
   })
   if (!task) return

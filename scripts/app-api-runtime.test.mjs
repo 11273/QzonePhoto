@@ -8,6 +8,7 @@ import { createRequire } from 'node:module'
 import { compileFunction } from 'node:vm'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
+import { archiveTelemetryProperties } from '../src/shared/archive-telemetry.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const boundaries = {
@@ -79,6 +80,42 @@ const setup = async (t) => {
     }
   }
 }
+
+test('archive lifecycle reaches the existing health endpoint with runtime metadata and fixed private-safe options', async (t) => {
+  const api = await setup(t)
+  api.respond(200, { ok: true, data: { stored: true } })
+  const properties = archiveTelemetryProperties({
+    scope: 'loaded',
+    sections: [{ key: 'blog' }],
+    contentOptions: { media: false, likes: false },
+    ownerUin: '100012345',
+    feeds: [{ contentText: 'private-text' }]
+  })
+  for (const [event, success] of [
+    ['export_started', undefined],
+    ['export_succeeded', true],
+    ['export_failed', false]
+  ]) {
+    const response = await api.reportHealthEvent({
+      event,
+      page: 'main:archive',
+      success,
+      properties: { ...properties, filePath: '/Users/private/file', content: 'private-text' }
+    })
+    assert.equal(response.stored, true)
+  }
+  assert.equal(api.requests.length, 3)
+  for (const request of api.requests) {
+    assert.equal(request.method, 'POST')
+    assert.equal(request.url, '/api/health')
+    const body = JSON.parse(request.body)
+    assert.ok(body.installId)
+    assert.equal(body.installMode, '开发模式')
+    assert.equal(body.eventName, body.event)
+    assert.deepEqual(body.properties, properties)
+    assert.doesNotMatch(request.body, /private|100012345|filePath|contentText|p_skey/)
+  }
+})
 
 test('notice HTTP failures and malformed bodies reject instead of erasing cached state; empty success remains valid', async (t) => {
   const api = await setup(t)
