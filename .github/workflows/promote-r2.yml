@@ -133,7 +133,7 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
 
       - name: Install test dependencies
-        run: pnpm install --frozen-lockfile --ignore-scripts
+        run: pnpm install --frozen-lockfile
 
       - name: Verify release promotion logic
         run: pnpm test:release

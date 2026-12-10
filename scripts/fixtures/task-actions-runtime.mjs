@@ -9,7 +9,8 @@ app
   .then(async () => {
     app.dock?.hide()
     const window = new BrowserWindow({
-      show: false,
+      // Xvfb needs a mapped window for animation frames and transitions.
+      show: process.platform === 'linux',
       width: 1080,
       height: 750,
       webPreferences: {

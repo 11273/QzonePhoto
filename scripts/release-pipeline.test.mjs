@@ -40,12 +40,17 @@ test('R2 workflows install locked dependencies before running the full release s
       new URL(`../.github/workflows/${workflowName}`, import.meta.url),
       'utf8'
     )
-    const installIndex = workflow.indexOf('pnpm install --frozen-lockfile --ignore-scripts')
+    const installIndex = workflow.indexOf('pnpm install --frozen-lockfile')
     const testIndex = workflow.indexOf('pnpm test:release')
 
     assert.notEqual(installIndex, -1, `${workflowName} must install test dependencies`)
     assert.notEqual(testIndex, -1, `${workflowName} must run the release test suite`)
     assert.ok(installIndex < testIndex, `${workflowName} must install dependencies before tests`)
+    assert.doesNotMatch(
+      workflow,
+      /pnpm install[^\n]*--ignore-scripts/,
+      'runtime tests need the pinned FFmpeg and Electron binaries prepared before parallel tests'
+    )
   }
 })
 
