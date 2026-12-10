@@ -8,7 +8,8 @@ overrides:
   form-data: 4.0.6
   js-yaml: ^4.3.2
   postcss: ^8.5.28
-  '@electron/get>undici': ^7.29.1
+  '@electron/get>undici': ^7.30.1
+  axios>follow-redirects: ^1.16.2
 
 importers:
 
@@ -16,7 +17,7 @@ importers:
     dependencies:
       '@electron-toolkit/utils':
         specifier: ^4.0.0
-        version: 4.0.0(electron@43.7.5)
+        version: 4.0.0(electron@43.9.2)
       axios:
         specifier: ^1.18.1
         version: 1.20.0
@@ -53,7 +54,7 @@ importers:
         version: 3.0.1(eslint@9.39.5(jiti@2.7.0))(prettier@3.9.9)
       '@electron-toolkit/preload':
         specifier: ^3.0.1
-        version: 3.0.2(electron@43.7.5)
+        version: 3.0.2(electron@43.9.2)
       '@electron/notarize':
         specifier: ^3.0.1
         version: 3.1.1
@@ -79,8 +80,8 @@ importers:
         specifier: ^3.2.6
         version: 3.4.16
       electron:
-        specifier: ^43.7.5
-        version: 43.7.5
+        specifier: ^43.8.1
+        version: 43.9.2
       electron-builder:
         specifier: ^26.8.2
         version: 26.15.3(electron-builder-squirrel-windows@26.15.3)
@@ -2111,8 +2112,8 @@ packages:
     resolution: {integrity: sha512-bO3y10YikuUwUuDUQRM4KfwNkKhnpVO7IPdbsrejwN9/AABJzzTQ4GeHwyzNSrVO+tEH3/Np255a3sVZpZDjvg==}
     engines: {node: '>=8.0.0'}
 
-  electron@43.7.5:
-    resolution: {integrity: sha512-AR+OLH/8QAwx6Lz6mhaDQhesbjC/Xh2WOiFSI/CDFU6FKX/qJdBg65bEUn+MLvbvIi/LlaRQeLljnUcKb1KS0A==}
+  electron@43.9.2:
+    resolution: {integrity: sha512-0s0xoFMXRjMxIxNauEzpkuViNI5OdFYXBcaEI1pEJ/nDWRIuFafs8ZNBdNcRZYhAo2CCvvVeW6JkKGWsGul2RQ==}
     engines: {node: '>= 22.12.0'}
     hasBin: true
 
@@ -2421,8 +2422,8 @@ packages:
   flatted@3.4.4:
     resolution: {integrity: sha512-5+ybhBZANEJxaH3X5evAFatUxLfEHSr7n6kYJ+1Qd0mUqr4eu9gIf6GDbWHf8RJijHrjjO8G+la14SlL2SeS1Q==}
 
-  follow-redirects@1.16.0:
-    resolution: {integrity: sha512-y5rN/uOsadFT/JfYwhxRS5R7Qce+g3zG97+JrtFZlC9klX/W5hD7iiLzScI4nZqUS7DNUdhPgw4xI8W2LuXlUw==}
+  follow-redirects@1.16.3:
+    resolution: {integrity: sha512-toOSoqN6d51Wjf1aOFJYcoVv1aND9rj/CwjLU0Vz40oDuSpWDayCeKe4JpL5NL0WdFvoOOCI3BRo69HahjbR1A==}
     engines: {node: '>=4.0'}
     peerDependencies:
       debug: '*'
@@ -2714,6 +2715,7 @@ packages:
   image-size@0.5.5:
     resolution: {integrity: sha512-6TDAlDPZxUFCv+fuOkIoXT/V/f3Qbq8e37p+YOiYrUv3v9cc3/6x78VdfPgFVaB9dZYeLUfKgHRebpkm/oP2VQ==}
     engines: {node: '>=0.10.0'}
+    deprecated: Please migrate to image-size@2.x
     hasBin: true
 
   image-size@2.0.4:
@@ -4476,8 +4478,8 @@ packages:
     resolution: {integrity: sha512-R+RODBqp6i2pPflGdq+xIOUkl+RNfGgHwoinecKu/JCuf2uO06cOKoDbI2P7Dn6KcswdKwrczbU6IYJ6K8X+wg==}
     engines: {node: '>=18.17'}
 
-  undici@7.30.0:
-    resolution: {integrity: sha512-dkrQXeHSaoamnItlYbmzG0wFYrM0ZwDxCIg0A7aKjTyyhh9svRzCNFEzV+Vm05/yehjCzjDZ31KXfGEjYSztDQ==}
+  undici@7.30.5:
+    resolution: {integrity: sha512-i3Q7zyqV+qOwVSWUtILr0mXTQt0oUevFobbyCKiQ2MZKgYufbel4+RtdTcfvFt89g0kIaLkTzuYsNZNrUNnwHA==}
     engines: {node: '>=20.18.1'}
 
   unicorn-magic@0.1.0:
@@ -4962,13 +4964,13 @@ snapshots:
       eslint: 9.39.5(jiti@2.7.0)
       globals: 16.5.0
 
-  '@electron-toolkit/preload@3.0.2(electron@43.7.5)':
+  '@electron-toolkit/preload@3.0.2(electron@43.9.2)':
     dependencies:
-      electron: 43.7.5
+      electron: 43.9.2
 
-  '@electron-toolkit/utils@4.0.0(electron@43.7.5)':
+  '@electron-toolkit/utils@4.0.0(electron@43.9.2)':
     dependencies:
-      electron: 43.7.5
+      electron: 43.9.2
 
   '@electron/asar@3.4.1':
     dependencies:
@@ -5005,7 +5007,7 @@ snapshots:
       semver: 7.8.5
       sumchecker: 3.0.1
     optionalDependencies:
-      undici: 7.30.0
+      undici: 7.30.5
     transitivePeerDependencies:
       - supports-color
 
@@ -6146,7 +6148,7 @@ snapshots:
 
   axios@1.20.0:
     dependencies:
-      follow-redirects: 1.16.0
+      follow-redirects: 1.16.3
       form-data: 4.0.6
       https-proxy-agent: 5.0.1
       proxy-from-env: 2.1.0
@@ -6826,7 +6828,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  electron@43.7.5:
+  electron@43.9.2:
     dependencies:
       '@electron-internal/extract-zip': 1.0.5
       '@electron/get': 5.1.0
@@ -7280,7 +7282,7 @@ snapshots:
 
   flatted@3.4.4: {}
 
-  follow-redirects@1.16.0: {}
+  follow-redirects@1.16.3: {}
 
   for-each@0.3.5:
     dependencies:
@@ -9449,7 +9451,7 @@ snapshots:
 
   undici@6.29.0: {}
 
-  undici@7.30.0:
+  undici@7.30.5:
     optional: true
 
   unicorn-magic@0.1.0: {}

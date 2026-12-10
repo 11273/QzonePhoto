@@ -51,7 +51,7 @@
     "@types/fs-extra": "^11.0.4",
     "@vitejs/plugin-vue": "^5.2.1",
     "dompurify": "^3.2.6",
-    "electron": "^43.7.5",
+    "electron": "^43.8.1",
     "electron-builder": "^26.8.2",
     "electron-vite": "^3.0.0",
     "element-plus": "^2.9.6",
