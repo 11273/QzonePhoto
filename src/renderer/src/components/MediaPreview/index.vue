@@ -13,10 +13,10 @@
         aria-modal="true"
         :aria-label="current?.title ? `媒体预览：${current.title}` : '媒体预览'"
         tabindex="-1"
-        @click.self="close"
+        @click.self="closeOnBackdrop"
         @wheel.prevent="handleWheel"
         @pointermove="wakeChrome"
-        @pointerdown="wakeChrome"
+        @pointerdown="onPreviewPointerDown"
         @focusin="wakeChrome"
       >
         <ElFocusTrap
@@ -35,7 +35,7 @@
           <span class="mp-top-progress-bar"></span>
         </div>
 
-        <header class="mp-topbar" @click.stop>
+        <header class="mp-topbar" @click.self="closeOnBackdrop">
           <div class="mp-caption">
             <span class="mp-cap-index">{{ currentIndex + 1 }} / {{ total }}</span>
             <span v-if="current?.title" class="mp-cap-title" :title="current.title">
@@ -156,7 +156,7 @@
         </header>
 
         <!-- 主显示区 -->
-        <div class="mp-stage" @click.self="close">
+        <div class="mp-stage" @click.self="closeOnBackdrop">
           <!-- 左切换 -->
           <button
             v-if="total > 1"
@@ -171,7 +171,7 @@
           </button>
 
           <!-- 当前媒体 -->
-          <div class="mp-content" @click.stop>
+          <div class="mp-content" @click.self="closeOnBackdrop">
             <template v-if="current?.type === 'image'">
               <img
                 :key="`${currentIndex}-img-${reloadNonce}`"
@@ -313,7 +313,7 @@
         </transition>
 
         <!-- 底部工具栏 + 缩略图（独立安全区，不遮挡媒体和导航） -->
-        <div class="mp-bottom" @click.stop>
+        <div class="mp-bottom" @click.self="closeOnBackdrop">
           <!-- 图片工具栏：只在图片项显示 -->
           <div v-if="current?.type === 'image'" class="mp-toolbar" aria-label="图片查看工具">
             <button
@@ -724,6 +724,24 @@ const wakeChrome = () => {
   scheduleChromeIdle()
 }
 
+// 只把同一块空白上的短点击视为关闭，拖动图片后在空白处松手不关闭。
+let backdropPress = null
+const onPreviewPointerDown = (event) => {
+  wakeChrome()
+  backdropPress =
+    event.button === 0 ? { target: event.target, x: event.clientX, y: event.clientY } : null
+}
+const closeOnBackdrop = (event) => {
+  const press = backdropPress
+  backdropPress = null
+  if (
+    press?.target === event.target &&
+    Math.hypot(event.clientX - press.x, event.clientY - press.y) <= 5
+  ) {
+    close()
+  }
+}
+
 // 缩放 / 旋转 / 平移 状态（仅对图片生效，切换 item / 重置时归零）
 const scale = ref(1)
 const rotation = ref(0)
@@ -858,7 +876,10 @@ const showBoundary = (text) => {
   }, 1600)
 }
 
-const close = () => emit('update:visible', false)
+const close = () => {
+  backdropPress = null
+  emit('update:visible', false)
+}
 
 const prev = () => {
   if (currentIndex.value === 0) {
