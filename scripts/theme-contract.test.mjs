@@ -9,6 +9,7 @@ import {
   THEME_CLOCK_CACHE_KEY,
   THEME_CONSOLE_GLOBAL,
   THEME_MANIFEST,
+  THEME_PREVIEW_STORAGE_KEY,
   THEME_REGISTRY,
   THEME_TIME_ZONE,
   applyTheme,
@@ -35,6 +36,44 @@ test('every registered renderer theme implements the complete token contract', (
   for (const theme of Object.values(THEME_REGISTRY)) {
     assert.equal(validateTheme(theme), true, `${theme.id} must be valid`)
     assert.equal('logo' in (theme.assets || {}), false, `${theme.id} must not theme the logo`)
+  }
+})
+
+test('New Year primary actions remain readable in normal, hover and pressed states', () => {
+  const luminance = (hex) => {
+    const channels = hex.match(/[\da-f]{2}/gi).map((value) => parseInt(value, 16) / 255)
+    const linear = channels.map((value) =>
+      value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+    )
+    return linear.reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0)
+  }
+  const tokens = THEME_REGISTRY['new-year-dark'].tokens
+  for (const property of ['brand', 'brandHover', 'brandPressed']) {
+    const values = [luminance(tokens[property]), luminance(tokens.textInverse)].sort(
+      (a, b) => a - b
+    )
+    assert.ok((values[1] + 0.05) / (values[0] + 0.05) >= 4.5, `${property}: primary text contrast`)
+  }
+  for (const semantic of ['info', 'success', 'warning', 'danger', 'privacyBackdrop']) {
+    assert.equal(tokens[semantic], THEME_REGISTRY[DEFAULT_THEME_ID].tokens[semantic], semantic)
+  }
+})
+
+test('New Year decorations are small self-contained vectors without active or remote content', () => {
+  for (const name of [
+    'new-year-plum',
+    'new-year-plum-line',
+    'new-year-window-corner',
+    'new-year-button-flower'
+  ]) {
+    const source = readFileSync(
+      new URL(`../website/assets/holiday/${name}.svg`, import.meta.url),
+      'utf8'
+    )
+    assert.ok(Buffer.byteLength(source) < 4096, `${name}: lightweight asset`)
+    assert.match(source, /<svg[^>]+viewBox=/)
+    assert.doesNotMatch(source, /<(?:script|image|foreignObject|animate\w*|filter)\b/i)
+    assert.doesNotMatch(source, /(?:href|src)\s*=\s*["'](?:https?:|\/\/|data:)/i)
   }
 })
 
@@ -209,6 +248,27 @@ test('desktop and website holiday manifests stay byte-for-byte equivalent as dat
   assert.deepEqual(websiteManifest, JSON.parse(JSON.stringify(THEME_MANIFEST)))
 })
 
+test('the finalized 2027 New Year skin appears only on January 1–3 in Beijing time', () => {
+  const campaign = THEME_MANIFEST.campaigns.find(({ id }) => id === 'new-year-2027')
+  assert.deepEqual(campaign.phases, [
+    {
+      id: 'holiday',
+      start: '2027-01-01T00:00:00+08:00',
+      end: '2027-01-03T23:59:59+08:00'
+    }
+  ])
+  for (const [instant, expected] of [
+    ['2026-12-31T15:59:59.999Z', DEFAULT_THEME_ID],
+    ['2026-12-31T16:00:00.000Z', 'new-year-dark'],
+    ['2026-12-31T08:00:00-08:00', 'new-year-dark'],
+    ['2027-01-03T15:59:59.999Z', 'new-year-dark'],
+    ['2027-01-03T16:00:00.000Z', DEFAULT_THEME_ID],
+    ['2028-01-01T00:00:00+08:00', DEFAULT_THEME_ID]
+  ]) {
+    assert.equal(resolveThemeStateForDate(new Date(instant)).themeId, expected, instant)
+  }
+})
+
 test('an expired manifest fails closed to the default theme', () => {
   const expiredManifest = {
     ...THEME_MANIFEST,
@@ -312,4 +372,85 @@ test('development theme console previews and restores themes without replacing p
   assert.notEqual(root.dataset.themeTimeSource, 'console')
   stop()
   assert.equal(THEME_CONSOLE_GLOBAL in debugTarget, false)
+})
+
+test('a development preview survives reloads in its window and auto clears it', () => {
+  const values = new Map()
+  const sessionStorage = {
+    getItem: (key) => values.get(key) || null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key)
+  }
+  const root = { dataset: {}, classList: { toggle() {} }, style: { setProperty() {} } }
+  const firstWindow = { sessionStorage }
+  const firstStop = startThemeRuntime({ root, debugTarget: firstWindow })
+  firstWindow.QzoneTheme.use('new-year-dark')
+  assert.equal(values.get(THEME_PREVIEW_STORAGE_KEY), 'new-year-dark')
+  firstStop()
+
+  const reloadedWindow = { sessionStorage }
+  const stop = startThemeRuntime({ root, debugTarget: reloadedWindow })
+  assert.equal(root.dataset.theme, 'new-year-dark')
+  assert.equal(reloadedWindow.QzoneTheme.current().source, 'console')
+  reloadedWindow.QzoneTheme.auto()
+  assert.equal(values.has(THEME_PREVIEW_STORAGE_KEY), false)
+  assert.notEqual(reloadedWindow.QzoneTheme.current().source, 'console')
+  stop()
+})
+
+test('production ignores development preview storage and keeps the date policy', () => {
+  const root = { dataset: {}, classList: { toggle() {} }, style: { setProperty() {} } }
+  const savedStorage = globalThis.sessionStorage
+  globalThis.sessionStorage = {
+    getItem() {
+      throw new Error('Production must not read the development preview')
+    }
+  }
+  let stop
+  try {
+    stop = startThemeRuntime({ root })
+    assert.equal(root.dataset.theme, resolveThemeForDate(new Date()))
+    assert.notEqual(root.dataset.themeTimeSource, 'console')
+  } finally {
+    stop?.()
+    if (savedStorage === undefined) delete globalThis.sessionStorage
+    else globalThis.sessionStorage = savedStorage
+  }
+})
+
+test('invalid or unavailable development preview storage safely falls back', () => {
+  const root = { dataset: {}, classList: { toggle() {} }, style: { setProperty() {} } }
+  let removed = false
+  const invalid = {
+    sessionStorage: {
+      getItem: () => 'constructor',
+      removeItem: () => {
+        removed = true
+      }
+    }
+  }
+  const firstStop = startThemeRuntime({ root, debugTarget: invalid })
+  assert.equal(removed, true)
+  assert.notEqual(root.dataset.themeTimeSource, 'console')
+  assert.throws(() => invalid.QzoneTheme.use('constructor'), /未知主题/)
+  firstStop()
+
+  const blocked = {
+    sessionStorage: {
+      getItem() {
+        throw new Error('blocked')
+      },
+      setItem() {
+        throw new Error('blocked')
+      },
+      removeItem() {
+        throw new Error('blocked')
+      }
+    }
+  }
+  const stop = startThemeRuntime({ root, debugTarget: blocked })
+  assert.doesNotThrow(() => blocked.QzoneTheme.use('new-year-dark'))
+  assert.equal(root.dataset.theme, 'new-year-dark')
+  assert.doesNotThrow(() => blocked.QzoneTheme.auto())
+  stop()
 })

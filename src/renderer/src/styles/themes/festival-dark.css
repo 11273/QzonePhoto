@@ -26,15 +26,17 @@
   --festival-decoration: url('../../../../../website/assets/holiday/national-day-lantern.svg');
 }
 
-:root[data-theme='new-year-dark'] {
-  --el-color-primary-rgb: 200, 121, 34;
-  --festival-primary-rgb: 200, 121, 34;
-  --festival-highlight-rgb: 224, 147, 53;
-  --festival-accent-rgb: 240, 207, 131;
-  --festival-shadow-rgb: 11, 31, 54;
-  --festival-pattern: url('../../../../../website/assets/holiday/new-year-fireworks.svg');
-  --festival-decoration: url('../../../../../website/assets/holiday/new-year-fireworks.svg');
-  --festival-decoration-size: 104px;
+:root[data-theme='new-year-dark'][data-theme-family='festival'] {
+  --el-color-primary-rgb: 185, 67, 63;
+  --festival-primary-rgb: 185, 67, 63;
+  --festival-highlight-rgb: 198, 76, 69;
+  --festival-accent-rgb: 230, 161, 139;
+  --festival-shadow-rgb: 78, 29, 35;
+  --new-year-plum-art: url('../../../../../website/assets/holiday/new-year-plum.svg');
+  --new-year-plum: var(--new-year-plum-art);
+  --new-year-plum-line: url('../../../../../website/assets/holiday/new-year-plum-line.svg');
+  --new-year-window-corner: url('../../../../../website/assets/holiday/new-year-window-corner.svg');
+  --new-year-button-flower: url('../../../../../website/assets/holiday/new-year-button-flower.svg');
 }
 
 :root[data-theme='spring-festival-dark'] {
@@ -502,5 +504,261 @@
     background-image: none;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+  }
+}
+
+/* 元旦「朱砂映梅」：装饰留在窗口环境与侧栏空白中，内容卡保持纯净。 */
+:root[data-theme='new-year-dark'] .app-container::before {
+  background:
+    radial-gradient(ellipse at 0 0, rgba(118, 46, 45, 0.12), transparent 54%), var(--theme-canvas);
+  opacity: 1;
+}
+
+:root[data-theme='new-year-dark'] .app-container::after {
+  content: none;
+}
+
+:root[data-theme='new-year-dark'] .custom-title-bar {
+  background:
+    linear-gradient(100deg, rgba(86, 37, 39, 0.32), transparent 44%), var(--theme-surface-overlay);
+  box-shadow: inset 0 1px rgba(var(--festival-highlight-rgb), 0.16);
+}
+
+:root[data-theme='new-year-dark'] .title-bar-center {
+  position: relative;
+}
+
+:root[data-theme='new-year-dark'] .title-bar-center::before,
+:root[data-theme='new-year-dark'] .title-bar-center::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 148px;
+  height: 32px;
+  pointer-events: none;
+  background: var(--new-year-plum-line) center / contain no-repeat;
+  opacity: 0.7;
+  transform: translateY(-50%);
+}
+
+:root[data-theme='new-year-dark'] .title-bar-center::before {
+  right: calc(100% + 22px);
+}
+
+:root[data-theme='new-year-dark'] .title-bar-center::after {
+  left: calc(100% + 22px);
+  width: 100px;
+  transform: translateY(-50%) scaleX(-1);
+}
+
+:root[data-theme='new-year-dark'] .space-sidebar {
+  background:
+    radial-gradient(ellipse at 0 88%, rgba(128, 49, 46, 0.16), transparent 68%),
+    var(--new-year-plum) left -18px bottom -8px / calc(100% + 36px) auto no-repeat,
+    linear-gradient(180deg, rgba(88, 37, 39, 0.18), transparent 72%),
+    var(--theme-canvas);
+}
+
+:root[data-theme='new-year-dark'] .space-sidebar .user-section .user-card {
+  border-color: var(--theme-border);
+  background: var(--theme-surface-soft);
+  box-shadow: inset 0 1px var(--theme-material-highlight);
+}
+
+:root[data-theme='new-year-dark'] .space-sidebar .user-section .user-card::after,
+:root[data-theme='new-year-dark'] .login::before {
+  content: none;
+}
+
+/* 登录页沿用同一幅梅枝窗棂，落在标志下方，二维码与品牌图像不加滤镜。 */
+:root[data-theme='new-year-dark'] .login {
+  background:
+    radial-gradient(ellipse at 14% 80%, rgba(128, 51, 48, 0.14), transparent 54%),
+    var(--theme-canvas);
+}
+
+:root[data-theme='new-year-dark'] .login .login-intro {
+  background: none;
+}
+
+:root[data-theme='new-year-dark'] .login .login-intro::after,
+:root[data-theme='new-year-dark'] .login .login-box .content::after {
+  content: none;
+}
+
+:root[data-theme='new-year-dark'] .login .login-intro::before {
+  content: '';
+  z-index: -1;
+  left: 0;
+  bottom: 0;
+  width: min(100%, 360px);
+  height: auto;
+  aspect-ratio: 288 / 174;
+  border: 0;
+  border-radius: 0;
+  background: var(--new-year-plum-art) center / contain no-repeat;
+  mask-image: radial-gradient(ellipse at 50% 52%, black 30%, transparent 74%);
+  transform: none;
+}
+
+:root[data-theme='new-year-dark'] .login-box .content::before {
+  top: 0;
+  right: 0;
+  width: 28px;
+  height: 28px;
+  background: var(--new-year-window-corner) center / contain no-repeat;
+  opacity: 0.65;
+  transform: scaleX(-1);
+}
+
+/* 相册的照片页与弹窗使用同样的暖灰材质，边角只画在标题内边距中。 */
+:root[data-theme='new-year-dark'] .photo-main > .top-bar {
+  position: relative;
+  background:
+    linear-gradient(110deg, rgba(var(--festival-primary-rgb), 0.055), transparent 68%),
+    var(--theme-surface);
+  border-color: var(--theme-border-subtle);
+}
+
+:root[data-theme='new-year-dark'] .photo-main > .top-bar::before,
+:root[data-theme='new-year-dark'] .photo-main > .top-bar::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 24px;
+  height: 24px;
+  background: var(--new-year-window-corner) center / contain no-repeat;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+:root[data-theme='new-year-dark'] .photo-main > .top-bar::after {
+  right: 0;
+  left: auto;
+  transform: scaleX(-1);
+}
+
+/* 展开的联系人面板与底部 50px 按钮区对齐同一幅底纹，滚动区不截断背景。 */
+:root[data-theme='new-year-dark'] .space-sidebar .drawer-panel::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -1px -1px 0;
+  pointer-events: none;
+  background: var(--new-year-plum) left -18px bottom -58px / calc(100% + 36px) auto no-repeat;
+}
+
+:root[data-theme='new-year-dark'] :where(.content-module-header, .module-header, .date-header) {
+  border-color: var(--theme-border-subtle);
+}
+
+:root[data-theme='new-year-dark'] .el-button--primary:not(.is-plain):not(.is-link):not(.is-text) {
+  box-shadow:
+    inset 0 1px rgba(255, 226, 213, 0.14),
+    0 4px 12px rgba(var(--festival-primary-rgb), 0.13);
+}
+
+/* 花纹只落在主要文字按钮的边角，保留图标与按钮文字的完整空间。 */
+:root[data-theme='new-year-dark']
+  :is(
+    .album-primary-action,
+    .content-module-actions .app-action-button:is(.is-neutral, .is-primary)
+  ):not(.is-icon-only):not(.is-disabled):not(.is-loading) {
+  position: relative;
+  overflow: hidden;
+}
+
+:root[data-theme='new-year-dark']
+  :where(
+    .album-primary-action,
+    .content-module-actions .app-action-button:is(.is-neutral, .is-primary)
+  ):where(:not(.is-icon-only, .is-disabled, .is-loading))::after {
+  content: '';
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  width: 26px;
+  height: 26px;
+  background-color: var(--theme-brand-accent);
+  mask: var(--new-year-button-flower) center / contain no-repeat;
+  opacity: 0.55;
+  pointer-events: none;
+  transform: rotate(-12deg);
+  transition:
+    opacity 160ms ease,
+    transform 180ms ease;
+}
+
+:root[data-theme='new-year-dark'] .album-primary-action.is-primary::after,
+:root[data-theme='new-year-dark'] .content-module-actions .app-action-button.is-primary::after {
+  background-color: var(--theme-text-inverse);
+  opacity: 0.35;
+}
+
+:root[data-theme='new-year-dark']
+  :is(.album-primary-action, .content-module-actions .app-action-button):hover::after {
+  opacity: 0.75;
+  transform: rotate(var(--new-year-flower-hover-angle, 6deg));
+}
+
+@media (max-width: 1050px) {
+  :root[data-theme='new-year-dark'] .title-bar-center::before {
+    width: 112px;
+    right: calc(100% + 16px);
+  }
+
+  :root[data-theme='new-year-dark'] .title-bar-center::after {
+    content: none;
+  }
+}
+
+@media (max-width: 900px) {
+  :root[data-theme='new-year-dark'] .title-bar-center::before {
+    content: none;
+  }
+}
+
+@media (max-height: 680px) and (min-width: 761px) {
+  :root[data-theme='new-year-dark'] .login .login-intro::before {
+    width: min(100%, 260px);
+  }
+}
+
+@media (max-width: 760px) {
+  :root[data-theme='new-year-dark'] .login .login-intro::before {
+    content: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-theme='new-year-dark'][data-theme-family='festival'] {
+    --new-year-plum: none;
+    --new-year-plum-art: none;
+    --new-year-window-corner: none;
+    --new-year-button-flower: none;
+  }
+
+  :root[data-theme='new-year-dark'] .custom-title-bar,
+  :root[data-theme='new-year-dark'] .space-sidebar {
+    background: var(--theme-surface-overlay);
+  }
+
+  :root[data-theme='new-year-dark'] .title-bar-center::before,
+  :root[data-theme='new-year-dark'] .title-bar-center::after,
+  :root[data-theme='new-year-dark'] .album-primary-action::after,
+  :root[data-theme='new-year-dark'] .content-module-actions .app-action-button::after {
+    content: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme='new-year-dark'] {
+    --new-year-flower-hover-angle: -12deg;
+  }
+
+  :root[data-theme='new-year-dark']
+    :is(.album-primary-action, .content-module-actions .app-action-button)::after {
+    transition: none;
   }
 }

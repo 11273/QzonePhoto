@@ -204,47 +204,52 @@ export const THEME_REGISTRY = Object.freeze({
   }),
   'new-year-dark': Object.freeze({
     id: 'new-year-dark',
-    label: '元旦假日',
+    label: '元旦 · 朱砂映梅',
     family: 'festival',
     mode: 'dark',
     tokens: Object.freeze({
       ...QZONE_DARK_TOKENS,
-      canvas: '#10151d',
-      surface: '#181e27',
-      surfaceRaised: '#202936',
-      surfaceOverlay: '#131922',
-      surfaceSoft: 'rgba(255, 255, 255, 0.042)',
-      surfaceHover: 'rgba(255, 255, 255, 0.075)',
-      surfaceActive: 'rgba(255, 255, 255, 0.11)',
-      surfaceDisabled: '#2c3440',
-      borderSubtle: 'rgba(255, 255, 255, 0.075)',
-      border: 'rgba(255, 255, 255, 0.13)',
-      borderStrong: 'rgba(255, 255, 255, 0.22)',
-      materialThin: 'rgba(19, 27, 38, 0.7)',
-      materialRegular: 'rgba(18, 25, 35, 0.84)',
-      materialThick: 'rgba(14, 20, 28, 0.94)',
-      materialBorder: 'rgba(255, 255, 255, 0.14)',
-      materialHighlight: 'rgba(255, 255, 255, 0.078)',
-      brand: '#c87922',
-      brandHover: '#e09335',
-      brandPressed: '#9c5815',
-      brandAccent: '#f0cf83',
-      brandText: '#f9e8bb',
-      brandSoft: 'rgba(214, 151, 54, 0.15)',
-      brandSoftHover: 'rgba(224, 147, 53, 0.22)',
-      brandBorder: 'rgba(240, 207, 131, 0.34)',
-      focus: '#f0cf83',
-      focusRing: 'rgba(240, 207, 131, 0.4)',
-      backdrop: 'rgba(5, 9, 15, 0.78)',
-      shadowBrand: '0 10px 30px rgba(43, 98, 151, 0.24)',
-      privacyIcon: '#f0cf83',
-      privacyText: '#f9e8bb'
+      canvas: '#1a1518',
+      surface: '#251e22',
+      surfaceRaised: '#30262b',
+      surfaceOverlay: '#21191e',
+      surfaceSoft: 'rgba(246, 226, 217, 0.035)',
+      surfaceHover: 'rgba(246, 226, 217, 0.07)',
+      surfaceActive: 'rgba(246, 226, 217, 0.105)',
+      surfaceDisabled: '#3a3035',
+      textPrimary: '#f3edeb',
+      textSecondary: '#ccc1bf',
+      textMuted: '#aa9da2',
+      textSubtle: '#a3959b',
+      textDisabled: '#766b71',
+      borderSubtle: 'rgba(246, 226, 217, 0.075)',
+      border: 'rgba(246, 226, 217, 0.13)',
+      borderStrong: 'rgba(246, 226, 217, 0.23)',
+      materialThin: 'rgba(37, 28, 33, 0.76)',
+      materialRegular: 'rgba(35, 26, 31, 0.88)',
+      materialThick: 'rgba(29, 21, 26, 0.96)',
+      materialBorder: 'rgba(246, 226, 217, 0.14)',
+      materialHighlight: 'rgba(246, 226, 217, 0.065)',
+      brand: '#b9433f',
+      brandHover: '#c64c45',
+      brandPressed: '#9d3535',
+      brandAccent: '#e6a18b',
+      brandText: '#f4c6b5',
+      brandSoft: 'rgba(185, 67, 63, 0.16)',
+      brandSoftHover: 'rgba(198, 76, 69, 0.23)',
+      brandBorder: 'rgba(230, 161, 139, 0.35)',
+      focus: '#e6a18b',
+      focusRing: 'rgba(230, 161, 139, 0.38)',
+      backdrop: 'rgba(12, 7, 10, 0.8)',
+      shadowBrand: '0 5px 16px rgba(140, 44, 42, 0.2)',
+      privacyIcon: '#e6a18b',
+      privacyText: '#f4c6b5'
     }),
     assets: Object.freeze({
-      backgroundTexture: 'new-year-fireworks',
-      decoration: 'new-year-spark'
+      backgroundTexture: 'new-year-plum',
+      decoration: 'new-year-plum-line'
     }),
-    effects: Object.freeze({ patternOpacity: 0.4, decorationOpacity: 0.44 })
+    effects: Object.freeze({ patternOpacity: 0.48, decorationOpacity: 0.86 })
   }),
   'spring-festival-dark': Object.freeze({
     id: 'spring-festival-dark',
@@ -301,6 +306,7 @@ export const THEME_CLOCK_MAX_AGE_MS = 12 * 60 * 60 * 1000
 export const THEME_CLOCK_RESYNC_MS = 10 * 60 * 1000
 export const THEME_TRANSITION_MS = 280
 export const THEME_CONSOLE_GLOBAL = 'QzoneTheme'
+export const THEME_PREVIEW_STORAGE_KEY = 'qzone.theme.preview.v1'
 
 // 向后兼容旧的日期解析入口。新代码应读取共享 manifest 的阶段信息。
 export const SEASONAL_THEME_SCHEDULES = Object.freeze(
@@ -575,6 +581,31 @@ export function startThemeRuntime({
   }
 
   if (debugTarget) {
+    // 仅开发窗口保留预览：登录跳转、刷新和 HMR 后继续显示，正式版不读取此状态。
+    let previewStorage
+    const previewState = (themeId) =>
+      Object.freeze({
+        themeId,
+        campaignId: 'console-preview',
+        phaseId: themeId === DEFAULT_THEME_ID ? 'off' : 'holiday',
+        timezone: THEME_TIME_ZONE
+      })
+    try {
+      previewStorage = debugTarget.sessionStorage
+      const savedThemeId = previewStorage?.getItem(THEME_PREVIEW_STORAGE_KEY)
+      if (Object.hasOwn(THEME_REGISTRY, savedThemeId)) manualState = previewState(savedThemeId)
+      else if (savedThemeId) previewStorage.removeItem(THEME_PREVIEW_STORAGE_KEY)
+    } catch {
+      // 存储受限不影响正常启动或当前窗口手动预览。
+    }
+    const savePreview = (themeId) => {
+      try {
+        if (themeId) previewStorage?.setItem(THEME_PREVIEW_STORAGE_KEY, themeId)
+        else previewStorage?.removeItem(THEME_PREVIEW_STORAGE_KEY)
+      } catch {
+        // 仍允许在当前页面预览。
+      }
+    }
     themeConsole = Object.freeze({
       list() {
         return Object.values(THEME_REGISTRY).map(({ id, label }) => ({ id, label }))
@@ -583,22 +614,19 @@ export function startThemeRuntime({
         return currentState ? { ...currentState } : null
       },
       use(themeId = 'national-day-dark') {
-        if (!THEME_REGISTRY[themeId]) {
+        if (!Object.hasOwn(THEME_REGISTRY, themeId)) {
           throw new TypeError(
             `未知主题“${themeId}”，可用主题：${Object.keys(THEME_REGISTRY).join('、')}`
           )
         }
-        manualState = Object.freeze({
-          themeId,
-          campaignId: 'console-preview',
-          phaseId: themeId === DEFAULT_THEME_ID ? 'off' : 'holiday',
-          timezone: THEME_TIME_ZONE
-        })
+        manualState = previewState(themeId)
+        savePreview(themeId)
         render()
         return themeConsole.current()
       },
       auto() {
         manualState = null
+        savePreview(null)
         render()
         return themeConsole.current()
       }
