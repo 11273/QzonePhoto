@@ -52,11 +52,8 @@
         @focus="scrollSourceIntoView(sourceIndex)"
         @keydown="handleSourceKeydown($event, sourceIndex)"
       >
-        <component :is="src.icon" :size="13" class="fm-source-icon" />
+        <component :is="src.icon" :size="16" class="fm-source-icon" aria-hidden="true" />
         <span class="fm-source-label">{{ src.label }}</span>
-        <span v-if="badgeCount(src.key) > 0" class="fm-source-badge">{{
-          badgeCount(src.key) > 99 ? '99+' : badgeCount(src.key)
-        }}</span>
       </button>
     </nav>
 
@@ -4546,24 +4543,11 @@ defineExpose({ refresh: handleRefresh })
   }
 
   .fm-source-icon {
+    flex: 0 0 16px;
+    width: 16px;
+    height: 16px;
     opacity: 0.85;
   }
-}
-.fm-source-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 5px;
-  margin-left: 2px;
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--theme-text-inverse);
-  background: var(--theme-danger);
-  border-radius: 999px;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
 }
 
 .fm-fav-filters {
