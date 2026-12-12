@@ -1,3 +1,4 @@
+import { memoryDay, recordPeople } from './memory-index.mjs'
 import { escapeArchiveHtml as safe, renderArchiveText } from './feed-archive-text.mjs'
 import { renderArchiveSocial, archiveSocialStyle } from './feed-archive-social.mjs'
 import { renderArchiveDocumentCard } from './archive-document-card.mjs'
@@ -85,6 +86,38 @@ export function renderFeedArchivePage({
     ].filter(([value]) => Number.isFinite(value) && value > 0)
     return `<article class="feed-card" id="feed-${index}" data-section="${safe(record.section || '')}" data-say="${record.kind === 'say'}" data-photos="${photoCount > 0}" data-video="${record.media.some((media) => media.video)}"><header class="feed-header">${avatar(record.avatar, record.author)}<div class="feed-author"><strong>${rich(record.author)}${record.isTop ? '<small class="archive-top">置顶</small>' : ''}</strong><div class="feed-meta"><time${record.publishedAt ? ` datetime="${new Date(record.publishedAt).toISOString()}"` : ''}>${safe(record.time)}</time>${record.deviceName ? `<span>来自 ${rich(record.deviceName)}</span>` : ''}</div></div>${record.type ? `<span class="feed-type">${safe(record.type)}</span>` : ''}</header>${record.actionText ? `<p class="feed-action">${rich(record.actionText)}</p>` : ''}${record.linkCard ? `<aside class="archive-link">${record.linkCard.thumbnail ? `<img src="${record.linkCard.thumbnail}" alt="分享链接的封面" loading="lazy" decoding="async">` : ''}<div><strong>${rich(record.linkCard.title)}</strong>${record.linkCard.description ? `<p>${rich(record.linkCard.description)}</p>` : ''}${record.linkCard.source ? `<p>${rich(record.linkCard.source)}</p>` : ''}${record.linkCard.url ? `<p class="link-address">${safe(record.linkCard.url)}</p>` : ''}</div></aside>` : ''}${record.richContent || record.content ? `<div class="feed-content">${rich(record.richContent || record.content)}</div>` : ''}${pictures ? `<div class="feed-media count-${photoCount}">${pictures}</div>` : ''}${stats.length ? `<footer class="feed-stats" aria-label="归档时的互动统计">${stats.map(([value, label]) => `<span>${label} ${value.toLocaleString('zh-CN')}</span>`).join('')}</footer>` : ''}${renderArchiveSocial({ record, rich, avatar, photoLink })}</article>`
   }
+  const people = new Map()
+  const albums = new Map()
+  let position = 0
+  for (const group of years.values())
+    for (const item of group.records) {
+      position++
+      if (item.groupAlbumRef && ['groupAlbum', 'groupAlbums'].includes(item.section))
+        albums.set(item.groupAlbumRef, { index: position, count: item.media.length })
+    }
+  const indexedCard = (record, index) => {
+    const members = []
+    for (const [id, person] of recordPeople(record)) {
+      if (id === owner.uin) continue
+      if (!people.has(id)) people.set(id, { number: people.size + 1, name: label(person.name) })
+      members.push(people.get(id).number)
+    }
+    const attrs =
+      'data-day="' +
+      memoryDay(record.publishedAt).slice(5) +
+      '" data-people="' +
+      members.join(' ') +
+      '"'
+    const markup = card(record, index).replace('<article ', '<article ' + attrs + ' ')
+    const album = albums.get(record.groupAlbumRef)
+    if (!album || album.index === index) return markup
+    const position = record.groupPhotoPosition
+    const exact = Number.isSafeInteger(position) && position >= 0 && position < album.count
+    return markup.replace(
+      '</article>',
+      `<button type="button" class="album-jump" data-album="${album.index}" data-position="${exact ? position : ''}">${exact ? '查看这次上传' : '查看对应相册'}</button></article>`
+    )
+  }
   let recordIndex = 0
   const excludedContent = excludedArchiveContent(snapshot.contentOptions)
   const timeline =
@@ -94,7 +127,7 @@ export function renderFeedArchivePage({
     [...years]
       .map(
         ([year, group]) =>
-          `<section class="year-group" id="${group.id}" data-year="${safe(year)}"><h2 class="year-heading">${safe(year)}<span>${group.records.length} 条${recordType}</span></h2>${group.records.map((record) => card(record, ++recordIndex)).join('\n')}</section>`
+          `<section class="year-group" id="${group.id}" data-year="${safe(year)}"><h2 class="year-heading">${safe(year)}<span>${group.records.length} 条${recordType}</span></h2>${group.records.map((record) => indexedCard(record, ++recordIndex)).join('\n')}</section>`
       )
       .join('\n')
   const yearsNav = [...years]
@@ -114,7 +147,25 @@ export function renderFeedArchivePage({
         ? '<button type="button" data-section="all" aria-pressed="false">全部内容</button>'
         : '')
     : ''
+  const names = new Map()
+  for (const { name } of people.values()) names.set(name, (names.get(name) || 0) + 1)
+  const options = [...people.values()]
+    .map(
+      ({ name, number }) =>
+        '<option value="' +
+        number +
+        '">' +
+        safe(name) +
+        (names.get(name) > 1 ? ' · ' + number : '') +
+        '</option>'
+    )
+    .join('')
+  const memoryTools = `<div class="memory-tools"><label>那年今日 <select id="memory-month" aria-label="月份"><option value="">全部月份</option>${Array.from({ length: 12 }, (_, i) => '<option value="' + (i + 1) + '">' + (i + 1) + '月</option>').join('')}</select></label>
+    <select id="memory-day" aria-label="日"><option value="">全部日期</option></select>
+    <select id="memory-person" aria-label="按参与人筛选" ${options ? '' : 'hidden'}><option value="">全部参与人</option>${options}</select>
+    <button type="button" id="memory-today">今天</button><button type="button" id="memory-clear">重置</button></div>`
   const sectionNote = (section) => {
+    if (section.key === 'friendShares') return '分享卡片已保存，访问原内容需要联网并拥有相应权限。'
     if (section.key === 'groupFiles') return '仅含文件目录和信息，未下载附件。'
     if (section.key === 'groupAlbums' && section.scope === 'loaded')
       return '仅保存相册列表，未读取册内照片。'
@@ -146,7 +197,7 @@ export function renderFeedArchivePage({
           .join('')}</div></section>`
       : ''
   }<p class="archive-credit">由企鹅相册保存到本地<br>移动时请保留整个归档文件夹</p></aside>
-<main id="feed-list" class="feed-column"><div class="feed-toolbar"><h2>全部动态 <span id="feed-counter">${records.length}</span></h2><label class="archive-search">${icon('search')}<input type="search" id="archive-search" placeholder="${sections.length ? '搜索离线内容' : '搜索动态'}" aria-label="搜索归档内容" autocomplete="off"></label></div>${warnings.length ? `<details class="archive-notice"><summary>归档说明 <span>${warnings.length}</span></summary>${warnings.map((warning) => `<p>${safe(warning)}</p>`).join('')}</details>` : ''}<p class="archive-progress">已保存 ${counts.downloadedPhotos} / ${counts.photos} 张图片${counts.videos ? ` · ${counts.downloadedVideos} / ${counts.videos} 个视频` : ''}${counts.emojis ? ` · ${counts.downloadedEmojis} / ${counts.emojis} 个表情` : ''}</p>${sections.length ? mediaFilters + sectionStatus : ''}${timeline}<p class="archive-empty" id="archive-empty" hidden>没有找到匹配的${recordType}</p><div class="timeline-end"><span></span>${snapshot.complete ? `已显示本次归档的全部${recordType}` : `已显示本次成功读取的${recordType}`}<span></span></div></main><nav class="year-nav" aria-label="按年份查看"><a href="#top" class="year-nav-top">最近</a>${yearsNav}<a href="#top" class="back-top">回到顶部 ↑</a></nav></div>
+<main id="feed-list" class="feed-column"><div class="feed-toolbar"><h2>全部动态 <span id="feed-counter">${records.length}</span></h2><label class="archive-search">${icon('search')}<input type="search" id="archive-search" placeholder="${sections.length ? '搜索离线内容' : '搜索动态'}" aria-label="搜索归档内容" autocomplete="off"></label></div>${memoryTools}${warnings.length ? `<details class="archive-notice"><summary>归档说明 <span>${warnings.length}</span></summary>${warnings.map((warning) => `<p>${safe(warning)}</p>`).join('')}</details>` : ''}<p class="archive-progress">已保存 ${counts.downloadedPhotos} / ${counts.photos} 张图片${counts.videos ? ` · ${counts.downloadedVideos} / ${counts.videos} 个视频` : ''}${counts.emojis ? ` · ${counts.downloadedEmojis} / ${counts.emojis} 个表情` : ''}</p>${sections.length ? mediaFilters + sectionStatus : ''}${timeline}<p class="archive-empty" id="archive-empty" hidden>没有找到匹配的${recordType}</p><div class="timeline-end"><span></span>${snapshot.complete ? `已显示本次归档的全部${recordType}` : `已显示本次成功读取的${recordType}`}<span></span></div></main><nav class="year-nav" aria-label="按年份查看"><a href="#top" class="year-nav-top">最近</a>${yearsNav}<a href="#top" class="back-top">回到顶部 ↑</a></nav></div>
 <dialog id="photo-viewer" class="photo-viewer" aria-label="查看归档照片"><button type="button" class="viewer-close" data-viewer-close aria-label="关闭图片">${icon('close')}</button><button type="button" class="viewer-prev" data-viewer-prev aria-label="上一张">${icon('left')}</button><div class="viewer-body"><img id="viewer-image" alt="归档照片"><div class="viewer-bottom"><span id="viewer-caption"></span><span id="viewer-position"></span><a id="viewer-original" download>保存原图</a></div><div class="viewer-thumbs" aria-label="本条动态的图片" hidden></div></div><button type="button" class="viewer-next" data-viewer-next aria-label="下一张">${icon('right')}</button></dialog></body></html>`
 }
 
@@ -163,13 +214,25 @@ export const feedArchiveScript = `(() => {
   const heading = document.querySelector('.feed-toolbar h2');
   const sectionTabs = [...document.querySelectorAll('button[data-section]')];
   let section = sectionTabs[0]?.dataset.section || 'all';
+  const month = document.querySelector('#memory-month')
+  const day = document.querySelector('#memory-day')
+  const person = document.querySelector('#memory-person')
+  function days(){
+    day.replaceChildren(new Option('全部日期',''))
+    day.disabled=!month.value
+    if(month.value)for(let d=1;d<=new Date(2000, Number(month.value),0).getDate();d++)day.add(new Option(d+'日',String(d)))
+  }
+  days()
   let filter = 'all';
   function apply() {
     const needle = search.value.trim().toLocaleLowerCase();
     let count = 0;
     for (const card of cards) {
       const matches = (section === 'all' || card.dataset.section === section) && (filter === 'all' || card.dataset[filter] === 'true');
-      card.hidden = !matches || (!!needle && !card.textContent.toLocaleLowerCase().includes(needle));
+      const date=(card.dataset.day||'').split('-')
+      const dateMatch=!month.value||(Number(date[0])===Number(month.value)&&(!day.value||Number(date[1])===Number(day.value)))
+      const personMatch=!person.value || (card.dataset.people||'').split(' ').includes(person.value)
+      card.hidden = !dateMatch || !personMatch || !matches || (!!needle && !card.textContent.toLocaleLowerCase().includes(needle));
       if (card.hidden) card.querySelectorAll('video').forEach(video => video.pause());
       if (!card.hidden) count++;
     }
@@ -187,7 +250,7 @@ export const feedArchiveScript = `(() => {
     heading.append(counter);
     const empty = document.querySelector('#archive-empty');
     empty.hidden = count > 0;
-    empty.textContent = !needle && filter === 'all' && sectionLabel
+    empty.textContent = !needle && !person.value && !month.value && filter === 'all' && sectionLabel
       ? '本次没有读取到' + sectionLabel + '的内容'
       : '没有找到匹配的内容';
     document.querySelectorAll('.archive-media-filters [data-filter]').forEach(tab => {
@@ -200,6 +263,25 @@ export const feedArchiveScript = `(() => {
   }
   tabs.forEach(tab => tab.addEventListener('click', () => { filter = tab.dataset.filter; apply(); }));
   search.addEventListener('input', apply);
+  month.onchange=()=>{days();apply()}
+  day.onchange=person.onchange=apply
+  document.querySelector('#memory-today').onclick=()=>{
+    const now=new Date();month.value=String(now.getMonth()+1);days();day.value=String(now.getDate());apply()
+  }
+  function resetFilters(){month.value='';days();person.value='';search.value='';filter='all';apply()}
+  document.querySelector('#memory-clear').onclick=resetFilters
+  document.querySelectorAll('[data-album]').forEach(btn=>btn.onclick=()=>{
+    const target=document.getElementById('feed-'+btn.dataset.album)
+    if (!target) return
+    section=target.dataset.section
+    resetFilters()
+    const grid=target.querySelector('.feed-media')
+    const item=btn.dataset.position!=='' && grid?.children[Number(btn.dataset.position)]
+    const destination=item||target
+    destination.scrollIntoView({block:item?'center':'start'})
+    destination.tabIndex=-1
+    destination.focus({preventScroll:true})
+  })
   sectionTabs.forEach(tab => tab.addEventListener('click', () => { section = tab.dataset.section; filter = 'all'; search.value = ''; apply(); }));
   // Reserve photo space from saved dimensions; old archives can still adapt after local decoding.
   function layoutPhotos(grid) {
@@ -288,6 +370,11 @@ export const feedArchiveScript = `(() => {
 })();`
 
 export const feedArchiveStyle = `
+.memory-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border:1px solid #e0e0e0;border-top:0;padding:8px 16px;background:#fff;color:#60758a;font-size:13px}
+.memory-tools select,.memory-tools button,.album-jump{font:inherit;max-width:150px;padding:4px 8px;cursor:pointer;border:1px solid #dbe5ef;background:#f7faff;border-radius:6px;color:#38698d}
+.feed-media>figure:focus,.feed-card:focus{outline:3px solid #4788cd;outline-offset:3px}
+.memory-tools button:hover,.album-jump:hover{background:#e8f3ff}
+@media print{.memory-tools,.album-jump{display:none}}
 :root{color-scheme:light;--blue:#347caf;--text:#353b40;--muted:#8a9298;--line:#e7e9eb;--cover:#bce3f9;--surface:#fff}*{box-sizing:border-box}html{scroll-padding-top:64px}body{margin:0;color:var(--text);background:#ececec;font:14px/1.65 "Microsoft YaHei","PingFang SC",Arial,sans-serif;overflow-wrap:anywhere}button,input{font:inherit}button,a,input{-webkit-tap-highlight-color:transparent}button{cursor:pointer}button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:4px}a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}svg{display:block;width:20px;height:20px;flex:none}[hidden]{display:none!important}
 .site-bar{height:42px;background:#242424;color:#d9d9d9}.site-bar-inner{width:min(1040px,calc(100% - 40px));height:100%;margin:auto;display:flex;align-items:center;gap:30px}.qzone-logo{display:flex;align-items:center;gap:5px;font-size:19px;color:#eee;white-space:nowrap}.qzone-logo svg{color:#f7c531;width:27px;height:27px}.home-link{color:#ddd;font-size:13px}.offline-badge{display:flex;align-items:center;gap:7px;margin-left:auto;font-size:12px;color:#c5d4db}.offline-badge i{width:6px;height:6px;background:#90b78e;border-radius:50%}
 .space-cover{height:310px;position:relative;overflow:hidden;background:var(--cover)}.cover-sky{position:absolute;width:100%;height:100%;inset:0}.space-cover-inner{width:min(1040px,calc(100% - 40px));height:100%;position:relative;margin:auto}.space-title{padding-top:34px;color:#32638e}.space-title h1{font-size:28px;font-weight:600;line-height:1.45;margin:0 0 4px}.space-title p{font-size:13px;margin:0;color:#5085af}.space-identity{position:absolute;left:0;bottom:22px;display:flex;gap:22px;align-items:center}.space-identity>div{min-width:0}.space-identity strong{font-size:24px;font-weight:500;color:#3e719b}.space-identity p{margin:7px 0 0;color:#5c839f;font-size:13px}.avatar{display:block;width:48px;height:48px;flex:none;overflow:hidden;border-radius:50%;background:#f2f3f4}.avatar>img{display:block;width:100%;height:100%;object-fit:cover}.avatar-placeholder{display:grid;place-items:center;width:100%;height:100%;color:#d4d7da;background:#f6f6f6}.avatar-placeholder>svg{width:76%;height:76%}.owner-avatar{width:116px;height:116px;border-radius:3px;border:5px solid #fff;box-shadow:0 1px 5px #6591ad24}.owner-avatar>img{border-radius:0}.space-nav{background:#ceeafb;border-bottom:1px solid #bcd9eb}.space-nav-inner{width:min(1040px,calc(100% - 40px));margin:auto;display:flex;gap:5px;padding-left:220px}.space-nav button{border:0;background:none;min-width:83px;height:46px;color:#3f5e72;border-bottom:3px solid transparent}.space-nav button:hover{background:#ffffff40}.space-nav button.is-active{color:#22638f;border-bottom-color:#418dc1;background:#ffffff38}

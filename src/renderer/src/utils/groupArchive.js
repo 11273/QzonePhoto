@@ -1,6 +1,7 @@
 import { normalizeArchiveContent } from '../../../shared/archive-content.mjs'
 import { groupAvatarUrl, normalizeQQGroupMembers } from '../../../shared/qq-group.js'
 import { collectArchiveSection, isArchiveReadLimit } from './spaceArchive.js'
+import { uploadBatch } from '../../../shared/album-filters.mjs'
 import { formatBytes } from './formatters.js'
 
 export const groupArchiveSources = (album) => [
@@ -72,6 +73,12 @@ const albumRecord = (album, photos, include, coversOnly) => {
     tid: album.albumId || album.id,
     name: album.name,
     appType: '群相册',
+    groupAlbumRef: album.albumId || album.id,
+    uploaders: [
+      ...new Map(
+        photos.filter((p) => p.owner).map((p) => [p.owner, { uin: p.owner, name: p.ownername }])
+      ).values()
+    ],
     abstime: album.modifytime || photos[0]?.uploadtime,
     actionText: coversOnly ? `共 ${album.total} 项 · 仅保存相册列表` : `已读取 ${photos.length} 项`,
     contentText: [
@@ -104,6 +111,7 @@ const postRecord = (post, include) => {
   return {
     tid: post.id,
     name: post.author || '群成员',
+    groupAlbumRef: post.albumId,
     uin: post.uin,
     abstime: post.time,
     appType: post.interaction ? '与我相关' : '群动态',
@@ -130,7 +138,13 @@ const fileRecord = (item, path) => ({
   name: item.name,
   appType: item.folder ? '文件夹' : '文件',
   abstime: item.time,
-  contentText: [path, !item.folder && formatBytes(item.size), item.owner]
+  contentText: [
+    item.path || path,
+    !item.folder && formatBytes(item.size),
+    item.owner,
+    !item.folder && '下载次数 ' + (item.downloads ?? '未知'),
+    item.expires && '有效期至 ' + photoDate.format(item.expires * 1000)
+  ]
     .filter(Boolean)
     .join(' · ')
 })
@@ -182,6 +196,7 @@ export async function saveGroupArchive({
   if (!task) return
   const sections = []
   const feeds = []
+  const batchStarts = new Map()
   let requested = false
   const beforeRequest = async () => {
     if (requested && delayMs) await new Promise((resolve) => setTimeout(resolve, delayMs))
@@ -312,6 +327,13 @@ export async function saveGroupArchive({
                   )
             if (scope === 'history' && item.total > photos.length)
               warnings.add(`《${item.name}》已读 ${photos.length} / ${item.total} 项`)
+            if (include.media) {
+              const starts = new Map()
+              photos.forEach((photo, index) => {
+                if (photo.batchId && !starts.has(photo.batchId)) starts.set(photo.batchId, index)
+              })
+              batchStarts.set(details.albumId || details.id, starts)
+            }
             append(albumRecord(details, photos, include, scope === 'loaded' && !album))
           }
         } else {
@@ -319,6 +341,9 @@ export async function saveGroupArchive({
             scope === 'loaded' ? loaded : await read(key === 'groupFeeds' ? 'feeds' : 'related')
           for (const post of posts) {
             const record = postRecord(post, include)
+            const batch = key === 'groupFeeds' && uploadBatch(post)
+            const start = batch && batchStarts.get(post.albumId)?.get(batch)
+            if (Number.isInteger(start)) record.groupPhotoPosition = start
             if (include.likes && post.likes > record.likers.length)
               warnings.add('群动态仅返回了部分点赞名单')
             if (

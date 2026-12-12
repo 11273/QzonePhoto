@@ -271,6 +271,20 @@ export const normalizeFeedArchive = (input = {}, now = new Date()) => {
       section: /^[A-Za-z][\w-]{0,39}$/.test(item.archiveSection || '') ? item.archiveSection : '',
       uin: text(item.uin).replace(/^o/, ''),
       postId: text(item.archivePostId || item.tid),
+      ...(input.groupId && item.groupAlbumRef ? { groupAlbumRef: text(item.groupAlbumRef) } : {}),
+      ...(input.groupId &&
+      item.archiveSection === 'groupFeeds' &&
+      Number.isSafeInteger(item.groupPhotoPosition) &&
+      item.groupPhotoPosition >= 0
+        ? { groupPhotoPosition: item.groupPhotoPosition }
+        : {}),
+      ...(input.groupId && Array.isArray(item.uploaders)
+        ? {
+            uploaders: item.uploaders
+              .filter((person) => /^\d{5,12}$/.test(person?.uin))
+              .map((person) => ({ uin: text(person.uin), name: text(person.name) }))
+          }
+        : {}),
       appid: counter(item.appid),
       typeid: counter(item.typeid),
       author,

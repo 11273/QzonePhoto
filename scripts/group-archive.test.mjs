@@ -270,3 +270,18 @@ test('目录首屏全群计数含其他文件夹，末页 next_index 为 0，归
   assert.equal(result.input.complete, true)
   assert.equal(result.input.feeds.length, 2)
 })
+
+test('联合归档只跳到同一相册内可确认的上传批次', async () => {
+  const image = { ...photo, batchId: 'batchB', owner: '20002', id: 'b' }
+  const post = { id: 'post', albumId: album.id, photos: [image], inlineComments: [], likers: [] }
+  const result = await collect({ keys: ['groupAlbums', 'groupFeeds'] }, ({ section }) => {
+    if (section === 'albums') return pages([album])
+    if (section === 'photos') return pages([{ ...photo, batchId: 'batchA' }, image])
+    return pages([post, { ...post, id: 'mix', photos: [image, photo] }])
+  })
+  const snapshot = normalizeFeedArchive(result.input)
+  const { html, json } = buildFeedArchiveFiles(snapshot, {})
+  assert.match(html, /data-position="1">查看这次上传/)
+  assert.match(html, /data-position="">查看对应相册/)
+  assert.doesNotMatch(json, /batchA|batchB/)
+})
