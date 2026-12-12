@@ -1,5 +1,6 @@
 <script>
 import CustomTitleBar from '@renderer/components/CustomTitleBar/index.vue'
+import { defineAsyncComponent } from 'vue'
 import { ElConfigProvider } from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import 'dayjs/locale/zh-cn'
@@ -9,8 +10,10 @@ import { getThemeClock, THEME_TIME_ZONE } from '@renderer/theme/index.mjs'
 export default {
   components: {
     CustomTitleBar,
+    SpringSnow: defineAsyncComponent(() => import('./components/SpringSnow.vue')),
     ElConfigProvider
   },
+  inject: { activeThemeId: { default: null } },
   data() {
     return {
       elementLocale: zhCn,
@@ -28,14 +31,24 @@ export default {
   mounted() {
     this.detachSurfaceLight = attachSurfaceLight(document)
     document.addEventListener('scroll', this.handleContentScroll, true)
+    document.addEventListener('contextmenu', this.guardPrivateImageMenu, true)
     this.maybePlaySeasonalEntry()
   },
   beforeUnmount() {
     this.detachSurfaceLight?.()
     document.removeEventListener('scroll', this.handleContentScroll, true)
+    document.removeEventListener('contextmenu', this.guardPrivateImageMenu, true)
     window.clearTimeout(this.seasonalEntryTimer)
   },
   methods: {
+    guardPrivateImageMenu(event) {
+      if (
+        event.target instanceof HTMLImageElement &&
+        event.target.closest(':has(> .qz-privacy-overlay, > .privacy-overlay)')
+      ) {
+        event.preventDefault()
+      }
+    },
     handleContentScroll(event) {
       const target = event.target
       const scrollTop =
@@ -73,6 +86,7 @@ export default {
   <el-config-provider :locale="elementLocale">
     <div class="app-container" :class="{ 'is-content-scrolled': contentScrolled }">
       <a class="skip-link" href="#main-content">跳到主要内容</a>
+      <SpringSnow v-if="activeThemeId === 'spring-festival-dark'" />
       <div v-if="showSeasonalEntry" class="seasonal-entry-glow" aria-hidden="true"></div>
       <!-- 自定义标题栏 -->
       <CustomTitleBar />

@@ -1,4 +1,7 @@
 const ALLOWED_PROPERTY_KEYS = new Set([
+  'campaign',
+  'action',
+  'count',
   'api',
   'module',
   'source',

@@ -291,6 +291,101 @@ async function runElectronChecks() {
           'document.querySelector(".mp-action-close").click()'
         )
         await window.webContents.executeJavaScript('window.waitForDownloadPreviewClosed()')
+        const nativeClick = async ({ x, y }) => {
+          window.webContents.sendInputEvent({
+            type: 'mouseMove',
+            x: Math.round(x),
+            y: Math.round(y)
+          })
+          window.webContents.sendInputEvent({
+            type: 'mouseDown',
+            x: Math.round(x),
+            y: Math.round(y),
+            button: 'left',
+            clickCount: 1
+          })
+          window.webContents.sendInputEvent({
+            type: 'mouseUp',
+            x: Math.round(x),
+            y: Math.round(y),
+            button: 'left',
+            clickCount: 1
+          })
+          await delay(220)
+        }
+        for (const [width, height] of [
+          [1080, 750],
+          [900, 650]
+        ]) {
+          window.setContentSize(width, height)
+          const initial = await window.webContents.executeJavaScript(
+            'window.openMixedMediaFixture()'
+          )
+          const fixedPoint = { x: initial.arrow.x, y: initial.arrow.y - 15 }
+          await nativeClick(fixedPoint)
+          const video = await window.webContents.executeJavaScript(
+            'window.inspectMixedMediaFixture()'
+          )
+          assert.equal(video.video, true)
+          assert.ok(Math.abs(video.arrow.y - initial.arrow.y) < 1, 'video moved the next arrow')
+          await nativeClick(fixedPoint)
+          const last = await window.webContents.executeJavaScript(
+            'window.inspectMixedMediaFixture()'
+          )
+          assert.equal(last.open, true, 'repeated arrow click dismissed the viewer')
+          assert.equal(last.caption, '3 / 3')
+          await window.webContents.executeJavaScript('window.closeMixedMediaFixture()')
+        }
+        window.setContentSize(1080, 750)
+        const pending = await window.webContents.executeJavaScript(
+          'window.openMixedMediaFixture(true)'
+        )
+        assert.equal(pending.requests, 1, 'opening the last item should prefetch once')
+        await nativeClick(pending.arrow)
+        const waiting = await window.webContents.executeJavaScript(
+          'window.inspectMixedMediaFixture()'
+        )
+        assert.equal(waiting.requests, 1, 'next must share the existing prefetch')
+        assert.equal(waiting.loading, true)
+        await window.webContents.executeJavaScript('window.completeMixedMediaPage()')
+        await delay(150)
+        assert.equal(
+          (await window.webContents.executeJavaScript('window.inspectMixedMediaFixture()')).caption,
+          '4 / 5',
+          'next did not advance to the first newly loaded item'
+        )
+        await window.webContents.executeJavaScript('window.closeMixedMediaFixture()')
+        const retry = await window.webContents.executeJavaScript(
+          'window.openMixedMediaFixture(true)'
+        )
+        await nativeClick(retry.arrow)
+        await window.webContents.executeJavaScript('window.completeMixedMediaPage(true)')
+        await delay(100)
+        const failed = await window.webContents.executeJavaScript(
+          'window.inspectMixedMediaFixture()'
+        )
+        assert.equal(failed.open, true)
+        assert.equal(failed.caption, '3 / 3')
+        assert.equal(failed.loading, false)
+        await nativeClick(failed.arrow)
+        assert.equal(
+          (await window.webContents.executeJavaScript('window.inspectMixedMediaFixture()'))
+            .requests,
+          2,
+          'failed pagination must permit retry'
+        )
+        await window.webContents.executeJavaScript(
+          'window.closeMixedMediaFixture(); window.completeMixedMediaPage()'
+        )
+        await delay(100)
+        assert.equal(
+          (await window.webContents.executeJavaScript('window.inspectMixedMediaFixture()')).open,
+          false,
+          'pending pagination reopened a dismissed viewer'
+        )
+        console.log(
+          'Mixed image/video arrow positions, shared prefetch, retry and close-during-load passed.'
+        )
         window.webContents.debugger.attach('1.3')
         await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {
           features: [{ name: 'prefers-reduced-motion', value: 'reduce' }]

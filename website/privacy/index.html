@@ -16,7 +16,7 @@
     <link rel="icon" href="../assets/icons/app-72.png" />
     <meta name="application-name" content="企鹅相册 · QzonePhoto" />
     <meta name="theme-color" content="#fbfbfd" />
-    <script src="../holiday-theme.js?v=20260929-performance"></script>
+    <script src="../holiday-theme.js?v=20261212-festival"></script>
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="zh_CN" />
     <meta property="og:site_name" content="企鹅相册 · QzonePhoto" />
@@ -37,7 +37,7 @@
       name="twitter:image"
       content="https://qzonephoto.getgit.one/assets/screenshots/album.png"
     />
-    <link rel="stylesheet" href="../styles.css?v=20261008-desktop" />
+    <link rel="stylesheet" href="../styles.css?v=20261212-festival" />
   </head>
   <body data-page="privacy">
     <a class="skip-link" href="#main">跳到主要内容</a>
@@ -72,7 +72,7 @@
             /></svg
           ><span>GitHub</span></a
         >
-        <a class="nav-download" href="../#download"
+        <a class="nav-download" data-holiday-action="download_nav" href="../#download"
           ><svg aria-hidden="true" viewBox="0 0 24 24">
             <path d="M12 3v12m0 0 5-5m-5 5-5-5M5 20h14" /></svg
           >下载</a
@@ -117,6 +117,12 @@
           <p class="eyebrow">安装与使用</p>
           <h2>先把常见的几件事说明白。</h2>
         </div>
+        <details data-faq="usage-statistics">
+          <summary>节日互动会记录什么？</summary>
+          <p>
+            客户端和官网会统计节日界面的展示次数，以及手动放烟花、抽签、拂雪和点击下载等操作的次数。首次自动烟花单独计数。播放标记保存在本机，本季再次打开时可以手动播放。
+          </p>
+        </details>
         <details open data-faq="local-content">
           <summary>应用会上传我的 QQ 空间内容吗？</summary>
           <p>不会。空间内容只在本地展示和下载，官网不会接收照片、视频、动态正文或 Cookie。</p>
@@ -284,7 +290,7 @@
         ]
       }
     </script>
-    <script src="../download-core.js?v=20260725-motion" defer></script>
-    <script src="../main.js?v=20261020-install-help" defer></script>
+    <script src="../download-core.js?v=20261212-festival" defer></script>
+    <script src="../main.js?v=20261212-festival" defer></script>
   </body>
 </html>

@@ -2,6 +2,13 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import {
+  SPRING_WISHES,
+  createSpringFireworks,
+  createSpringWishDraw,
+  createSpringWishInterval
+} from '../website/assets/holiday/spring-effects.mjs'
+import { createSnowMounds } from '../website/assets/holiday/spring-snow.mjs'
+import {
   DEFAULT_THEME_ID,
   FORBIDDEN_THEME_ASSETS,
   REQUIRED_THEME_TOKENS,
@@ -39,7 +46,7 @@ test('every registered renderer theme implements the complete token contract', (
   }
 })
 
-test('New Year primary actions remain readable in normal, hover and pressed states', () => {
+test('Christmas and New Year primary actions remain readable in all three states', () => {
   const luminance = (hex) => {
     const channels = hex.match(/[\da-f]{2}/gi).map((value) => parseInt(value, 16) / 255)
     const linear = channels.map((value) =>
@@ -47,33 +54,213 @@ test('New Year primary actions remain readable in normal, hover and pressed stat
     )
     return linear.reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0)
   }
-  const tokens = THEME_REGISTRY['new-year-dark'].tokens
+  for (const id of ['christmas-dark', 'new-year-dark']) {
+    const { tokens } = THEME_REGISTRY[id]
+    for (const property of ['brand', 'brandHover', 'brandPressed']) {
+      const [dark, light] = [luminance(tokens[property]), luminance(tokens.textInverse)].sort(
+        (a, b) => a - b
+      )
+      assert.ok((light + 0.05) / (dark + 0.05) >= 4.5, `${id} ${property}: primary text contrast`)
+    }
+    for (const semantic of ['info', 'success', 'warning', 'danger', 'privacyBackdrop']) {
+      assert.equal(tokens[semantic], THEME_REGISTRY[DEFAULT_THEME_ID].tokens[semantic], semantic)
+    }
+  }
+})
+
+test('Christmas and New Year artwork uses small, self-contained local vectors', () => {
+  for (const [name, maxBytes] of [
+    ['christmas-tree', 25 * 1024],
+    ['christmas-baubles', 5 * 1024],
+    ['christmas-evergreens', 4096],
+    ['christmas-starlight', 4096],
+    ['new-year-plum', 4096],
+    ['new-year-plum-line', 4096],
+    ['new-year-window-corner', 4096],
+    ['new-year-button-flower', 4096]
+  ]) {
+    const source = readFileSync(
+      new URL(`../website/assets/holiday/${name}.svg`, import.meta.url),
+      'utf8'
+    )
+    assert.ok(Buffer.byteLength(source) < maxBytes, `${name}: lightweight asset`)
+    assert.match(source, /<svg[^>]+viewBox=/)
+    assert.doesNotMatch(source, /<(?:script|image|foreignObject|animate\w*|filter)\b/i)
+    assert.doesNotMatch(source, /(?:href|src)\s*=\s*["'](?:https?:|\/\/|data:)/i)
+  }
+})
+
+test('Spring Festival uses bounded local vectors and preserves functional status colors', () => {
+  for (const [name, maxBytes] of [
+    ['lantern', 8 * 1024],
+    ['snowflake', 8 * 1024],
+    ['chun', 8 * 1024],
+    ['knot', 8 * 1024],
+    ['snowcap', 1024],
+    ['snowbank', 1024],
+    ['snowdrift', 1024],
+    ['snowmelt', 1024],
+    ['star-snow', 2048],
+    ['title-etch', 1024],
+    ['fireworks', 48 * 1024]
+  ]) {
+    const source = readFileSync(
+      new URL(`../website/assets/holiday/spring-festival-${name}.svg`, import.meta.url),
+      'utf8'
+    )
+    assert.ok(Buffer.byteLength(source) < maxBytes, `${name}: bounded local asset`)
+    assert.match(source, /<svg[^>]+viewBox=/)
+    assert.doesNotMatch(source, /<(?:script|image|foreignObject|animate\w*|filter)\b/i)
+    assert.doesNotMatch(source, /(?:href|src)\s*=\s*["'](?:https?:|\/\/|data:)/i)
+  }
+  const tokens = THEME_REGISTRY['spring-festival-dark'].tokens
+  for (const semantic of ['info', 'success', 'warning', 'danger', 'privacyBackdrop']) {
+    assert.equal(tokens[semantic], THEME_REGISTRY[DEFAULT_THEME_ID].tokens[semantic], semantic)
+  }
+  const luminance = (hex) =>
+    hex
+      .match(/[\da-f]{2}/gi)
+      .map((value) => parseInt(value, 16) / 255)
+      .map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
+      .reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0)
   for (const property of ['brand', 'brandHover', 'brandPressed']) {
     const values = [luminance(tokens[property]), luminance(tokens.textInverse)].sort(
       (a, b) => a - b
     )
     assert.ok((values[1] + 0.05) / (values[0] + 0.05) >= 4.5, `${property}: primary text contrast`)
   }
-  for (const semantic of ['info', 'success', 'warning', 'danger', 'privacyBackdrop']) {
-    assert.equal(tokens[semantic], THEME_REGISTRY[DEFAULT_THEME_ID].tokens[semantic], semantic)
+})
+
+test('Spring snow stays stable across refreshes and seasonal controls follow actual theme changes', () => {
+  const root = { dataset: {}, classList: { toggle() {} }, style: { setProperty() {} } }
+  const debugTarget = {}
+  const seen = []
+  const stop = startThemeRuntime({ root, debugTarget, onThemeChange: (id) => seen.push(id) })
+  try {
+    debugTarget.QzoneTheme.use(DEFAULT_THEME_ID)
+    seen.length = 0
+    debugTarget.QzoneTheme.use('spring-festival-dark')
+    const snow = root.dataset.springSnow
+    assert.match(snow, /^[012]$/)
+    debugTarget.QzoneTheme.use('spring-festival-dark')
+    assert.equal(root.dataset.springSnow, snow)
+    debugTarget.QzoneTheme.use('new-year-dark')
+    assert.equal(root.dataset.springSnow, undefined)
+    assert.deepEqual(seen, ['spring-festival-dark', 'new-year-dark'])
+  } finally {
+    stop()
   }
 })
 
-test('New Year decorations are small self-contained vectors without active or remote content', () => {
-  for (const name of [
-    'new-year-plum',
-    'new-year-plum-line',
-    'new-year-window-corner',
-    'new-year-button-flower'
+test('snow alternates between scattered, broken and broad banks within the usable rim', () => {
+  for (const [place, width] of [
+    ['profile', 104],
+    ['cover', 164],
+    ['feed', 354],
+    ['feed', 768],
+    ['product', 652]
   ]) {
-    const source = readFileSync(
-      new URL(`../website/assets/holiday/${name}.svg`, import.meta.url),
-      'utf8'
+    const initialFormations = new Set()
+    for (const seed of [0, 1, 2]) {
+      const next = createSnowMounds(place, seed)
+      let previous
+      for (let i = 0; i < 20; i++) {
+        const { life, delay, pieces } = next(width)
+        assert.ok(life >= 26 && life <= 49)
+        assert.ok(i === 0 ? delay < 0 && delay > -life : delay === 0)
+        let covered = 0
+        let end = 0
+        let banks = 0
+        for (const piece of pieces) {
+          const right = piece.start + piece.width
+          assert.ok(piece.start >= 0 && right <= 1 + 1e-9 && right > end)
+          assert.ok(piece.height > 0 && piece.height <= 17)
+          const center = piece.start + piece.width / 2
+          if (piece.melt) {
+            const meltX = (piece.start + piece.width * piece.melt.at) * width
+            assert.ok(piece.height >= 7 && meltX > 24 && width - meltX > 24)
+            assert.ok(piece.melt.depth > 0 && piece.melt.depth <= Math.min(12, piece.height * 0.95))
+          }
+          // Even the outermost segment cannot carry a deep overhang at a rounded end.
+          assert.ok(piece.height <= 3 + Math.min(center, 1 - center) * width * 0.22)
+          if (!banks || piece.start > end + 1e-9) banks++
+          covered += right - Math.max(end, piece.start)
+          end = right
+        }
+        const mode = covered < 0.4 ? 'scattered' : covered < 0.8 ? 'broken' : 'broad'
+        const [min, max] = { scattered: [0.18, 0.34], broken: [0.44, 0.72], broad: [0.91, 1] }[mode]
+        assert.ok(covered >= min - 1e-9 && covered <= max + 1e-9)
+        assert.notEqual(mode, previous)
+        if (width > 600) {
+          if (mode === 'broad') {
+            assert.equal(banks, 1)
+            assert.ok(pieces.length >= 8)
+            assert.ok(pieces.some((piece) => piece.melt))
+          } else {
+            assert.ok(banks >= 2)
+          }
+        }
+        previous = mode
+        if (i === 0) initialFormations.add(mode)
+      }
+    }
+    assert.equal(initialFormations.size, 3)
+  }
+  assert.deepEqual(createSnowMounds('star', 0)(80).pieces, [])
+})
+
+test('Spring fortunes draw without replacement, including across deck boundaries', () => {
+  const draw = createSpringWishDraw()
+  let previous
+  for (let round = 0; round < 4; round++) {
+    const wishes = Array.from({ length: SPRING_WISHES.length }, draw)
+    assert.deepEqual(new Set(wishes), new Set(SPRING_WISHES))
+    assert.equal(new Set(wishes).size, wishes.length)
+    assert.ok(wishes.some((wish) => [...wish].length === 4))
+    const letters = wishes.filter((wish) => wish.includes('\n'))
+    assert.ok(letters.length >= 20)
+    assert.ok(letters.every((wish) => wish.split('\n').every((line) => [...line].length <= 14)))
+    assert.notEqual(wishes[0], previous)
+    previous = wishes.at(-1)
+  }
+})
+
+test('each surprise arrives after three to five launches', () => {
+  const shouldWish = createSpringWishInterval()
+  const draw = createSpringWishDraw()
+  const automatic = new Set()
+  for (const wish of SPRING_WISHES.filter((text) => text.includes('\n'))) {
+    const letter = draw(true)
+    assert.ok(letter.includes('\n'))
+    assert.ok(!automatic.has(letter), wish)
+    automatic.add(letter)
+  }
+  for (let round = 0; round < 80; round++) {
+    const three = [draw(), draw(), draw()]
+    assert.equal(three.filter((wish) => wish.includes('\n')).length, 1)
+    let count = 1
+    while (!shouldWish() && count <= 5) count++
+    assert.ok(count >= 3 && count <= 5)
+  }
+})
+
+test('a Spring firework show stays bounded with distinct colors, shapes and screen lanes', () => {
+  for (let i = 0; i < 24; i++) {
+    const show = createSpringFireworks()
+    assert.ok(show.length >= 2 && show.length <= 5)
+    assert.equal(new Set(show.map((burst) => burst.tone)).size, show.length)
+    assert.ok(new Set(show.map((burst) => burst.shape)).size >= 2)
+    assert.equal(
+      new Set(show.map((b) => Math.floor(b.style['--burst-x'] * show.length))).size,
+      show.length
     )
-    assert.ok(Buffer.byteLength(source) < 4096, `${name}: lightweight asset`)
-    assert.match(source, /<svg[^>]+viewBox=/)
-    assert.doesNotMatch(source, /<(?:script|image|foreignObject|animate\w*|filter)\b/i)
-    assert.doesNotMatch(source, /(?:href|src)\s*=\s*["'](?:https?:|\/\/|data:)/i)
+    for (const burst of show) {
+      assert.ok(burst.end > 0 && burst.end < 3300)
+      assert.ok(burst.style['--burst-y'] >= 0 && burst.style['--burst-y'] < 1)
+      for (const path of [burst.trails, burst.tips, burst.embers]) {
+        assert.match(path, /^M[\d .MQl-]+$/)
+      }
+    }
   }
 })
 
@@ -248,6 +435,25 @@ test('desktop and website holiday manifests stay byte-for-byte equivalent as dat
   assert.deepEqual(websiteManifest, JSON.parse(JSON.stringify(THEME_MANIFEST)))
 })
 
+test('Christmas Eve and Christmas Day share one skin on both sides of Beijing midnight', () => {
+  for (const [instant, expected] of [
+    ['2026-12-23T15:59:59.999Z', DEFAULT_THEME_ID],
+    ['2026-12-23T16:00:00.000Z', 'christmas-dark'],
+    ['2026-12-24T15:59:59.999Z', 'christmas-dark'],
+    ['2026-12-24T16:00:00.000Z', 'christmas-dark'],
+    ['2026-12-25T15:59:59.999Z', 'christmas-dark'],
+    ['2026-12-25T16:00:00.000Z', DEFAULT_THEME_ID]
+  ]) {
+    for (const target of ['desktop', 'website']) {
+      assert.equal(
+        resolveThemeStateForDate(new Date(instant), THEME_MANIFEST, target).themeId,
+        expected,
+        instant
+      )
+    }
+  }
+})
+
 test('the finalized 2027 New Year skin appears only on January 1–3 in Beijing time', () => {
   const campaign = THEME_MANIFEST.campaigns.find(({ id }) => id === 'new-year-2027')
   assert.deepEqual(campaign.phases, [
@@ -264,6 +470,18 @@ test('the finalized 2027 New Year skin appears only on January 1–3 in Beijing 
     ['2027-01-03T15:59:59.999Z', 'new-year-dark'],
     ['2027-01-03T16:00:00.000Z', DEFAULT_THEME_ID],
     ['2028-01-01T00:00:00+08:00', DEFAULT_THEME_ID]
+  ]) {
+    assert.equal(resolveThemeStateForDate(new Date(instant)).themeId, expected, instant)
+  }
+})
+
+test('the 2027 Spring Festival window covers Little New Year through Lantern Festival', () => {
+  for (const [instant, expected] of [
+    ['2027-01-29T15:59:59.999Z', DEFAULT_THEME_ID],
+    ['2027-01-29T16:00:00.000Z', 'spring-festival-dark'],
+    ['2027-02-06T00:00:00+08:00', 'spring-festival-dark'],
+    ['2027-02-20T15:59:59.999Z', 'spring-festival-dark'],
+    ['2027-02-20T16:00:00.000Z', DEFAULT_THEME_ID]
   ]) {
     assert.equal(resolveThemeStateForDate(new Date(instant)).themeId, expected, instant)
   }
@@ -354,7 +572,7 @@ test('development theme console previews and restores themes without replacing p
 
   assert.deepEqual(
     themeConsole.list().map(({ id }) => id),
-    ['qzone-dark', 'national-day-dark', 'new-year-dark', 'spring-festival-dark']
+    ['qzone-dark', 'national-day-dark', 'christmas-dark', 'new-year-dark', 'spring-festival-dark']
   )
   themeConsole.use('national-day-dark')
   assert.equal(root.dataset.theme, 'national-day-dark')

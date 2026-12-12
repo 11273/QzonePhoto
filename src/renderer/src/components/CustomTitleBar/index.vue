@@ -154,6 +154,7 @@
         </div>
         <span v-if="appDescription" class="app-title">{{ appDescription }}</span>
       </button>
+      <SpringFestivalSeal v-if="activeThemeId === 'spring-festival-dark'" />
     </div>
 
     <!-- 右侧区域 -->
@@ -348,7 +349,17 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, nextTick, watch, onMounted, onUnmounted } from 'vue'
+import {
+  ref,
+  reactive,
+  computed,
+  defineAsyncComponent,
+  inject,
+  nextTick,
+  watch,
+  onMounted,
+  onUnmounted
+} from 'vue'
 import {
   Close,
   CloseBold,
@@ -378,6 +389,7 @@ import ProgressBar from '@renderer/components/ProgressBar/index.vue'
 import { formatBytes } from '@renderer/utils/formatters'
 import { copyToClipboard } from '@renderer/utils'
 import { getUpdateCheckFeedback } from './update-check-feedback'
+import { reportFeatureAction } from '@renderer/utils/feature-telemetry'
 
 // 主进程最多依次等待 R2、GitHub 各 4 秒；多留一点事件派发余量，避免
 // 正常的双源失败结果刚返回时标题栏先误报“检查较慢”。
@@ -392,6 +404,8 @@ const formatVersion = (version) => {
 // 应用状态
 const isMac = ref(isMacPlatform())
 const appVersion = ref('')
+const SpringFestivalSeal = defineAsyncComponent(() => import('./SpringFestivalSeal.vue'))
+const activeThemeId = inject('activeThemeId', null)
 const appHomepage = ref(APP_HOMEPAGE)
 const appDescription = ref(APP_DESCRIPTION)
 const runtimeInfo = ref({})
@@ -428,6 +442,7 @@ const privacyPress = createPressGesture({
   hold: () => {
     try {
       privacyStore.toggleRememberPrivacyMode()
+      reportFeatureAction('privacy_remember_toggle')
       ElMessage.success(
         privacyStore.rememberPrivacyMode
           ? `已记住${privacyStore.privacyMode ? '隐私' : '公开'}模式，下次启动保持此状态`

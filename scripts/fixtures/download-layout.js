@@ -11,11 +11,15 @@ import '@renderer/styles/app-dialog.scss'
 import '@renderer/styles/interaction-polish.css'
 import '@renderer/styles/download-batch.css'
 import '@renderer/styles/themes/qzone-dark.css'
+import '@renderer/styles/themes/festival-dark.css'
+import '@renderer/styles/themes/spring-festival-dark.css'
 import '@renderer/styles/element-theme.css'
 import '@renderer/styles/ui-refinement.css'
+import { applyTheme } from '@renderer/theme/index.mjs'
 import DownloadManager from '@renderer/components/DownloadManager/index.vue'
 import UploadDialog from '@renderer/components/UploadDialog/index.vue'
 import UploadManager from '@renderer/components/UploadManager/index.vue'
+import MediaPreview from '@renderer/components/MediaPreview/index.vue'
 
 // No real IPC, login, network transfers, files or persistent account data are used.
 const noop = async () => {}
@@ -217,6 +221,31 @@ window.QzoneAPI = {
 sessionStorage.setItem('global-privacy-mode', 'false')
 const managerOpen = ref(true)
 const rateMode = ref(new URLSearchParams(location.search).get('mode') || 'download')
+const mediaPreviewOpen = ref(false)
+const mediaPreviewItems = ref([])
+const mediaPreviewIndex = ref(0)
+const mediaPreviewHasMore = ref(false)
+let mediaPageRequests = 0
+let completeMediaPage = null
+const loadMediaPage = () => {
+  mediaPageRequests++
+  // 与真实相册相同：有请求正在进行时，分页锁会拒绝重复请求。
+  if (completeMediaPage) return
+  return new Promise((resolve, reject) => {
+    completeMediaPage = (fail) => {
+      completeMediaPage = null
+      if (fail) reject(new Error('分页暂时失败'))
+      else {
+        mediaPreviewItems.value.push(
+          { type: 'image', src: imageSource, thumb: imageSource, title: '第四项' },
+          { type: 'image', src: imageSource, thumb: imageSource, title: '第五项' }
+        )
+        mediaPreviewHasMore.value = false
+        resolve()
+      }
+    }
+  })
+}
 window.isDownloadFixtureOpen = () => managerOpen.value
 createApp({
   render: () =>
@@ -224,7 +253,7 @@ createApp({
       ElConfigProvider,
       { locale: zhCn },
       {
-        default: () =>
+        default: () => [
           h(
             rateMode.value === 'upload'
               ? UploadDialog
@@ -240,7 +269,19 @@ createApp({
                 managerOpen.value = value
               }
             }
-          )
+          ),
+          h(MediaPreview, {
+            visible: mediaPreviewOpen.value,
+            items: mediaPreviewItems.value,
+            initialIndex: mediaPreviewIndex.value,
+            hasMore: mediaPreviewHasMore.value,
+            prefetchThreshold: 1,
+            loadMore: loadMediaPage,
+            'onUpdate:visible': (value) => {
+              mediaPreviewOpen.value = value
+            }
+          })
+        ]
       }
     )
 })
@@ -600,6 +641,49 @@ window.playDownloadFixtureVideo = async () => {
 window.waitForDownloadPreviewClosed = () =>
   waitFor(() => !document.querySelector('.media-preview-mask'), 'preview did not close')
 
+window.openMixedMediaFixture = async (paging = false) => {
+  ensure(!mediaPreviewOpen.value, 'previous media fixture is still open')
+  mediaPageRequests = 0
+  completeMediaPage = null
+  mediaPreviewItems.value = [
+    { type: 'image', src: imageSource, thumb: imageSource, title: '第一项' },
+    { type: 'video', src: videoSource, thumb: imageSource, title: '第二项' },
+    { type: 'image', src: imageSource, thumb: imageSource, title: '第三项' }
+  ]
+  mediaPreviewHasMore.value = paging
+  mediaPreviewIndex.value = paging ? 2 : 0
+  mediaPreviewOpen.value = true
+  await waitFor(
+    () => document.querySelector('.mp-img')?.naturalWidth > 0,
+    'mixed-media fixture did not open'
+  )
+  await sleep(300)
+  return window.inspectMixedMediaFixture()
+}
+
+window.inspectMixedMediaFixture = () => {
+  const arrow = document.querySelector('.mp-nav-right')?.getBoundingClientRect()
+  return {
+    open: mediaPreviewOpen.value,
+    caption: document.querySelector('.mp-cap-index')?.textContent.trim(),
+    requests: mediaPageRequests,
+    loading: document.querySelector('.mp-nav-right')?.disabled,
+    video: !!document.querySelector('.mp-video'),
+    arrow: arrow ? { x: arrow.x + arrow.width / 2, y: arrow.y + arrow.height / 2 } : null
+  }
+}
+
+window.completeMixedMediaPage = (fail = false) => {
+  ensure(completeMediaPage, 'no deferred media page to complete')
+  completeMediaPage(fail)
+}
+
+window.closeMixedMediaFixture = async () => {
+  mediaPreviewOpen.value = false
+  await window.waitForDownloadPreviewClosed()
+  await sleep(200)
+}
+
 window.exerciseDownloadBackupRows = async () => {
   for (const index of [7, 8, 9]) {
     const updated = {
@@ -941,6 +1025,40 @@ window.exerciseUploadSubmission = async () => {
   }
 }
 
+function checkTransferDialogEdges(dialog) {
+  const header = dialog.querySelector(':scope > .el-dialog__header')
+  const body = dialog.querySelector(':scope > .el-dialog__body')
+  const toolbar = body.querySelector(':scope > :is(.ud-toolbar, .header-actions)')
+  const near = (a, b) => Math.abs(a - b) <= 1
+  const originalTheme = document.documentElement.dataset.theme
+  try {
+    for (const theme of [originalTheme, 'new-year-dark', 'spring-festival-dark']) {
+      applyTheme(theme)
+      ensure(
+        near(
+          header.getBoundingClientRect().top,
+          dialog.getBoundingClientRect().top + dialog.clientTop
+        ),
+        `${theme}: gap above dialog header`
+      )
+      for (const [section, parent] of [
+        [header, dialog],
+        [body, dialog],
+        [toolbar, body]
+      ]) {
+        const bounds = section.getBoundingClientRect()
+        const left = parent.getBoundingClientRect().left + parent.clientLeft
+        ensure(
+          near(bounds.left, left) && near(bounds.right, left + parent.clientWidth),
+          `${theme}: inset edges on ${section.className}`
+        )
+      }
+    }
+  } finally {
+    applyTheme(originalTheme)
+  }
+}
+
 window.exerciseTransferLimitSettings = async () => {
   const mode = rateMode.value
   const direction = mode === 'download' ? 'download' : 'upload'
@@ -951,7 +1069,9 @@ window.exerciseTransferLimitSettings = async () => {
         ? '.upload-settings-trigger'
         : '[title="调整全部上传任务的速度上限"]'
   await waitFor(() => document.querySelector(selector), 'settings entry missing')
-  document.querySelector(selector).click()
+  const trigger = document.querySelector(selector)
+  checkTransferDialogEdges(trigger.closest('.el-dialog'))
+  trigger.click()
   const limitSelector = `select[aria-label="${direction === 'download' ? '下载' : '上传'}限速"]`
   await waitFor(
     () => document.querySelector(limitSelector) && !document.querySelector(limitSelector).disabled,

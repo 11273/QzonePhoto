@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 218 154" fill="none">
+  <title>松林与红色玻璃挂饰</title>
+  <metadata>
+    Adapted from christmas-ball and christmas-tree, Tabler Icons v3.34.1.
+    Copyright (c) 2020-2024 Paweł Kuna. MIT License.
+    Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+  </metadata>
+  <defs>
+    <linearGradient id="pine" x1=".12" y1=".05" x2=".86" y2=".95" gradientUnits="objectBoundingBox">
+      <stop stop-color="#6b977e"/><stop offset=".44" stop-color="#315f50"/><stop offset="1" stop-color="#14372e"/>
+    </linearGradient>
+    <linearGradient id="berry" x2=".95" y2=".8" gradientUnits="objectBoundingBox">
+      <stop stop-color="#d98276"/><stop offset=".4" stop-color="#b74d49"/><stop offset="1" stop-color="#83353c"/>
+    </linearGradient>
+    <clipPath id="glass"><circle cx="147" cy="101" r="40"/></clipPath>
+    <path id="fir" d="M15 19v1a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2v-1zm-10-1c-.89 0-1.337-1.077-.707-1.707l2.855-2.857-1.464-.487a1 1 0 0 1-.472-1.565l.08-.091 3.019-3.02-.758-.379a1 1 0 0 1-.343-1.507l.083-.094 4-4a1 1 0 0 1 1.414 0l4 4a1 1 0 0 1-.26 1.601l-.759.379 3.02 3.02a1 1 0 0 1-.279 1.61l-.113.046-1.465.487 2.856 2.857c.603.602.22 1.614-.593 1.701l-.114.006z"/>
+    <path id="glint" d="M0-5 .95-1 5 0 .95 1 0 5-.95 1-5 0-.95-1Z"/>
+  </defs>
+  <!-- Fine suspension threads share the top edge of the surrounding surface. -->
+  <g stroke="#bd9e70" stroke-linecap="round">
+    <path d="M40 0v34m34-34v33m73-33v47" stroke-width="1"/>
+    <path d="M15 1c34 11 60 9 94 3s67-6 96 1" opacity=".43" stroke-width=".7"/>
+  </g>
+  <path d="m40 32 2.4 6.4 6.6 2.3-6.6 2.4-2.4 7-2.4-7-6.6-2.4 6.6-2.3Z" fill="#d1af79"/>
+  <g transform="translate(42.2 25) scale(2.65)" stroke="#edcb95" stroke-linejoin="round">
+    <path d="M12 13m-8 0a8 8 0 1 0 16 0a8 8 0 1 0-16 0" fill="url(#berry)" stroke-width=".34"/>
+    <path d="M11 5l1-2 1 2" stroke-width=".5"/>
+    <path d="M4.512 10.161c2.496-1.105 4.992-.825 7.488.839c2.627 1.752 5.255 1.97 7.882.653M4.315 15.252c2.561-1.21 5.123-.96 7.685.748c2.293 1.528 4.585 1.889 6.878 1.081" stroke-width=".48"/>
+    <path d="M4.2 12.5c6-2.4 9.2 4.5 15.5 1.8" stroke-width=".5" stroke-dasharray=".6 .9"/>
+    <path d="M8.1 7.4c.7-.45 1.4-.73 2.1-.92" stroke="#ffe6cf" stroke-width=".7" stroke-linecap="round"/>
+  </g>
+  <path d="M143 55v-5a4 4 0 0 1 8 0v5" stroke="#c6a775" stroke-width="1.5"/>
+  <path d="M140 54h14l1.8 7.6-4.3-.8-4.5.9-4.5-.9-4.3.8z" fill="#c7a474" stroke="#ead2a3" stroke-width=".8"/>
+  <circle cx="147" cy="101" r="40.6" fill="url(#pine)" stroke="#d1b078" stroke-width="1.3"/>
+  <g clip-path="url(#glass)">
+    <path d="M101 115q24-22 49-11t46-5v46h-95" fill="#719482"/>
+    <path d="M99 122q18-2 38-14t57-7v42H99" fill="#e7ddbb"/>
+    <path d="M105 126q19-10 36-9t51-9v38h-90" fill="#345e50"/>
+    <g fill="#1e493d">
+      <use href="#fir" transform="translate(106 88) scale(.8 1.12)"/>
+      <use href="#fir" transform="translate(119 100) scale(.47 .65)"/>
+      <use href="#fir" transform="translate(158 90) scale(.6 .94)"/>
+      <use href="#fir" transform="translate(173 76) scale(.8 1.33)"/>
+    </g>
+    <path d="M109 125q19-10 42-4t44-7v27h-86" fill="#214637"/>
+    <path d="M109 125q19-10 42-4t44-7" stroke="#d8bd87" stroke-width=".95"/>
+    <g fill="#f3deb0"><use href="#glint" transform="translate(150 78) scale(.81)"/><circle cx="137" cy="88" r="1"/><circle cx="161" cy="89" r=".8"/><circle cx="133" cy="77" r=".65"/></g>
+    <path d="M116 86a35 35 0 0 1 15-15" stroke="#f4e7cb" stroke-opacity=".77" stroke-width="1.8" stroke-linecap="round"/>
+  </g>
+  <g fill="#bd985e"><use href="#glint" transform="translate(98 103) scale(.8)"/><use href="#glint" transform="translate(187 41) scale(.64)"/><circle cx="56" cy="101" r="1.3"/><circle cx="197" cy="58" r="1.15"/></g>
+</svg>

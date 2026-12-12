@@ -46,15 +46,15 @@ $app-dialog-classes: '.upload-manager-dialog, .download-manager-dialog';
     inset 0 1px 0 var(--theme-material-highlight),
     var(--theme-shadow-lg);
 
-  .el-dialog__header {
+  > .el-dialog__header {
     flex-shrink: 0;
     min-height: 48px;
     display: flex;
     align-items: center;
     background: transparent;
-    border-bottom: 1px solid var(--theme-border-subtle);
+    border-bottom: 0;
     box-shadow: none;
-    padding: 8px 12px 8px 18px !important;
+    padding: 8px 12px 8px 18px;
     margin: 0 !important;
 
     .el-dialog__title {

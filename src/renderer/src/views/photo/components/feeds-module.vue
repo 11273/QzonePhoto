@@ -7,6 +7,7 @@
           ui-size="compact"
           :disabled="loading && !archiving"
           title="选择要保存的空间内容，断网后也能查看"
+          data-holiday-action="archive"
           @click="archiving ? archiveStore.show() : (archiveOptionsVisible = true)"
         >
           <FileDown :size="14" />{{ archiving ? '查看保存进度' : '离线保存' }}
@@ -16,6 +17,7 @@
           variant="primary"
           ui-size="compact"
           :disabled="downloadingAll"
+          data-holiday-action="download"
           @click="downloadAll"
         >
           <Download :size="14" />
@@ -224,7 +226,7 @@
           <!-- 瀑布流（column-count），卡片自适应高度，最大化空间利用 -->
           <div class="fm-masonry">
             <article
-              v-for="feed in filteredFeeds"
+              v-for="(feed, feedIndex) in filteredFeeds"
               :key="feed.tid"
               class="fc-card"
               :class="{
@@ -233,6 +235,14 @@
                 'is-top-feed': feed.isTop
               }"
             >
+              <SeasonalSnowCap
+                v-if="
+                  activeThemeId === 'spring-festival-dark' &&
+                  activeKey === 'home' &&
+                  feedIndex === 0
+                "
+                place="feed"
+              />
               <header class="fc-header">
                 <button
                   type="button"
@@ -293,6 +303,7 @@
                     :disabled="isFeedDownloading(feed.tid)"
                     :aria-label="`下载这条动态的 ${feed.media.length} 个媒体`"
                     :title="`下载这条动态的 ${feed.media.length} 个媒体`"
+                    data-holiday-action="download"
                     @click="downloadFeed(feed)"
                   >
                     <Download :size="13" />
@@ -402,18 +413,18 @@
                     referrerpolicy="no-referrer"
                     @error="onMediaThumbError(feed, idx, media)"
                   />
-                  <HoverVideoPreview
-                    v-if="isVideoMedia(media)"
-                    :active="hoverPreviewKey === mediaHoverKey(feed, idx)"
-                    :src="mediaPreviewSource(media)"
-                    :poster="getMediaThumb(feed, media, idx)"
-                  />
                   <div v-else class="fc-thumb-fallback">
                     <el-icon>
                       <VideoPlay v-if="isVideoMedia(media)" />
                       <Picture v-else />
                     </el-icon>
                   </div>
+                  <HoverVideoPreview
+                    v-if="isVideoMedia(media)"
+                    :active="hoverPreviewKey === mediaHoverKey(feed, idx)"
+                    :src="mediaPreviewSource(media)"
+                    :poster="getMediaThumb(feed, media, idx)"
+                  />
                   <div
                     v-if="isVideoMedia(media) && hoverPreviewKey !== mediaHoverKey(feed, idx)"
                     class="fc-video-overlay"
@@ -791,6 +802,7 @@ const archiving = computed(() => archiveStore.busy)
 const archiveOptionsVisible = ref(false)
 const supportsFeedArchive = typeof window.QzoneAPI?.download?.startFeedArchive === 'function'
 const emit = defineEmits(['enter-friend'])
+const activeThemeId = inject('activeThemeId', null)
 const leftRef = inject('leftRef', ref(null))
 const hostUinOverride = inject('hostUinOverride', null)
 const isFriendContext = computed(() => !!hostUinOverride?.value)
@@ -4436,6 +4448,7 @@ defineExpose({ refresh: handleRefresh })
 /* ========== 分类切换（sub-tab） ========== */
 .fm-sources {
   display: flex;
+  background: transparent;
   gap: 0;
   padding: 6px 12px 0;
   border-bottom: 1px solid var(--theme-border-subtle);
@@ -4536,6 +4549,11 @@ defineExpose({ refresh: handleRefresh })
   &.active {
     color: var(--theme-text-primary);
     border-bottom-color: var(--theme-brand-accent);
+    background: transparent;
+    box-shadow: none;
+  }
+  &:focus-visible {
+    outline-offset: -3px;
   }
   &:disabled {
     cursor: not-allowed;

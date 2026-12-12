@@ -1,0 +1,184 @@
+.spring-snow-cap {
+  --spring-snowcap: url('./spring-festival-snowcap.svg');
+  --spring-snowbank: url('./spring-festival-snowbank.svg');
+  --spring-snowdrift: url('./spring-festival-snowdrift.svg');
+  --snow-rim: 11px;
+  position: absolute;
+  z-index: 2;
+  inset: calc(0px - var(--snow-rim)) 11px auto;
+  width: auto;
+  height: 23px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  box-shadow: none;
+  touch-action: manipulation;
+  pointer-events: none;
+  cursor: pointer;
+}
+button.spring-snow-cap--profile {
+  left: 50%;
+  right: 7px;
+}
+button.spring-snow-cap--cover {
+  right: 22%;
+  left: 7px;
+}
+.spring-snow-cap--download {
+  top: calc(3px - var(--snow-rim));
+  inset-inline: 10% 14%;
+  cursor: inherit;
+  filter: drop-shadow(0 1px 1px rgb(83 48 41 / 34%));
+}
+.spring-snow-cap--download .spring-snow-piece::before,
+.spring-snow-cap--download .spring-snow-piece.has-melt::after {
+  pointer-events: none;
+}
+button.spring-snow-cap:focus-visible {
+  outline: 2px solid var(--theme-focus);
+  outline-offset: 2px;
+}
+
+.spring-snow-mound {
+  position: absolute;
+  inset: 0;
+  transform-origin: center var(--snow-rim);
+  animation: var(--mound-animation, spring-snow-settle) var(--mound-life) ease-in-out
+    var(--mound-delay) both;
+  pointer-events: none;
+}
+.spring-snow-cap:not(.spring-snow-cap--star) .spring-snow-mound {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black min(12%, 21px),
+    black max(88%, calc(100% - 21px)),
+    transparent
+  );
+}
+.spring-snow-piece {
+  position: absolute;
+  top: calc(var(--snow-rim) - var(--snow-depth) * 0.63);
+  height: var(--snow-depth);
+}
+.spring-snow-piece::before,
+.spring-snow-piece.has-melt::after {
+  content: '';
+  position: absolute;
+  background: var(--spring-snow-surface);
+  transform: scaleX(var(--mound-direction));
+  pointer-events: auto;
+}
+.spring-snow-piece::before {
+  inset: 0;
+  z-index: 1;
+  mask: var(--mound-mask) center / 100% 100% no-repeat;
+}
+.spring-snow-piece.has-melt::after {
+  top: calc(63% - 1.5px);
+  left: calc(var(--melt-at) - var(--melt-width) / 2);
+  width: var(--melt-width);
+  height: var(--melt-depth);
+  mask: url('./spring-festival-snowmelt.svg') center / 100% 100% no-repeat;
+  transform-origin: center top;
+  animation: spring-snow-thaw var(--mound-life) ease-in-out var(--mound-delay) both;
+}
+@keyframes spring-snow-thaw {
+  0%,
+  100% {
+    scale: 1 0.32;
+  }
+  38% {
+    scale: 1 0.62;
+  }
+  72% {
+    scale: 1 1;
+  }
+}
+@keyframes spring-snow-settle {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scaleY(0.18);
+  }
+  12% {
+    opacity: 0.8;
+  }
+  36%,
+  68% {
+    opacity: 0.97;
+    transform: scaleY(1);
+  }
+  90% {
+    opacity: 0.55;
+    transform: scaleY(0.48);
+  }
+}
+
+/* Keep the sloping edges registered to the five-point star as the frost fades. */
+button.spring-snow-cap--star {
+  --mound-animation: spring-star-settle;
+  --grain-top: 58%;
+  inset: calc(-12 / 196 * 100%) auto auto 0;
+  width: calc(148 / 502 * 100%);
+  height: calc(80 / 196 * 100%);
+  pointer-events: auto;
+}
+.spring-snow-cap--star .spring-snow-mound {
+  background: url('./spring-festival-star-snow.svg') center / contain no-repeat;
+}
+@keyframes spring-star-settle {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  28%,
+  72% {
+    opacity: 1;
+  }
+}
+
+.spring-snow-grain {
+  position: absolute;
+  top: var(--grain-top, var(--snow-rim));
+  width: var(--grain-size);
+  height: var(--grain-size);
+  border-radius: 50%;
+  background: var(--spring-snow);
+  animation: spring-brushed-grain var(--grain-life) ease-in both;
+  pointer-events: none;
+}
+@keyframes spring-brushed-grain {
+  from {
+    opacity: 0.94;
+    transform: translateY(-2px);
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--grain-x), var(--grain-y)) scale(0.65);
+  }
+}
+.snow-paused,
+:root:has(.media-preview-mask, .el-image-viewer__wrapper) .spring-snow-cap {
+  --snow-play-state: paused;
+}
+.spring-snow-mound,
+.spring-snow-piece.has-melt::after {
+  animation-play-state: var(--snow-play-state, running);
+}
+@media (prefers-reduced-motion: reduce) {
+  .spring-snow-mound,
+  .spring-snow-piece.has-melt::after {
+    animation: none;
+  }
+  .spring-snow-grain {
+    display: none;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .spring-snow-cap {
+    display: none;
+  }
+}

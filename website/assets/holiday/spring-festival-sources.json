@@ -1,0 +1,68 @@
+{
+  "status": "redistribution-authorized",
+  "redistributionLicense": "The project maintainer confirmed public redistribution permission on 2026-12-12 for the four Iconfont assets listed under icons.",
+  "processing": "Removed webpage-only SVG attributes. Original path geometry is preserved in the retained artwork. See individual icon notes for crops.",
+  "fortuneLettering": {
+    "typeface": "Ma Shan Zheng",
+    "author": "The Ma Shan Zheng Project Authors",
+    "source": "https://github.com/google/fonts/tree/main/ofl/mashanzheng",
+    "license": "SIL Open Font License 1.1",
+    "licenseFile": "website/assets/holiday/spring-wishes/OFL.txt",
+    "localFile": "website/assets/holiday/spring-wishes/brush.woff2",
+    "processing": "Local WOFF2 subset renamed Qzone Spring Brush. Includes all 191 characters and punctuation in the 72 wishes.",
+    "originalSha256": "6d2546bb189c732a8ca29af9e22457b152387d158aa459e4ac2ce1e51788b7fb",
+    "localSha256": "ee98e711f878e4043603f5fdf4fa2fbe62ea352a4c669d3e66d78d8edc22d919"
+  },
+  "icons": [
+    {
+      "file": "spring-festival-lantern.svg",
+      "name": "大红灯笼",
+      "iconfontId": "12865456",
+      "source": "https://www.iconfont.cn/search/index?q=灯笼",
+      "author": "-叽里咕噜咚",
+      "originalSha256": "92cf74d86ee88366c43173532c632d2ff5db81860f05e95b82b2208ca43d81c5",
+      "localSha256": "f0c4ad38510cb4c33e14cea999fed48c82db7baa32d1ef750d730e8d6ccb8823"
+    },
+    {
+      "file": "spring-festival-snowflake.svg",
+      "name": "refrigeration",
+      "iconfontId": "10187774",
+      "source": "https://www.iconfont.cn/search/index?q=雪帽",
+      "author": null,
+      "originalSha256": "33e4f06581bdf469f3e251e1c041897ee6ca17053c1c6ec998e8d8a1909eb71d",
+      "localSha256": "7fb8b0e80e740f583f20ad76da1a337287ddc18e614d263e6d6c4dce1ae99cc0"
+    },
+    {
+      "file": "spring-festival-chun.svg",
+      "name": "春",
+      "iconfontId": "7378425",
+      "source": "https://www.iconfont.cn/collections/detail?cid=14076",
+      "author": "juanLi",
+      "originalSha256": "08306274b0bc83ef7b71848781903490aa4a034173a2e0140caf7430cf347c54",
+      "localSha256": "3308f0c466087742dbf0be270bfb0f10a8f293c29c6006884ffee67b05e7cc66",
+      "processing": "Retained the three original character paths. Omitted the coral backing and cropped the viewBox so the title can use the lettering as a single-color mask."
+    },
+    {
+      "file": "spring-festival-knot.svg",
+      "name": "中国结",
+      "iconfontId": "7460080",
+      "source": "https://www.iconfont.cn/collections/detail?cid=14183",
+      "author": "短发女孩",
+      "originalSha256": "72b86e9225883a607cbb77f48738e93b04bd0c289968265d73a9890b84a1e933",
+      "localSha256": "df242bb7ed157235e974432fbec2feca7ca00941c62b4519933f88a019537a8f"
+    }
+  ],
+  "fortuneWording": {
+    "description": "参考公开拜年用语中的平安、团圆、康健、福运及羊年吉祥寓意编写。",
+    "references": [
+      {
+        "title": "故宫博物院 · 吉羊开泰 紫禁呈祥",
+        "url": "https://www.dpm.org.cn/classify_detail/379598.html"
+      },
+      {
+        "title": "全国政协网 · 体味总书记的新春祝福",
+        "url": "https://www.cppcc.gov.cn/zxww/2025/01/26/ARTI1737854496579182.shtml"
+      }
+    ]
+  }
+}

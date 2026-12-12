@@ -29,6 +29,7 @@
           ui-size="compact"
           :loading="downloadingPage"
           :disabled="loading || downloadingPage"
+          data-holiday-action="download"
           @click="downloadCurrentPageFeeds"
         >
           <LucideDownload :size="14" />
@@ -549,6 +550,7 @@
             <button
               class="tb-btn tb-btn-primary qz-primary-action"
               :disabled="!selectedFeeds.size || downloadingSelected"
+              data-holiday-action="download"
               @click="downloadSelectedFeeds"
             >
               <LucideDownload :size="14" />

@@ -1,0 +1,48 @@
+{
+  "generator": "image_gen (built-in)",
+  "created": "2026-12-11",
+  "assets": [
+    {
+      "file": "spring-festival-year.webp",
+      "width": 1122,
+      "height": 1402,
+      "mode": "RGBA",
+      "bytes": 725758,
+      "sha256": "e047370cf38206c0253824edbdc8660a39083d3719d2829d1aa76a70e209d2de",
+      "usage": "Shared gold sheep and 2027 artwork on login and sidebar"
+    },
+    {
+      "file": "spring-festival-year-small.webp",
+      "width": 288,
+      "height": 360,
+      "mode": "RGBA",
+      "bytes": 52342,
+      "sha256": "27aca58d946e6f9c438b4b208972487823780c8b74e1631bf7814073edbab1c2",
+      "usage": "Smaller derivative of the same sheep artwork for the website masthead and footer"
+    }
+  ],
+  "promptSet": {
+    "sourceMode": "built-in image_gen",
+    "intent": "new original illustration generated from interpreted mood references",
+    "jobs": [
+      {
+        "name": "sheep-2027",
+        "prompt": "Use case: illustration-story.\nAsset type: original premium Chinese zodiac decorative emblem, transparent PNG, to appear at about 200px wide on a deep dark cinnabar desktop sidebar.\nPrimary request: An elegant YOUTHFUL auspicious curled-horn SHEEP, refined and graceful, richly adorned with fine engraved GOLD lines forming cloud swirls, small peony petals and flowing wool patterns. Below it, integrate the exact large bespoke brush-calligraphy numerals \"2027\".\nDesign language: Chinese New Year zodiac paper-engraving / gold intaglio line illustration, original artwork with intentional masterful line weight. Sophisticated decorative linework with some finely hatched accents, graceful smooth outlines, delicate inner filigree and balanced negative space. It must be a real illustrated sheep and much more refined than a simple farm icon or a cartoon head.\nSheep: complete graceful young sheep in a three-quarter standing pose, head slightly turned with a calm bright youthful expression, compact muzzle, short fine neck wool, rounded spiral horns, elegant poised legs. Absolutely NO long beard, sagging face, elderly goat, bull-like aggressive face, thick black cartoon face or huge round child mascot. Keep all four legs, horns, ears and tail intact within the frame. Fine warm gold lines and a few more solid gold accents ONLY; open spaces within the wool/body remain transparent, not filled white.\nTypography: the ONLY text is exactly \"2027\", four unambiguous digits in that order. A bespoke flowing Chinese-brush-inspired numeral treatment, strong broad-to-fine strokes, harmonious golden ochre with controlled vermilion brush accents if needed. Put 2027 clearly BELOW the sheep, large enough to remain readable at a small sidebar size. The lettering and sheep should feel like one coherent designer zodiac emblem, not a font caption pasted under an icon. No Chinese words, no other numbers.\nComposition: portrait approximately 4:5 or 2:3, native high resolution ideally at least 1536px wide. Sheep occupies roughly upper 70%, numeral emblem occupies lower 25%, with air between. Entire emblem uncropped, ample transparent margin on all sides. Crisp detailed linework, strong silhouette at small scale.\nPalette and texture: refined warm-gold / champagne-gold / ochre limited palette, subtle authentic engraved or gold-ink print character, restrained luminosity. No gaudy neon, heavy glow, chrome, plastic 3D, glitter, photographic shading, or artificial bevel.\nBackground: GENUINE TRANSPARENT ALPHA. No marble, white/cream/black/red solid background, paper card, frame, rectangular panel, checkerboard, halo, scenery, or ground shadow. Outside and between the fine gold lines must truly be transparent. Original composition, no watermark or logo."
+      }
+    ]
+  },
+  "editPromptSet": {
+    "sourceMode": "built-in image_gen edit",
+    "jobs": [
+      {
+        "name": "sheep-2027-v2",
+        "path": "/tmp/qzone-spring-reunion-assets/sheep-2027.png",
+        "prompt": "Use case: precise-object-edit.\nRefine the supplied original sheep-and-2027 zodiac emblem while preserving its exact youthful sheep pose, curled horns, friendly face, four legs, cloud and peony arrangements, and the exact artistic numerals \"2027\".\nThe emblem is intended for a very dark cinnabar sidebar. Make it a refined GOLD-INK ENGRAVING composed primarily of golden outlines and fine engraved hatch strokes with genuine TRANSPARENT open spaces BETWEEN lines. Remove the cream/ivory/white filled areas inside the sheep's face, neck and body; those open areas must be transparent so the dark application background shows through the gold linework. Keep a few intentional solid gold accents, eyes, hooves and broad gold/cinnabar calligraphy strokes so it remains readable. Do not turn it into a thick flat icon or fully filled gold statue.\nKeep the bespoke \"2027\" very legible, all four digits unchanged in order. Add modest true transparent safety margins so the horns and decorative swirls are not cut by any canvas edge. Portrait approximately 4:5, ideally native width at least1536px but preserve detail and no upscaling artifacts.\nDo not alter the character's age or introduce a beard. No new wording, watermark, extra numbers, frame, sky, panel, paper, marble, opaque body fill, solid backdrop or fake checkerboard. Preserve original premium craftsmanship. Transparent PNG alpha required."
+      }
+    ]
+  },
+  "delivery": "Encoded as high quality WebP with alpha preserved, no resize or blur. Fireworks and ornaments are separate SVGs.",
+  "notes": [
+    "The gold zodiac and year artwork is shared by the login page and the sidebar. The accompanying Fu character is rendered as text."
+  ]
+}

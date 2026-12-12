@@ -5,13 +5,13 @@
  */
 const HOLIDAY_THEME_MANIFEST = Object.freeze({
   schemaVersion: 1,
-  revision: '2026-holiday-calendar-v3',
+  revision: '2026-holiday-calendar-v4',
   timezone: 'Asia/Shanghai',
-  generatedAt: '2026-09-28T00:00:00+08:00',
+  generatedAt: '2026-12-12T00:00:00+08:00',
   validUntil: '2027-02-28T23:59:59+08:00',
   defaultThemeId: 'qzone-dark',
   killSwitch: false,
-  assetsVersion: 'holiday-2026-2027-v3',
+  assetsVersion: 'holiday-2026-2027-v4',
   targets: Object.freeze(['desktop', 'website']),
   campaigns: Object.freeze([
     Object.freeze({
@@ -23,6 +23,18 @@ const HOLIDAY_THEME_MANIFEST = Object.freeze({
           id: 'holiday',
           start: '2026-09-28T00:00:00+08:00',
           end: '2026-10-07T23:59:59+08:00'
+        })
+      ])
+    }),
+    Object.freeze({
+      id: 'christmas-2026',
+      themeId: 'christmas-dark',
+      kind: 'fixed',
+      phases: Object.freeze([
+        Object.freeze({
+          id: 'holiday',
+          start: '2026-12-24T00:00:00+08:00',
+          end: '2026-12-25T23:59:59+08:00'
         })
       ])
     }),

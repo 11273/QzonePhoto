@@ -4,6 +4,7 @@ import path, { join } from 'path'
 import { pathToFileURL } from 'url'
 import { ServiceNames } from '@main/services/service-manager'
 import logger from '@main/core/logger'
+import { installImageContextMenu } from './image-context-menu.mjs'
 
 const QZONE_PARTITION = 'persist:qzone'
 const QZONE_COOKIE_URLS = [
@@ -278,6 +279,7 @@ export class WindowManager {
     })
 
     this._registerWindow(win, 'main')
+    installImageContextMenu(win)
 
     let showingStartupFailure = false
     const showStartupFailure = async (reason) => {
@@ -393,7 +395,8 @@ export class WindowManager {
         origin = url.origin
 
         const isQzoneImage =
-          details.resourceType === 'image' &&
+          (details.resourceType === 'image' ||
+            (details.requestHeaders.Accept ?? details.requestHeaders.accept) === 'image/*') &&
           ['qpic.cn', 'photo.store.qq.com', 'qzone.qq.com'].some((domain) =>
             isDomainOrSubdomain(url.hostname, domain)
           )

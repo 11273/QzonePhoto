@@ -202,6 +202,54 @@ export const THEME_REGISTRY = Object.freeze({
     }),
     effects: Object.freeze({ patternOpacity: 0.42, decorationOpacity: 0.48 })
   }),
+  'christmas-dark': Object.freeze({
+    id: 'christmas-dark',
+    label: '圣诞 · 松间星光',
+    family: 'festival',
+    mode: 'dark',
+    tokens: Object.freeze({
+      ...QZONE_DARK_TOKENS,
+      canvas: '#141d1b',
+      surface: '#1d2825',
+      surfaceRaised: '#293630',
+      surfaceOverlay: '#19241f',
+      surfaceSoft: 'rgba(229, 241, 227, 0.045)',
+      surfaceHover: 'rgba(229, 241, 227, 0.08)',
+      surfaceActive: 'rgba(229, 241, 227, 0.12)',
+      surfaceDisabled: '#343d39',
+      textPrimary: '#f5f3e9',
+      textSecondary: '#c5cec5',
+      textMuted: '#a8b6ad',
+      textSubtle: '#99a79e',
+      borderSubtle: 'rgba(217, 232, 213, 0.09)',
+      border: 'rgba(217, 232, 213, 0.16)',
+      borderStrong: 'rgba(217, 232, 213, 0.26)',
+      materialThin: 'rgba(29, 40, 37, 0.76)',
+      materialRegular: 'rgba(26, 38, 33, 0.88)',
+      materialThick: 'rgba(22, 32, 28, 0.97)',
+      materialBorder: 'rgba(217, 232, 213, 0.15)',
+      materialHighlight: 'rgba(244, 239, 213, 0.07)',
+      brand: '#34664e',
+      brandHover: '#407556',
+      brandPressed: '#28553f',
+      brandAccent: '#dfbc83',
+      brandText: '#e2d3af',
+      brandSoft: 'rgba(107, 161, 125, 0.15)',
+      brandSoftHover: 'rgba(107, 161, 125, 0.24)',
+      brandBorder: 'rgba(157, 191, 153, 0.38)',
+      focus: '#edc990',
+      focusRing: 'rgba(237, 201, 144, 0.38)',
+      backdrop: 'rgba(7, 14, 11, 0.79)',
+      shadowBrand: '0 6px 18px rgba(20, 64, 42, 0.26)',
+      privacyIcon: '#dfbc83',
+      privacyText: '#efe2c5'
+    }),
+    assets: Object.freeze({
+      backgroundTexture: 'christmas-evergreens',
+      decoration: 'christmas-tree'
+    }),
+    effects: Object.freeze({ patternOpacity: 0.76, decorationOpacity: 0.94 })
+  }),
   'new-year-dark': Object.freeze({
     id: 'new-year-dark',
     label: '元旦 · 朱砂映梅',
@@ -253,47 +301,52 @@ export const THEME_REGISTRY = Object.freeze({
   }),
   'spring-festival-dark': Object.freeze({
     id: 'spring-festival-dark',
-    label: '春节假日',
+    label: '春节 · 团圆烟火',
     family: 'festival',
     mode: 'dark',
     tokens: Object.freeze({
       ...QZONE_DARK_TOKENS,
-      canvas: '#120e11',
-      surface: '#1d171b',
-      surfaceRaised: '#271e23',
-      surfaceOverlay: '#181216',
-      surfaceSoft: 'rgba(255, 255, 255, 0.042)',
-      surfaceHover: 'rgba(255, 255, 255, 0.076)',
-      surfaceActive: 'rgba(255, 255, 255, 0.11)',
-      surfaceDisabled: '#342b30',
-      borderSubtle: 'rgba(255, 255, 255, 0.075)',
-      border: 'rgba(255, 255, 255, 0.13)',
-      borderStrong: 'rgba(255, 255, 255, 0.22)',
-      materialThin: 'rgba(29, 20, 25, 0.7)',
-      materialRegular: 'rgba(27, 19, 23, 0.85)',
-      materialThick: 'rgba(20, 14, 18, 0.94)',
-      materialBorder: 'rgba(255, 255, 255, 0.14)',
-      materialHighlight: 'rgba(255, 255, 255, 0.075)',
-      brand: '#b8322e',
-      brandHover: '#d74b3d',
-      brandPressed: '#8f2729',
-      brandAccent: '#eabe63',
-      brandText: '#f9dfaa',
-      brandSoft: 'rgba(184, 50, 46, 0.16)',
-      brandSoftHover: 'rgba(215, 75, 61, 0.23)',
-      brandBorder: 'rgba(234, 190, 99, 0.34)',
-      focus: '#eabe63',
-      focusRing: 'rgba(234, 190, 99, 0.4)',
-      backdrop: 'rgba(8, 5, 7, 0.78)',
-      shadowBrand: '0 10px 30px rgba(184, 50, 46, 0.25)',
-      privacyIcon: '#eabe63',
-      privacyText: '#f9dfaa'
+      canvas: '#211719',
+      surface: '#2c2023',
+      surfaceRaised: '#38282b',
+      surfaceOverlay: '#281b1e',
+      surfaceSoft: 'rgba(255, 235, 213, 0.04)',
+      surfaceHover: 'rgba(255, 235, 213, 0.075)',
+      surfaceActive: 'rgba(255, 235, 213, 0.11)',
+      surfaceDisabled: '#453438',
+      textPrimary: '#f7eee2',
+      textSecondary: '#d1bfb7',
+      textMuted: '#b7a3a0',
+      textSubtle: '#ab9694',
+      textDisabled: '#806d70',
+      borderSubtle: 'rgba(245, 220, 188, 0.09)',
+      border: 'rgba(245, 220, 188, 0.15)',
+      borderStrong: 'rgba(245, 220, 188, 0.25)',
+      materialThin: 'rgba(44, 29, 33, 0.78)',
+      materialRegular: 'rgba(42, 27, 31, 0.89)',
+      materialThick: 'rgba(33, 23, 26, 0.97)',
+      materialBorder: 'rgba(245, 220, 188, 0.16)',
+      materialHighlight: 'rgba(255, 239, 213, 0.075)',
+      brand: '#b73833',
+      brandHover: '#c14439',
+      brandPressed: '#982f2d',
+      brandAccent: '#e3b875',
+      brandText: '#f3d6a9',
+      brandSoft: 'rgba(183, 56, 51, 0.17)',
+      brandSoftHover: 'rgba(193, 68, 57, 0.24)',
+      brandBorder: 'rgba(227, 184, 117, 0.36)',
+      focus: '#e3b875',
+      focusRing: 'rgba(227, 184, 117, 0.4)',
+      backdrop: 'rgba(14, 7, 10, 0.8)',
+      shadowBrand: '0 5px 18px rgba(138, 37, 34, 0.2)',
+      privacyIcon: '#e3b875',
+      privacyText: '#f3d6a9'
     }),
     assets: Object.freeze({
-      backgroundTexture: 'spring-festival-pattern',
-      decoration: 'chinese-lantern'
+      backgroundTexture: 'spring-festival-fireworks',
+      decoration: 'spring-festival-year'
     }),
-    effects: Object.freeze({ patternOpacity: 0.44, decorationOpacity: 0.5 })
+    effects: Object.freeze({ patternOpacity: 0.4, decorationOpacity: 0.66 })
   })
 })
 
@@ -446,6 +499,11 @@ export function applyTheme(
   const theme = getTheme(themeId)
   if (!root || !validateTheme(theme)) return theme
 
+  if (theme.id === 'spring-festival-dark') {
+    root.dataset.springSnow ??= String(Math.floor(Math.random() * 3))
+  } else {
+    delete root.dataset.springSnow
+  }
   root.dataset.theme = theme.id
   root.dataset.themeMode = theme.mode
   root.dataset.themeFamily = theme.family || 'default'
@@ -530,7 +588,8 @@ export function startThemeRuntime({
   manifestUrl,
   root = globalThis.document?.documentElement,
   target = 'desktop',
-  debugTarget = null
+  debugTarget = null,
+  onThemeChange
 } = {}) {
   if (!root) return () => {}
   let transitionTimer = 0
@@ -575,8 +634,13 @@ export function startThemeRuntime({
       }, THEME_TRANSITION_MS)
     }
     applyThemeState(state, root)
+    if (state.campaignId) root.dataset.holidayCampaign = state.campaignId
+    else delete root.dataset.holidayCampaign
     root.dataset.themeTimeSource = manualState ? 'console' : clock.source || 'local'
+    const previous = currentState
     currentState = Object.freeze({ ...state, source: root.dataset.themeTimeSource })
+    if (previous?.themeId !== state.themeId || previous?.campaignId !== state.campaignId)
+      onThemeChange?.(state.themeId)
     return state
   }
 

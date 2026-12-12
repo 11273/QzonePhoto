@@ -1,0 +1,537 @@
+/* 春节「团圆烟火」：矢量烟花、金色年份、少量雪帽与线结。 */
+:root[data-theme='spring-festival-dark'][data-theme-family='festival'] {
+  --el-color-primary-rgb: 183, 56, 51;
+  --festival-primary-rgb: 183, 56, 51;
+  --festival-highlight-rgb: 193, 68, 57;
+  --festival-accent-rgb: 227, 184, 117;
+  --festival-shadow-rgb: 83, 29, 32;
+  --festival-pattern: none;
+  --festival-decoration: none;
+  --spring-year-art: url('../../../../../website/assets/holiday/spring-festival-year.webp');
+  --spring-fireworks: url('../../../../../website/assets/holiday/spring-festival-fireworks.svg');
+  --spring-knot: url('../../../../../website/assets/holiday/spring-festival-knot.svg');
+  --spring-chun: url('../../../../../website/assets/holiday/spring-festival-chun.svg');
+  --spring-lantern: url('../../../../../website/assets/holiday/spring-festival-lantern.svg');
+  --spring-snowflake: url('../../../../../website/assets/holiday/spring-festival-snowflake.svg');
+  --spring-etch: #c7a478;
+  --spring-ice: #ccdee8;
+  --spring-wish-ink: #ffe0a5;
+  --spring-spark-blue: #63adff;
+  --spring-spark-gold: #edaf65;
+  --spring-spark-peach: #ff857f;
+  --spring-spark-lilac: #b699f8;
+  --spring-spark-jade: #7ed6bf;
+  --spring-spark-warm-tip: #fff0cc;
+  --spring-spark-cool-tip: #def3ff;
+  --spring-title-etch: url('../../../../../website/assets/holiday/spring-festival-title-etch.svg');
+  --spring-snow: #f4f1e9;
+  --spring-snow-surface: linear-gradient(180deg, #fffdf8 8%, #f4f1e9 75%, #dce3e9);
+}
+
+/* 相册留白只做色温过渡，让照片边缘保持清楚。 */
+:root[data-theme='spring-festival-dark'] .app-container:has(.space-pane)::before {
+  background:
+    radial-gradient(ellipse at 8% 10%, rgba(140, 43, 38, 0.17), transparent 60%),
+    var(--theme-canvas);
+  opacity: 1;
+}
+
+/* Snow sits on its own layer below the app content. */
+:root[data-theme='spring-festival-dark'] .app-container::after {
+  content: none;
+}
+:root[data-theme='spring-festival-dark']:has(.login) .spring-snow {
+  --spring-snow-light: 1.3;
+}
+
+:root[data-theme='spring-festival-dark']:has(.media-preview-mask, .el-image-viewer__wrapper)
+  .spring-snow {
+  visibility: hidden;
+}
+:root[data-theme='spring-festival-dark']:has(.media-preview-mask, .el-image-viewer__wrapper)
+  .spring-flake {
+  animation-play-state: paused;
+}
+
+/* 去掉同色画布的重复遮罩，不改变任何内容尺寸或媒体层级。 */
+:root[data-theme='spring-festival-dark'] :is(.photo-module, .video-module, .feeds-module) {
+  background: transparent;
+}
+
+:root[data-theme='spring-festival-dark'] .custom-title-bar {
+  background:
+    linear-gradient(100deg, rgba(125, 41, 38, 0.16), transparent 48%),
+    color-mix(in srgb, var(--theme-canvas) 58%, transparent);
+  box-shadow: inset 0 1px rgba(235, 204, 160, 0.1);
+}
+
+:root[data-theme='spring-festival-dark'] .title-bar-center {
+  position: relative;
+  flex-direction: row;
+  gap: 2px;
+}
+
+/* 标题两侧各压一道回纹，线条由外向内逐渐显现。 */
+:root[data-theme='spring-festival-dark'] .title-bar-center::before,
+:root[data-theme='spring-festival-dark'] .title-bar-center::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 7px);
+  width: clamp(44px, calc(24vw - 150px), 108px);
+  height: 14px;
+  background: linear-gradient(90deg, transparent, var(--spring-etch) 74%);
+  mask: var(--spring-title-etch) right center / auto 14px no-repeat;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+:root[data-theme='spring-festival-dark'] .title-bar-center::before {
+  right: calc(100% + 10px);
+}
+
+:root[data-theme='spring-festival-dark'] .title-bar-center::after {
+  left: calc(100% + 10px);
+  transform: scaleX(-1);
+}
+
+/* 生肖羊与艺术年份是同一幅原创图，安静融入侧栏底部。 */
+:root[data-theme='spring-festival-dark'] .space-sidebar {
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 0 93%, rgba(143, 46, 38, 0.19), transparent 65%),
+    linear-gradient(180deg, rgba(118, 44, 39, 0.11), transparent 60%);
+}
+
+:root[data-theme='spring-festival-dark'] .space-sidebar::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  bottom: 48px;
+  left: 12px;
+  width: calc(100% - 24px);
+  height: min(24vh, 148px);
+  background: var(--spring-year-art) center bottom / contain no-repeat;
+  mask: none;
+  opacity: 0.44;
+  pointer-events: none;
+}
+
+:root[data-theme='spring-festival-dark'] .space-sidebar:has(.album-menu)::after {
+  opacity: 0.1;
+}
+
+:root[data-theme='spring-festival-dark'] .space-sidebar .drawer-panel::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  left: 12px;
+  bottom: -20px;
+  width: calc(100% - 24px);
+  height: min(24vh, 148px);
+  background: var(--spring-year-art) center bottom / contain no-repeat;
+  mask: none;
+  opacity: 0.1;
+  pointer-events: none;
+}
+
+/* 实色卡片保证照片、正文和互动按钮的边界清晰。 */
+:root[data-theme='spring-festival-dark']
+  :is(.fc-card, .feed-card, .tl-card, .mb-card, .space-sidebar .user-card) {
+  border-color: var(--theme-border);
+  background: var(--theme-surface);
+}
+
+:root[data-theme='spring-festival-dark'] .space-sidebar .user-section .user-card {
+  background-color: var(--theme-surface);
+  border-color: color-mix(in srgb, var(--spring-etch) 34%, var(--theme-border));
+  overflow: visible;
+}
+
+:root[data-theme='spring-festival-dark'] .feeds-side .fd-disclosure {
+  background-color: var(--theme-surface);
+}
+
+/* 为外沿雪堆留出固定空间，头像与右上操作区保持完整。 */
+:root[data-theme='spring-festival-dark'] .space-sidebar .user-section {
+  padding-top: 16px;
+}
+
+:root[data-theme='spring-festival-dark'] .space-sidebar .user-section .user-card::after {
+  content: none;
+}
+
+:root[data-theme='spring-festival-dark'] .space-sidebar .user-card .card-header {
+  border-radius: var(--theme-radius-md) var(--theme-radius-md) 0 0;
+}
+
+:root[data-theme='spring-festival-dark'] .space-sidebar .user-card .card-actions {
+  border-radius: 0 0 var(--theme-radius-md) var(--theme-radius-md);
+  overflow: hidden;
+}
+
+:root[data-theme='spring-festival-dark'] .space-sidebar .user-section .card-stats::after {
+  content: '';
+  position: absolute;
+  right: 5px;
+  bottom: 3px;
+  width: 28px;
+  height: 22px;
+  background: var(--spring-etch);
+  mask:
+    var(--spring-snowflake) right 1px top / 12px 12px no-repeat,
+    var(--spring-snowflake) 0 8px / 6px 6px no-repeat,
+    var(--spring-snowflake) 11px bottom / 4px 4px no-repeat;
+  opacity: 0.24;
+  pointer-events: none;
+}
+
+/* 雪只停在身份卡、主页概览和首页第一张卡片，其余列表保持干净。 */
+:root[data-theme='spring-festival-dark'] .feeds-side .fd-cover {
+  overflow: visible;
+}
+
+:root[data-theme='spring-festival-dark'] .feeds-module .fc-card:has(.spring-snow-cap) {
+  position: relative;
+}
+
+:root[data-theme='spring-festival-dark'] .photo-main > .top-bar {
+  border-color: var(--theme-border-subtle);
+  background:
+    linear-gradient(110deg, rgba(170, 53, 44, 0.045), transparent 68%),
+    color-mix(in srgb, var(--theme-surface) 88%, transparent);
+}
+
+/* 连体控件共享红纸材质，保留原有尺寸和焦点反馈。 */
+:root[data-theme='spring-festival-dark']
+  :is(.main-navigation-tabs, .contact-trigger-group, .drawer-sub-tabs) {
+  background:
+    linear-gradient(110deg, rgba(183, 56, 51, 0.07), transparent 75%), var(--theme-surface-soft);
+}
+
+:root[data-theme='spring-festival-dark']
+  :is(.main-navigation-tabs .nav-tab, .contact-trigger-group .trigger-bar) {
+  transition:
+    color 160ms ease,
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+:root[data-theme='spring-festival-dark']
+  :is(.main-navigation-tabs .nav-tab, .contact-trigger-group .trigger-bar).active {
+  color: var(--theme-brand-text);
+  background:
+    linear-gradient(145deg, var(--theme-material-highlight), transparent 60%),
+    var(--theme-brand-soft-hover);
+  box-shadow: inset 0 1px rgba(199, 164, 120, 0.22);
+}
+
+:root[data-theme='spring-festival-dark'] .el-radio-button__inner {
+  background:
+    linear-gradient(145deg, var(--theme-material-highlight), transparent 70%),
+    var(--theme-surface-raised);
+}
+
+:root[data-theme='spring-festival-dark'] .el-radio-button.is-active .el-radio-button__inner {
+  background:
+    linear-gradient(145deg, rgba(249, 245, 235, 0.08), transparent 70%), var(--theme-brand);
+  color: var(--theme-text-inverse);
+}
+
+/* 将中国结放大后裁进右上角，作为文字后方的淡纹样。 */
+:root[data-theme='spring-festival-dark']
+  :is(.album-primary-action, .content-module-actions .app-action-button):where(
+    .is-primary,
+    .is-neutral
+  ):not(.is-icon-only, .is-disabled, .is-loading, :disabled) {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  --spring-knot-color: var(--theme-brand-accent);
+  --spring-knot-opacity: 0.16;
+}
+
+:root[data-theme='spring-festival-dark']
+  :is(.album-primary-action, .content-module-actions .app-action-button).is-primary {
+  --spring-knot-color: var(--theme-canvas);
+  --spring-knot-opacity: 0.23;
+}
+
+:root[data-theme='spring-festival-dark']
+  :is(.album-primary-action, .content-module-actions .app-action-button):is(
+    .is-primary,
+    .is-neutral
+  ):not(.is-icon-only, .is-disabled, .is-loading, :disabled)::after {
+  content: var(--spring-button-ornament, '');
+  position: absolute;
+  z-index: -1;
+  top: -24px;
+  right: -48px;
+  width: 144px;
+  height: 144px;
+  background: var(--spring-knot-color);
+  mask: var(--spring-knot) center / contain no-repeat;
+  opacity: var(--spring-knot-opacity);
+  transform: rotate(-14deg);
+  pointer-events: none;
+}
+
+/* 弹窗继续遮住背景雪，只在标题上方空隙保留两片细小雪晶。 */
+:root[data-theme='spring-festival-dark'] .el-dialog::after {
+  content: '';
+  position: absolute;
+  inset: 5px 64px auto auto;
+  width: 48px;
+  height: 10px;
+  background: var(--spring-snow);
+  mask:
+    var(--spring-snowflake) 0 0 / 6px 6px no-repeat,
+    var(--spring-snowflake) right 2px top 4px / 4px 4px no-repeat;
+  opacity: 0.28;
+  pointer-events: none;
+}
+
+/* 朱砂色从外框向下淡出，让标题和工具栏共用一层底色。 */
+:root[data-theme='spring-festival-dark'] :is(.download-manager-dialog, .upload-manager-dialog) {
+  background:
+    radial-gradient(
+      ellipse 620px 160px at 0 0,
+      rgba(var(--festival-primary-rgb), 0.14),
+      transparent
+    ),
+    var(--theme-material-thick);
+}
+:root[data-theme='spring-festival-dark']
+  :is(.download-manager-dialog, .upload-manager-dialog)::after {
+  content: none;
+}
+:root[data-theme='spring-festival-dark']
+  :is(.download-manager-dialog, .upload-manager-dialog)
+  > .el-dialog__header {
+  position: relative;
+  isolation: isolate;
+}
+:root[data-theme='spring-festival-dark']
+  :is(.download-manager-dialog, .upload-manager-dialog)
+  > .el-dialog__header::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 clamp(54px, 7%, 84px) 0 auto;
+  width: clamp(62px, 17%, 146px);
+  background: var(--spring-etch);
+  mask:
+    var(--spring-knot) right center / 37px 37px no-repeat,
+    var(--spring-title-etch) left center / calc(100% - 36px) 12px no-repeat;
+  opacity: 0.48;
+  pointer-events: none;
+}
+
+/* 加载灯笼沿用原有指示器的尺寸。 */
+:root[data-theme='spring-festival-dark'] .loading-state .loading-spinner {
+  border: 0;
+  border-radius: 0;
+  background: var(--spring-lantern) center / contain no-repeat;
+  box-shadow: none;
+  transform-origin: 50% 0;
+  animation: spring-lantern-sway 1.8s ease-in-out infinite;
+}
+
+:root[data-theme='spring-festival-dark'] .loading-state .loading-spinner > * {
+  display: none;
+}
+
+:root[data-theme='spring-festival-dark'] .loading-state:not(.minimal) .loading-spinner::before,
+:root[data-theme='spring-festival-dark'] .loading-state:not(.minimal) .loading-spinner::after {
+  content: none;
+}
+
+@keyframes spring-lantern-sway {
+  0%,
+  100% {
+    transform: rotate(-5deg);
+  }
+  50% {
+    transform: rotate(5deg);
+  }
+}
+
+:root[data-theme='spring-festival-dark'] .login {
+  --year-width: clamp(80px, min(13vw, 18vh), 155px);
+  --year-left: clamp(16px, 4vw, 68px);
+  --year-bottom: clamp(14px, 3.2vh, 40px);
+  background: transparent;
+}
+
+/* 羊、年份和淡福印共用一个页脚角落，登录表单与品牌各自居中。 */
+:root[data-theme='spring-festival-dark'] .login::before {
+  content: '';
+  inset: auto auto var(--year-bottom) var(--year-left);
+  width: var(--year-width);
+  height: auto;
+  aspect-ratio: 1122 / 1402;
+  background: var(--spring-year-art) center / contain no-repeat;
+  opacity: 0.66;
+}
+
+:root[data-theme='spring-festival-dark'] .login::after {
+  content: '福' / '';
+  position: absolute;
+  z-index: 0;
+  left: calc(var(--year-left) + var(--year-width) * 0.91);
+  bottom: calc(var(--year-bottom) + var(--year-width) * 0.79);
+  display: grid;
+  place-items: center;
+  width: clamp(32px, 5.8vmin, 58px);
+  aspect-ratio: 1;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  color: var(--spring-etch);
+  font:
+    500 clamp(22px, 4.1vmin, 40px) / 1 'Kaiti SC',
+    'STKaiti',
+    'Songti SC',
+    serif;
+  opacity: 0.26;
+  transform: rotate(-7deg);
+  pointer-events: none;
+}
+
+:root[data-theme='spring-festival-dark'] .login .login-intro::before,
+:root[data-theme='spring-festival-dark'] .login .login-intro::after,
+:root[data-theme='spring-festival-dark'] .login-box .content::before {
+  content: none;
+}
+
+:root[data-theme='spring-festival-dark'] .login .login-intro {
+  transform: none;
+}
+
+:root[data-theme='spring-festival-dark'] .login .login-brand-mark {
+  position: relative;
+  display: inline-grid;
+  width: max-content;
+  max-width: 100%;
+}
+:root[data-theme='spring-festival-dark'] .login .login-brand-logo {
+  position: relative;
+  height: clamp(58px, 7vw, 82px);
+  aspect-ratio: 502 / 196;
+  margin: 0;
+  overflow: visible;
+}
+
+/* 一盏短穗灯挂在卡片上沿，指针或焦点进入时轻轻摆动。 */
+:root[data-theme='spring-festival-dark'] .login .login-box .content::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 60px;
+  width: 28px;
+  height: 37px;
+  border-radius: 0;
+  background:
+    var(--spring-lantern) center bottom / 28px 31px no-repeat,
+    linear-gradient(var(--spring-etch), var(--spring-etch)) center top / 1px 8px no-repeat;
+  box-shadow: none;
+  opacity: 0.94;
+  transform-origin: center top;
+  pointer-events: none;
+}
+:root[data-theme='spring-festival-dark'] .login-box .content:is(:hover, :focus-within)::after {
+  animation: spring-lantern-greeting 1450ms ease-in-out;
+}
+@keyframes spring-lantern-greeting {
+  18% {
+    transform: rotate(6deg);
+  }
+  50% {
+    transform: rotate(-4deg);
+  }
+  76% {
+    transform: rotate(2deg);
+  }
+}
+
+:root[data-theme='spring-festival-dark']:has(.login) .app-container::before {
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--theme-canvas) 48%, transparent),
+      transparent 52%
+    ),
+    var(--spring-fireworks) right -2vw top 2vh / min(55vw, 720px) auto no-repeat,
+    radial-gradient(ellipse at 7% 86%, rgba(152, 53, 42, 0.16), transparent 56%),
+    var(--theme-canvas);
+}
+
+@media (max-width: 760px) {
+  :root[data-theme='spring-festival-dark'] .login {
+    --year-width: clamp(52px, 8.5vh, 82px);
+    --year-left: 16px;
+    --year-bottom: 12px;
+    padding-bottom: calc(var(--year-width) * 1.25 + var(--year-bottom) + 8px);
+  }
+  :root[data-theme='spring-festival-dark'] .custom-title-bar .title-bar-left {
+    grid-column: 1;
+  }
+  :root[data-theme='spring-festival-dark'] .custom-title-bar .title-bar-center {
+    display: flex;
+  }
+  :root[data-theme='spring-festival-dark'] .title-bar-center .app-title {
+    display: none;
+  }
+  :root[data-theme='spring-festival-dark'] .title-bar-center::before,
+  :root[data-theme='spring-festival-dark'] .title-bar-center::after {
+    content: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme='spring-festival-dark'] .login .login-box .content::after {
+    animation: none;
+  }
+  :root[data-theme='spring-festival-dark'] .loading-state .loading-spinner {
+    animation: none;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-theme='spring-festival-dark'][data-theme-family='festival'] {
+    --spring-fireworks: none;
+    --spring-button-ornament: none;
+  }
+  :root[data-theme='spring-festival-dark'] .login .login-box .content::after,
+  :root[data-theme='spring-festival-dark']
+    :is(.download-manager-dialog, .upload-manager-dialog)
+    > .el-dialog__header::after {
+    content: none;
+  }
+
+  :root[data-theme='spring-festival-dark'] .app-container::after,
+  :root[data-theme='spring-festival-dark'] .space-sidebar::after,
+  :root[data-theme='spring-festival-dark'] .space-sidebar .drawer-panel::before,
+  :root[data-theme='spring-festival-dark'] .title-bar-center::before,
+  :root[data-theme='spring-festival-dark'] .title-bar-center::after,
+  :root[data-theme='spring-festival-dark'] .login::after,
+  :root[data-theme='spring-festival-dark'] .login .login-brand-logo::after,
+  :root[data-theme='spring-festival-dark'] .space-sidebar .user-section .user-card::after,
+  :root[data-theme='spring-festival-dark'] .space-sidebar .user-section .card-stats::after,
+  :root[data-theme='spring-festival-dark'] :is(.fc-card, .feed-card, .tl-card, .mb-card)::after,
+  :root[data-theme='spring-festival-dark'] .el-dialog::after,
+  :root[data-theme='spring-festival-dark']
+    :is(.photo-main > .top-bar, .download-manager-dialog, .upload-manager-dialog)
+    .el-radio-group::after,
+  :root[data-theme='spring-festival-dark']
+    :is(.album-primary-action, .content-module-actions .app-action-button)::after {
+    content: none;
+  }
+  :root[data-theme='spring-festival-dark'] .space-sidebar {
+    background: var(--theme-surface-overlay);
+  }
+  :root[data-theme='spring-festival-dark'] :is(.fc-card, .feed-card, .tl-card, .mb-card) {
+    background: var(--theme-surface);
+  }
+}

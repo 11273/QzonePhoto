@@ -127,3 +127,22 @@ test('a long press followed by leaving the button does not consume later keyboar
   press.click({ detail: 0, preventDefault: () => assert.fail('keyboard click was consumed') })
   assert.deepEqual([clicked, held], [1, 1])
 })
+
+test('aborting a pending press consumes the release click and allows the next press', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const actions = []
+  const press = createPressGesture({
+    click: () => actions.push('tap'),
+    hold: () => actions.push('hold')
+  })
+  const pointer = { button: 0, detail: 1, clientX: 10, clientY: 10, preventDefault() {} }
+  press.start(pointer)
+  press.abort()
+  t.mock.timers.tick(700)
+  press.click(pointer)
+  assert.deepEqual(actions, [])
+  press.start(pointer)
+  press.cancel()
+  press.click(pointer)
+  assert.deepEqual(actions, ['tap'])
+})

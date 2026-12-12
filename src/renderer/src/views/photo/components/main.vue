@@ -2597,8 +2597,8 @@ onUnmounted(() => {
   border: 0;
   border-bottom: 1px solid var(--theme-border-subtle);
   border-radius: 0;
-  background: color-mix(in srgb, var(--theme-canvas) 88%, transparent);
-  backdrop-filter: blur(14px) saturate(120%);
+  background: transparent;
+  pointer-events: none;
 
   &::before {
     content: '';
@@ -2613,10 +2613,19 @@ onUnmounted(() => {
     opacity: 0.86;
   }
 
+  :is(.date-info, .date-actions) {
+    background: color-mix(in srgb, var(--theme-canvas) 80%, transparent);
+    border-radius: 6px;
+    backdrop-filter: blur(6px);
+    pointer-events: auto;
+  }
+
   .date-info {
     display: flex;
     align-items: baseline;
     gap: 8px;
+    padding: 2px 8px;
+    margin-left: -8px;
 
     .date-title {
       margin: 0;

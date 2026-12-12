@@ -2074,8 +2074,8 @@ const handleTimePreferenceChange = async (preference) => {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin: 0 18px 8px;
-  padding: 8px 0 10px;
+  margin-bottom: 8px;
+  padding: 8px 18px 10px;
   border-bottom: 1px solid var(--theme-border-subtle);
 
   .toolbar-row {
@@ -2302,7 +2302,7 @@ const handleTimePreferenceChange = async (preference) => {
 
 @media (max-width: 600px) {
   .header-actions {
-    margin-inline: 14px;
+    padding-inline: 14px;
 
     .location-block {
       align-items: flex-end;

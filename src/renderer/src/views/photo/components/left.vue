@@ -4,6 +4,7 @@
     <transition name="context-switch" mode="out-in">
       <div v-if="viewMode === 'friend' && currentFriend" key="friend" class="user-section">
         <div class="user-card friend-card" data-material-light="subtle">
+          <SeasonalSnowCap v-if="activeThemeId === 'spring-festival-dark'" place="profile" />
           <div class="card-header">
             <el-tooltip
               v-if="
@@ -127,7 +128,7 @@
                   >
                     <template #content>
                       <div class="capacity-tooltip-content">
-                        <strong>QQ 空间官方统计</strong>
+                        <strong>相册存储用量</strong>
                         <span>{{ officialCapacityTooltip }}</span>
                       </div>
                     </template>
@@ -157,6 +158,7 @@
                 }"
                 :aria-busy="hasActiveTasks || isPreparingDownloads"
                 title="下载管理器"
+                data-holiday-action="download_manager"
                 @click="showDownloadProgress"
               >
                 <div class="manager-btn-content">
@@ -184,6 +186,7 @@
       <!-- 自己空间：用户信息卡片 -->
       <div v-else key="self" class="user-section">
         <div class="user-card" data-material-light="subtle">
+          <SeasonalSnowCap v-if="activeThemeId === 'spring-festival-dark'" place="profile" />
           <div class="card-header">
             <el-avatar shape="square" :size="32" :src="userAvatarUrl" class="user-avatar">
               {{ stripEmoji(userStore.userInfo?.nick)?.[0] || 'Q' }}
@@ -278,7 +281,7 @@
                   >
                     <template #content>
                       <div class="capacity-tooltip-content">
-                        <strong>QQ 空间官方统计</strong>
+                        <strong>相册存储用量</strong>
                         <span>{{ officialCapacityTooltip }}</span>
                       </div>
                     </template>
@@ -304,6 +307,7 @@
                 }"
                 :aria-busy="hasActiveTasks || isPreparingDownloads"
                 title="下载管理器"
+                data-holiday-action="download_manager"
                 @click="showDownloadProgress"
               >
                 <div class="manager-btn-content">
@@ -332,6 +336,7 @@
                 class="action-btn upload-btn manager-btn"
                 :class="{ 'has-active-tasks': hasActiveUploadTasks }"
                 title="上传管理器"
+                data-holiday-action="upload_manager"
                 @click="showUploadProgress"
               >
                 <div class="manager-btn-content">
@@ -387,6 +392,7 @@
           class="download-all-button"
           :aria-busy="isDownloadingAll || isCancelling"
           :aria-label="downloadButtonText"
+          data-holiday-action="download"
           @click="toggleDownloadAll"
         >
           <div class="button-content">
@@ -976,6 +982,7 @@
 
         <div v-else-if="currentModule === 'feeds'" class="feeds-side feeds-side-min">
           <section class="fd-panel fd-cover">
+            <SeasonalSnowCap v-if="activeThemeId === 'spring-festival-dark'" place="cover" />
             <div class="fd-cover-top">
               <div class="fd-cover-copy">
                 <span class="fd-kicker">{{ feedsStats.activeSourceLabel || '动态' }}</span>
@@ -1342,7 +1349,7 @@ import {
   openDownloadBatchOptions
 } from '@renderer/utils/downloadBatch'
 
-const officialCapacityTooltip = '仅代表空间使用量，不是本地已下载文件的大小。'
+const officialCapacityTooltip = '云端已用容量由 QQ 空间统计。本地文件大小可在下载目录中查看。'
 const feedsStatsExpanded = ref(false)
 
 const handleMenuSelect = (index) => {
@@ -1517,6 +1524,7 @@ const emit = defineEmits([
   'exit-friend'
 ])
 
+const activeThemeId = inject('activeThemeId', null)
 const userStore = useUserStore()
 const selfQzoneUin = computed(() => resolveSelfQzoneUin(userStore))
 // 资料卡展示（头像、昵称、可复制 QQ 号）以资料接口为准；它与请求相册时使用的

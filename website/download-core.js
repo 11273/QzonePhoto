@@ -17,6 +17,9 @@
     'linux-x64-deb'
   ])
   const TELEMETRY_KEYS = new Set([
+    'campaign',
+    'action',
+    'count',
     'source',
     'target',
     'status',

@@ -348,6 +348,9 @@ function buildRuntimeEnv(page = 'unknown') {
 
 async function buildHealthPayload(payload = {}) {
   return {
+    eventId: ['holiday_usage', 'client_feature_action'].includes(payload.event)
+      ? crypto.randomUUID()
+      : undefined,
     event: payload.event || payload.eventName || 'app_launch',
     eventName: payload.eventName || payload.event || 'app_launch',
     ...buildRuntimeEnv(payload.page),

@@ -320,6 +320,7 @@
           variant="neutral"
           ui-size="large"
           :disabled="!currentAlbum"
+          data-holiday-action="upload"
           @click="showUploadDialog"
         >
           <el-icon><Upload /></el-icon>
@@ -333,6 +334,7 @@
           variant="primary"
           ui-size="large"
           :disabled="!hasPhotos"
+          data-holiday-action="download"
           @click="downloadAllPhotos"
         >
           <el-icon><Download /></el-icon>

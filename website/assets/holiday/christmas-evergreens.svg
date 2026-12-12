@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 128" fill="none">
+  <title>星光下的松林</title>
+  <defs>
+    <g id="spruce" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M0 0v62" stroke="currentColor" stroke-width="1.6"/>
+      <path d="m0 0-6 14 5-2-10 13 8-2-12 15 10-3-14 17q11 1 19-3 10 4 19 3L5 35l10 3L3 23l8 2L1 12l5 2Z" fill="currentColor"/>
+      <path d="m-7 23 7-6m-11 20L0 29m4-4 3 2m-20 22L0 42l7 5" stroke="#a6b9a1" stroke-opacity=".38" stroke-width="1.2"/>
+    </g>
+    <path id="star" d="M0-4 .9-1 4 0 .9 1 0 4-.9 1-4 0-.9-1Z"/>
+  </defs>
+  <g fill="#d1ae74"><use href="#star" transform="translate(40 26)"/><use href="#star" transform="translate(206 46) scale(.7)"/><circle cx="85" cy="29" r="1.1"/><circle cx="245" cy="17" r="1.2"/><circle cx="183" cy="34" r=".9"/></g>
+  <path d="M0 85q43-10 82 4t102 2q70-24 136-8v45H0" fill="#264237"/>
+  <g color="#436451"><use href="#spruce" transform="translate(6 38) scale(.81)"/><use href="#spruce" transform="translate(50 66) scale(.43)"/><use href="#spruce" transform="translate(242 57) scale(.55)"/><use href="#spruce" transform="translate(281 37) scale(.85)"/></g>
+  <path d="M0 100q47-18 111 0t117-4q44-14 92-6v38H0" fill="#1b332a"/>
+  <path d="M0 100q47-18 111 0t117-4q44-14 92-6" stroke="#ac996c" stroke-width=".85" opacity=".65"/>
+  <g color="#294e3d"><use href="#spruce" transform="translate(28 32) scale(1.08)"/><use href="#spruce" transform="translate(62 72) scale(.46)"/><use href="#spruce" transform="translate(264 68) scale(.48)"/><use href="#spruce" transform="translate(306 28) scale(1.12)"/></g>
+  <path d="M0 113q45-13 112-1 65 11 138-4 38-8 70-6v26H0" fill="#182c24"/>
+</svg>

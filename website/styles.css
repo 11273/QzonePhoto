@@ -2170,28 +2170,28 @@ html[data-holiday-family='festival'] {
 }
 
 html[data-holiday-theme='new-year-dark'] {
-  --holiday-canvas: #f8fafc;
-  --holiday-canvas-deep: #f8fafc;
+  --holiday-canvas: #fbf7f3;
+  --holiday-canvas-deep: #fbf7f3;
   --holiday-surface: rgba(255, 255, 255, 0.62);
   --holiday-surface-raised: #ffffff;
   --holiday-surface-overlay: rgba(255, 255, 255, 0.8);
-  --holiday-text: #182535;
-  --holiday-text-soft: #435469;
-  --holiday-text-muted: #6e7c8c;
-  --holiday-text-subtle: #5f6f80;
-  --holiday-border-subtle: rgba(24, 42, 60, 0.08);
-  --holiday-border: rgba(24, 42, 60, 0.14);
-  --holiday-border-strong: rgba(24, 42, 60, 0.22);
-  --holiday-primary: #c87922;
-  --holiday-primary-hover: #df9439;
-  --holiday-primary-deep: #965414;
-  --holiday-accent: #94691f;
-  --holiday-accent-text: #8b5d15;
-  --holiday-accent-bright: #c99b43;
-  --holiday-primary-rgb: 200, 121, 34;
-  --holiday-accent-rgb: 240, 207, 131;
-  --holiday-stage: #17283c;
-  --holiday-stage-deep: #0d1724;
+  --holiday-text: #2e2224;
+  --holiday-text-soft: #57474a;
+  --holiday-text-muted: #706166;
+  --holiday-text-subtle: #685a60;
+  --holiday-border-subtle: rgba(68, 43, 47, 0.08);
+  --holiday-border: rgba(68, 43, 47, 0.14);
+  --holiday-border-strong: rgba(68, 43, 47, 0.22);
+  --holiday-primary: #a13b37;
+  --holiday-primary-hover: #94332f;
+  --holiday-primary-deep: #812e2c;
+  --holiday-accent: #9b5b49;
+  --holiday-accent-text: #a03e38;
+  --holiday-accent-bright: #dbab89;
+  --holiday-primary-rgb: 161, 59, 55;
+  --holiday-accent-rgb: 206, 157, 123;
+  --holiday-stage: #3b282b;
+  --holiday-stage-deep: #241a1d;
 }
 
 html[data-holiday-theme='spring-festival-dark'] {
@@ -4525,5 +4525,479 @@ body.motion-ready .reveal.visible {
 
   body[data-page='privacy'] .privacy-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* 节日装饰与桌面端共用本地素材，给产品截图留出完整的画面。 */
+html[data-holiday-theme='christmas-dark'] {
+  --holiday-canvas: #f7f8f2;
+  --holiday-canvas-deep: #f1f3e9;
+  --holiday-text: #1c3026;
+  --holiday-text-soft: #384d43;
+  --holiday-text-muted: #52645a;
+  --holiday-text-subtle: #58695e;
+  --holiday-primary: #2c5f49;
+  --holiday-primary-hover: #244f3d;
+  --holiday-primary-deep: #1c4434;
+  --holiday-primary-rgb: 44, 95, 73;
+  --holiday-accent: #936035;
+  --holiday-accent-text: #91423f;
+  --holiday-accent-bright: #bd9c66;
+  --holiday-accent-rgb: 189, 156, 102;
+  --holiday-stage: #193c32;
+  --holiday-stage-deep: #142c25;
+  --season-line: url('./assets/holiday/christmas-starlight.svg');
+  --season-line-size: 96px 18px;
+  --christmas-baubles: url('./assets/holiday/christmas-baubles.svg');
+  --christmas-tree: url('./assets/holiday/christmas-tree.svg');
+  --christmas-firs: url('./assets/holiday/christmas-evergreens.svg');
+  --masthead-ink: #f4f1de;
+  --masthead-gold: #d6b67b;
+}
+
+html[data-holiday-theme='new-year-dark'] {
+  --season-print: url('./assets/holiday/new-year-plum.svg');
+  --season-line: url('./assets/holiday/new-year-plum-line.svg');
+  --season-line-size: 132px 26px;
+  --season-button-art: url('./assets/holiday/new-year-button-flower.svg');
+  --season-print-width: 210px;
+}
+
+html[data-holiday-theme='spring-festival-dark'] {
+  --holiday-accent-text: #963d35;
+  --season-print: url('./assets/holiday/spring-festival-year-small.webp');
+  --season-line: url('./assets/holiday/spring-festival-title-etch.svg');
+  --season-line-size: 104px 14px;
+  --season-print-width: 94px;
+  --spring-wish-ink: #8d332c;
+  --theme-canvas: #fff4df;
+  --spring-spark-blue: #266ac4;
+  --spring-spark-gold: #b17422;
+  --spring-spark-peach: #c84947;
+  --spring-spark-lilac: #8051b0;
+  --spring-spark-jade: #257e69;
+  --spring-spark-warm-tip: #a04f21;
+  --spring-spark-cool-tip: #345489;
+  --spring-snow-surface: linear-gradient(180deg, #fffdf6, #f5efe6 56%, #c9d4db);
+  --spring-snow: #e7dad0;
+  --theme-focus: var(--holiday-primary);
+}
+
+html:is(
+  [data-holiday-theme='christmas-dark'],
+  [data-holiday-theme='new-year-dark'],
+  [data-holiday-theme='spring-festival-dark']
+) {
+  --holiday-pattern: none;
+  --holiday-decoration: none;
+  --season-header-ink: var(--masthead-ink, #ffede3);
+  --season-gold: var(--masthead-gold, #dab48a);
+  --holiday-surface-overlay: #fffaf7;
+}
+
+html:is(
+    [data-holiday-theme='christmas-dark'],
+    [data-holiday-theme='new-year-dark'],
+    [data-holiday-theme='spring-festival-dark']
+  )
+  body::after {
+  content: none;
+}
+
+html:is(
+    [data-holiday-theme='christmas-dark'],
+    [data-holiday-theme='new-year-dark'],
+    [data-holiday-theme='spring-festival-dark']
+  )
+  .site-header,
+html:is(
+    [data-holiday-theme='christmas-dark'],
+    [data-holiday-theme='new-year-dark'],
+    [data-holiday-theme='spring-festival-dark']
+  )
+  body.has-scrolled
+  .site-header {
+  color: var(--season-header-ink);
+  background: linear-gradient(102deg, var(--holiday-stage), var(--holiday-stage-deep) 70%);
+  border-bottom: 1px solid color-mix(in srgb, var(--season-gold) 42%, var(--holiday-stage));
+}
+
+html:is(
+    [data-holiday-theme='christmas-dark'],
+    [data-holiday-theme='new-year-dark'],
+    [data-holiday-theme='spring-festival-dark']
+  )
+  .site-header
+  :is(.brand, .site-nav > a, .nav-toggle) {
+  color: var(--season-header-ink);
+}
+
+html:is(
+    [data-holiday-theme='christmas-dark'],
+    [data-holiday-theme='new-year-dark'],
+    [data-holiday-theme='spring-festival-dark']
+  )
+  .nav-toggle {
+  background: transparent;
+  border-color: color-mix(in srgb, var(--season-gold) 45%, transparent);
+}
+
+html:is(
+    [data-holiday-theme='christmas-dark'],
+    [data-holiday-theme='new-year-dark'],
+    [data-holiday-theme='spring-festival-dark']
+  )
+  .nav-toggle
+  span {
+  background: currentColor;
+}
+
+html[data-holiday-theme='new-year-dark'] .brand::after {
+  content: '元旦';
+  margin-inline-start: 3px;
+  padding: 1px 4px 2px;
+  border: 1px solid #a4695c;
+  border-radius: 3px;
+  color: #f3b4a1;
+  font:
+    13px/1.15 'Songti SC',
+    'STSong',
+    serif;
+  letter-spacing: 0.08em;
+}
+
+.site-spring-seal {
+  display: inline-flex;
+  align-items: center;
+  margin-inline: -14px auto;
+}
+
+.site-spring-seal button {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--season-gold);
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.site-spring-seal button span {
+  border: 1px solid currentColor;
+  border-radius: 3px 4px 2px;
+  padding: 1px 2px 2px;
+  font:
+    17px/1 'Kaiti SC',
+    'STKaiti',
+    serif;
+}
+
+.site-spring-seal button:is(:hover, :focus-visible) {
+  color: #fff2ce;
+}
+
+html:is([data-holiday-theme='new-year-dark'], [data-holiday-theme='spring-festival-dark'])
+  .hero-product::after,
+html:is([data-holiday-theme='new-year-dark'], [data-holiday-theme='spring-festival-dark'])
+  .page-hero::after {
+  content: '';
+  pointer-events: none;
+  background: var(--season-print) center right / var(--season-print-width) auto no-repeat;
+}
+
+html:is([data-holiday-theme='new-year-dark'], [data-holiday-theme='spring-festival-dark'])
+  .hero-product::after {
+  display: block;
+  height: 116px;
+  margin: 12px 4% 0;
+  background-image:
+    var(--season-print),
+    linear-gradient(90deg, transparent, rgba(var(--holiday-primary-rgb), 0.22) 54%, transparent);
+  background-position:
+    right center,
+    left 63%;
+  background-size:
+    var(--season-print-width) auto,
+    calc(100% - var(--season-print-width)) 1px;
+  filter: brightness(0.78);
+}
+
+html:is([data-holiday-theme='new-year-dark'], [data-holiday-theme='spring-festival-dark'])
+  .page-hero::after {
+  position: absolute;
+  inset: auto 4% 16% auto;
+  width: var(--season-print-width);
+  height: 128px;
+  filter: brightness(0.78);
+}
+
+html:is([data-holiday-theme='new-year-dark'], [data-holiday-theme='spring-festival-dark'])
+  .final-cta::before {
+  background: var(--season-print) right 6% center / var(--season-print-width) auto no-repeat;
+  opacity: 0.47;
+}
+
+html[data-holiday-theme='new-year-dark'] .product-frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgba(196, 112, 91, 0.52);
+  pointer-events: none;
+}
+html[data-holiday-theme='new-year-dark'] .download-button {
+  position: relative;
+  overflow: hidden;
+}
+html[data-holiday-theme='new-year-dark'] .download-button::after {
+  content: '';
+  position: absolute;
+  inset: auto -7px -3px auto;
+  width: 48px;
+  height: 36px;
+  background: #f4c2a6;
+  mask: var(--season-button-art) right bottom / contain no-repeat;
+  opacity: 0.32;
+  pointer-events: none;
+}
+
+html[data-holiday-theme='spring-festival-dark'] .hero-product::after {
+  background-image: var(--season-print), url('./assets/holiday/spring-festival-fireworks.svg');
+  background-position:
+    right center,
+    right 110px center;
+  background-size:
+    var(--season-print-width) auto,
+    min(48%, 220px) auto;
+}
+
+html[data-holiday-theme='spring-festival-dark'] :is(.download-button, .nav-download) {
+  position: relative;
+  isolation: isolate;
+}
+html[data-holiday-theme='spring-festival-dark'] .download-button {
+  overflow: visible;
+}
+html[data-holiday-theme='spring-festival-dark'] :is(.download-button, .nav-download)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: #581718;
+  mask: url('./assets/holiday/spring-festival-knot.svg') right -43px top -25px / 148px no-repeat;
+  opacity: 0.34;
+  pointer-events: none;
+}
+html[data-holiday-theme='spring-festival-dark'] .nav-download::before {
+  mask-size: 64px;
+  mask-position: right -25px top -10px;
+}
+
+@media (min-width: 861px) {
+  html:is(
+      [data-holiday-theme='christmas-dark'],
+      [data-holiday-theme='new-year-dark'],
+      [data-holiday-theme='spring-festival-dark']
+    )
+    .site-header::before {
+    content: '';
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: 146px;
+    height: 26px;
+    background: var(--season-gold);
+    mask: var(--season-line) center / var(--season-line-size) no-repeat;
+    opacity: 0.65;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+}
+
+@media (max-width: 860px) {
+  html:is(
+      [data-holiday-theme='christmas-dark'],
+      [data-holiday-theme='new-year-dark'],
+      [data-holiday-theme='spring-festival-dark']
+    )
+    .site-header
+    .site-nav:not(.not-found-nav)
+    a:not(.nav-download) {
+    color: var(--ink);
+  }
+  .site-spring-seal {
+    margin-inline-start: -12px;
+  }
+}
+
+@media (max-width: 720px) {
+  html:is([data-holiday-theme='new-year-dark'], [data-holiday-theme='spring-festival-dark'])
+    :is(.hero, .page-hero)::before {
+    content: '';
+    position: absolute;
+    inset: 8px 6px auto auto;
+    width: var(--season-print-width);
+    height: 66px;
+    border: 0;
+    border-radius: 0;
+    background: var(--season-print) right center / contain no-repeat;
+    mask: none;
+    filter: brightness(0.74);
+    opacity: 0.86;
+    pointer-events: none;
+  }
+  html[data-holiday-theme='new-year-dark'] {
+    --season-print-width: 122px;
+  }
+  html[data-holiday-theme='spring-festival-dark'] {
+    --season-print-width: 54px;
+  }
+  html:is([data-holiday-theme='new-year-dark'], [data-holiday-theme='spring-festival-dark'])
+    :is(.page-hero, .hero-product)::after {
+    content: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  html:is([data-holiday-theme='new-year-dark'], [data-holiday-theme='spring-festival-dark'])
+    .final-cta::before {
+    content: none;
+  }
+}
+
+.site-season-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+html[data-holiday-theme='spring-festival-dark'] .hero-product .product-frame {
+  overflow: visible;
+}
+
+html[data-holiday-theme='spring-festival-dark'] .hero-product .product-frame > img {
+  border-radius: inherit;
+}
+
+html[data-holiday-theme='spring-festival-dark'] button.spring-snow-cap--product {
+  inset-inline: 22px;
+}
+
+/* 宽屏在内容侧面留出树的位置，窄屏沿用标题上方的一行。 */
+html[data-holiday-theme='christmas-dark'] .page-hero {
+  position: relative;
+}
+
+html[data-holiday-theme='christmas-dark'] .page-hero::before {
+  content: '';
+  position: absolute;
+  inset: 10px 3% auto auto;
+  width: clamp(158px, 18vw, 232px);
+  height: auto;
+  aspect-ratio: 1.5;
+  border: 0;
+  border-radius: 0;
+  background:
+    var(--christmas-tree) right bottom / auto 88% no-repeat,
+    var(--christmas-baubles) left top / 34% auto no-repeat;
+  opacity: 1;
+  transform: none;
+  mask: none;
+  pointer-events: none;
+}
+
+html[data-holiday-theme='christmas-dark'] .site-nav .nav-download {
+  border-color: #67927a;
+  background: #345f4b;
+}
+
+html[data-holiday-theme='christmas-dark'] .download-button {
+  background-image:
+    repeating-linear-gradient(132deg, transparent 0 3px, #d7bd87 3px 4px, transparent 4px 7px),
+    linear-gradient(110deg, var(--holiday-primary), var(--holiday-primary-deep));
+  background-position:
+    right 6px top 4px,
+    center;
+  background-size:
+    17px 11px,
+    cover;
+  background-repeat: no-repeat;
+}
+
+html[data-holiday-theme='christmas-dark'] .final-cta {
+  background:
+    var(--christmas-firs) right bottom / min(32%, 310px) auto no-repeat,
+    linear-gradient(110deg, var(--holiday-stage-deep), var(--holiday-stage));
+}
+
+@media (min-width: 1121px) {
+  html[data-holiday-theme='christmas-dark'] .hero-product {
+    --tree-height: clamp(136px, 12vw, 178px);
+    --tree-space: calc(var(--tree-height) * 0.62);
+    padding-top: var(--tree-space);
+  }
+
+  html[data-holiday-theme='christmas-dark'] .hero-product::after {
+    content: '';
+    position: absolute;
+    inset: auto 8% calc(100% - var(--tree-space) + 10px) auto;
+    height: var(--tree-height);
+    aspect-ratio: 170 / 144;
+    background: var(--christmas-tree) center / contain no-repeat;
+    pointer-events: none;
+  }
+}
+
+@media (max-width: 1120px) {
+  html[data-holiday-theme='christmas-dark'] :is(.hero, .page-hero) {
+    padding-top: clamp(8px, 2vw, 20px);
+  }
+
+  html[data-holiday-theme='christmas-dark'] .page-hero::before {
+    content: none;
+  }
+
+  html[data-holiday-theme='christmas-dark'] :is(.hero, .page-hero) .eyebrow {
+    width: 100%;
+    min-height: clamp(96px, 14vw, 142px);
+    background: var(--christmas-tree) right 3% center / auto 100% no-repeat;
+  }
+}
+
+@media (min-width: 1121px) and (min-height: 710px) {
+  html[data-holiday-theme='christmas-dark'] .hero::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0 auto;
+    width: min(26%, 300px);
+    height: auto;
+    aspect-ratio: 320 / 128;
+    border: 0;
+    border-radius: 0;
+    background: var(--christmas-firs) bottom / contain no-repeat;
+    mask-image:
+      linear-gradient(90deg, transparent, #000 26%, #000 82%, transparent),
+      linear-gradient(#000 62%, transparent);
+    mask-composite: intersect;
+    opacity: 0.19;
+    transform: none;
+    pointer-events: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  html[data-holiday-theme='christmas-dark'] {
+    --season-line: none;
+    --christmas-tree: none;
+    --christmas-baubles: none;
+    --christmas-firs: none;
   }
 }

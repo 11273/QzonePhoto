@@ -634,10 +634,11 @@ onUnmounted(() => {
 
 <style scoped lang="scss">
 :global(.feedback-dialog) {
-  --el-dialog-padding-primary: 0;
   --fd-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  display: flex;
+  flex-direction: column;
   width: min(720px, calc(100vw - 32px));
-  max-height: calc(100vh - 64px);
+  max-height: calc(100dvh - 64px);
   overflow: hidden;
   background:
     linear-gradient(145deg, var(--theme-material-highlight), transparent 36%),
@@ -656,6 +657,7 @@ onUnmounted(() => {
   backdrop-filter: blur(10px) saturate(120%);
 }
 :global(.feedback-dialog .el-dialog__header) {
+  flex: none;
   padding: 16px 18px;
   margin: 0;
   border-bottom: 1px solid var(--ds-border-faint);
@@ -678,6 +680,9 @@ onUnmounted(() => {
   transform: scale(0.94);
 }
 :global(.feedback-dialog .el-dialog__body) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   padding: 0;
 }
 .fd-header {
@@ -685,7 +690,6 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding-right: 42px;
 }
 .fd-brand {
   display: flex;
@@ -794,7 +798,6 @@ onUnmounted(() => {
 }
 .fd-compose {
   position: relative;
-  max-height: calc(100dvh - 126px);
   padding: 18px 20px 20px;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -1023,7 +1026,7 @@ onUnmounted(() => {
   transform: scale(0.97);
 }
 .fd-inbox {
-  max-height: min(560px, calc(100dvh - 132px));
+  max-height: 560px;
   overflow-y: auto;
   overscroll-behavior: contain;
   background: var(--theme-surface-overlay);
@@ -1489,7 +1492,6 @@ onUnmounted(() => {
 @media (max-width: 680px) {
   .fd-header {
     align-items: stretch;
-    padding-right: 38px;
   }
   .fd-subtitle {
     display: none;

@@ -5,9 +5,19 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const HOST = '127.0.0.1'
-const PORT = 4173
 const WEBSITE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../website')
 const REAL_WEBSITE_ROOT = await realpath(WEBSITE_ROOT)
+// Each local review has its own origin, so links and reloads stay in the same holiday.
+const preview = process.argv.find((arg) => arg.startsWith('--preview='))?.slice(10)
+const previewPorts = { 'new-year': 4174, 'spring-festival': 4175, christmas: 4176 }
+if (preview && !Object.hasOwn(previewPorts, preview)) throw new Error('未知的节日预览')
+const PORT = preview ? previewPorts[preview] : 4173
+const calendar =
+  preview &&
+  JSON.parse(await readFile(path.join(WEBSITE_ROOT, 'holiday-theme-manifest.json'), 'utf8'))
+const previewPhase =
+  calendar && calendar.campaigns.find((entry) => entry.themeId === preview + '-dark').phases[0]
+const previewDate = previewPhase && new Date(previewPhase.start).toUTCString()
 
 const CONTENT_TYPES = {
   '.css': 'text/css; charset=utf-8',
@@ -18,10 +28,12 @@ const CONTENT_TYPES = {
   '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.map': 'application/json; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
   '.png': 'image/png',
   '.svg': 'image/svg+xml; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
   '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
   '.xml': 'application/xml; charset=utf-8'
 }
 
@@ -71,6 +83,7 @@ const server = createServer(async (request, response) => {
     }
 
     response.writeHead(200, {
+      ...(previewDate && pathname === '/holiday-theme-manifest.json' && { Date: previewDate }),
       'Cache-Control': 'no-store',
       'Content-Length': fileStats.size,
       'Content-Type':

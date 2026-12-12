@@ -1,0 +1,157 @@
+@font-face {
+  font-family: 'Qzone Spring Brush';
+  src: url('./spring-wishes/brush.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+
+.spring-fortune {
+  position: fixed;
+  z-index: calc(var(--theme-z-popover, 2000) + 1);
+  top: 50%;
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  color: var(--spring-wish-ink);
+  font:
+    400 clamp(44px, 11.5vmin, 96px)/1.25 'Qzone Spring Brush',
+    'Kaiti SC',
+    'KaiTi',
+    serif;
+  transform: translate(-50%, -50%);
+  -webkit-text-stroke: 1.6px var(--theme-canvas);
+  paint-order: stroke fill;
+  text-shadow:
+    0 2px 4px var(--theme-canvas),
+    0 2px 12px var(--theme-canvas);
+  pointer-events: none;
+  user-select: none;
+  animation: spring-ink-lift 430ms ease-in calc(var(--wish-life) - 430ms) forwards;
+}
+.spring-fortune--verse {
+  font-size: min(58px, 7vmin, calc((100vw - 44px) / var(--line-length) / 1.08));
+  line-height: 1.48;
+}
+.spring-fortune::before,
+.spring-fortune::after {
+  content: '';
+  display: block;
+  width: clamp(38px, 6vmin, 62px);
+  height: 8px;
+  margin: 9px;
+  background: currentColor;
+  mask: url('./spring-festival-title-etch.svg') center / contain no-repeat;
+  opacity: 0.76;
+}
+.spring-fortune::after {
+  transform: rotate(180deg);
+}
+.spring-wish-line {
+  display: flex;
+  justify-content: center;
+  gap: 0.045em;
+  white-space: nowrap;
+}
+.spring-wish-glyph {
+  animation: spring-ink-open 520ms cubic-bezier(0.16, 0.75, 0.23, 1) var(--pause) both;
+}
+@keyframes spring-ink-open {
+  from {
+    opacity: 0;
+    transform: translate(calc(var(--spread) * 0.44em), 0.12em) scale(0.72)
+      rotate(calc(var(--spread) * 2deg));
+  }
+  62% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes spring-ink-lift {
+  to {
+    opacity: 0;
+  }
+}
+
+.spring-firework-show {
+  position: fixed;
+  inset: 0;
+  z-index: var(--theme-z-popover, 2000);
+  overflow: hidden;
+  pointer-events: none;
+}
+.spring-burst {
+  --diameter: min(var(--burst-size), 40vw, 50vh);
+  position: absolute;
+  top: calc(40px + (100% - var(--diameter) - 64px) * var(--burst-y));
+  left: calc(12px + (100% - var(--diameter) - 24px) * var(--burst-x));
+  width: var(--diameter);
+  height: var(--diameter);
+  color: var(--spring-spark-gold);
+  --spark-tip: var(--spring-spark-warm-tip);
+  animation: spring-bloom var(--burst-duration) var(--burst-delay) both;
+}
+.spring-burst--azure {
+  color: var(--spring-spark-blue);
+  --spark-tip: var(--spring-spark-cool-tip);
+}
+.spring-burst--jade {
+  color: var(--spring-spark-jade);
+  --spark-tip: var(--spring-spark-cool-tip);
+}
+.spring-burst--lilac {
+  color: var(--spring-spark-lilac);
+  --spark-tip: var(--spring-spark-cool-tip);
+}
+.spring-flash {
+  animation: spring-flash var(--burst-duration) var(--burst-delay) both;
+}
+@keyframes spring-flash {
+  0%,
+  29% {
+    opacity: 1;
+  }
+  86%,
+  100% {
+    opacity: 0;
+  }
+}
+.spring-burst--peach {
+  color: var(--spring-spark-peach);
+}
+@keyframes spring-bloom {
+  0% {
+    opacity: 0;
+    transform: scale(0.035);
+  }
+  12% {
+    opacity: 1;
+  }
+  53% {
+    opacity: 1;
+    transform: translateY(1px) scale(0.91);
+  }
+  78% {
+    opacity: 0.72;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(9px) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spring-burst,
+  .spring-flash,
+  .spring-fortune,
+  .spring-wish-glyph {
+    animation: none;
+  }
+  .spring-burst {
+    opacity: 0.7;
+  }
+}

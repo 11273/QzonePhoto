@@ -10,5 +10,6 @@
 
 /holiday-theme-manifest.json
   Access-Control-Allow-Origin: *
+  Access-Control-Expose-Headers: Date
   Cross-Origin-Resource-Policy: cross-origin
   Cache-Control: public, max-age=300, must-revalidate

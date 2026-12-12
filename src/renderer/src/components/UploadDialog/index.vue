@@ -2549,7 +2549,7 @@ onUnmounted(async () => {
   justify-content: space-between;
   gap: 12px;
   padding: 10px 16px;
-  background: var(--theme-surface-soft);
+  background: transparent;
   border-bottom: 1px solid var(--theme-border-subtle);
   flex-shrink: 0; // 关键：工具栏定高，不挤压下方文件区
 

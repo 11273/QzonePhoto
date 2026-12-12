@@ -30,6 +30,10 @@
     engagementTracked: false
   }
 
+  document.addEventListener('qzone-website-holiday', ({ detail }) => {
+    track('website_holiday_usage', detail.properties, false, { unload: detail.unload })
+  })
+  if (pageName() === 'not-found') return
   setupNavigation()
   setupScrollChrome()
   setupReveal()
@@ -688,6 +692,9 @@
 
   function trackDownloadIntent(asset, source, cta) {
     const info = core.assetInfo[asset] || {}
+    if (document.documentElement.dataset.holidayCampaign) {
+      document.dispatchEvent(new CustomEvent('qzone-holiday-action', { detail: 'download' }))
+    }
     track('website_download_clicked', {
       source,
       target: asset,
@@ -706,6 +713,7 @@
   function track(event, properties, oncePerPage, options) {
     if (!shouldTrack()) return
     const allowedEvents = new Set([
+      'website_holiday_usage',
       'website_visit',
       'website_engaged',
       'website_download_clicked',
@@ -713,30 +721,42 @@
     ])
     if (!allowedEvents.has(event)) return
     const onceKey = `qzonephoto:tracked:${event}:${pageName()}`
-    if (oncePerPage && sessionStorage.getItem(onceKey)) return
-    if (oncePerPage) sessionStorage.setItem(onceKey, '1')
+    if (oncePerPage) {
+      try {
+        if (sessionStorage.getItem(onceKey)) return
+        sessionStorage.setItem(onceKey, '1')
+      } catch {
+        /* Current page can still report when storage is unavailable. */
+      }
+    }
 
-    const safeProperties = core.safeTelemetryProperties(
-      Object.assign(
-        {
-          siteVersion: config.siteVersion,
-          viewport: viewportBucket(),
-          browser: browserFamily(),
-          language: languageBucket(),
-          colorScheme: window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
-          connectionType: connectionType(),
-          connectionSaveData: Boolean(navigator.connection?.saveData),
-          pageLoadBucket: pageLoadBucket(),
-          referrerType: referrerType(),
-          utmSource: param('utm_source'),
-          utmMedium: param('utm_medium'),
-          utmCampaign: param('utm_campaign')
-        },
-        properties || {}
-      )
-    )
+    const holiday = event === 'website_holiday_usage'
+    const safeProperties = holiday
+      ? core.safeTelemetryProperties(properties)
+      : core.safeTelemetryProperties(
+          Object.assign(
+            {
+              siteVersion: config.siteVersion,
+              viewport: viewportBucket(),
+              browser: browserFamily(),
+              language: languageBucket(),
+              colorScheme: window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light',
+              connectionType: connectionType(),
+              connectionSaveData: Boolean(navigator.connection?.saveData),
+              pageLoadBucket: pageLoadBucket(),
+              referrerType: referrerType(),
+              utmSource: param('utm_source'),
+              utmMedium: param('utm_medium'),
+              utmCampaign: param('utm_campaign')
+            },
+            properties || {}
+          )
+        )
     const payload = JSON.stringify({
       event,
+      eventId: holiday ? window.crypto?.randomUUID?.() : undefined,
       eventName: event,
       appVersion:
         state.manifestSource === 'r2' && state.manifest.version
@@ -744,10 +764,10 @@
           : 'website',
       system: `web / ${state.platform.os}`,
       installMode: 'website',
-      page: location.pathname || '/',
+      page: holiday ? pageName() : location.pathname || '/',
       sessionId: state.sessionId,
       visitorId: state.visitorId,
-      success: true,
+      success: holiday ? undefined : true,
       durationMs: Number(options?.durationMs) || undefined,
       properties: safeProperties
     })
@@ -772,14 +792,14 @@
 
   function sessionId() {
     const key = 'qzonephoto:site-session'
-    let value = sessionStorage.getItem(key)
-    if (value) return value
-    value =
-      window.crypto && typeof window.crypto.randomUUID === 'function'
-        ? window.crypto.randomUUID()
-        : `web-${Date.now().toString(36)}`
-    sessionStorage.setItem(key, value)
-    return value
+    const create = () => window.crypto?.randomUUID?.() || `web-${Date.now().toString(36)}`
+    try {
+      const value = sessionStorage.getItem(key) || create()
+      sessionStorage.setItem(key, value)
+      return value
+    } catch {
+      return create()
+    }
   }
 
   function visitorId() {

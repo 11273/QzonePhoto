@@ -147,12 +147,6 @@
   overflow: hidden;
 }
 
-.ds-dialog .el-dialog__header {
-  padding: 16px 20px 12px;
-  margin-right: 0;
-  border-bottom: 1px solid var(--ds-border-faint);
-}
-
 .ds-dialog .el-dialog__title {
   color: var(--ds-text-primary);
   font-size: 15px;
@@ -173,12 +167,6 @@
 
 .ds-dialog .el-dialog__headerbtn:hover .el-dialog__close {
   color: var(--ds-text-primary);
-}
-
-.ds-dialog .el-dialog__body {
-  padding: 16px 20px;
-  color: var(--ds-text-secondary);
-  font-size: 13px;
 }
 
 .ds-dialog .el-dialog__footer {

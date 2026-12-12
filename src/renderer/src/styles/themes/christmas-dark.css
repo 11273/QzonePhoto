@@ -1,0 +1,152 @@
+:root[data-theme='christmas-dark'] {
+  --el-color-primary-rgb: 52, 102, 78;
+  --festival-primary-rgb: 52, 102, 78;
+  --festival-highlight-rgb: 91, 142, 111;
+  --festival-accent-rgb: 223, 188, 131;
+  --festival-shadow-rgb: 21, 48, 36;
+  --christmas-firs: url('../../../../../website/assets/holiday/christmas-evergreens.svg');
+  --christmas-tree: url('../../../../../website/assets/holiday/christmas-tree.svg');
+  --christmas-baubles: url('../../../../../website/assets/holiday/christmas-baubles.svg');
+  --christmas-thread: url('../../../../../website/assets/holiday/christmas-starlight.svg');
+}
+
+:root[data-theme='christmas-dark'] .custom-title-bar {
+  background: linear-gradient(104deg, #193c32, var(--theme-surface-overlay) 67%);
+  box-shadow: inset 0 1px rgba(var(--festival-accent-rgb), 0.19);
+}
+
+@media (min-width: 920px) {
+  :root[data-theme='christmas-dark'] .title-bar-center {
+    position: relative;
+  }
+
+  :root[data-theme='christmas-dark'] .title-bar-center::before,
+  :root[data-theme='christmas-dark'] .title-bar-center::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    right: calc(100% + 14px);
+    width: clamp(48px, 6vw, 86px);
+    height: 16px;
+    transform: translateY(-50%);
+    background: var(--christmas-thread) center / contain no-repeat;
+    pointer-events: none;
+  }
+  :root[data-theme='christmas-dark'] .title-bar-center::after {
+    left: calc(100% + 14px);
+    right: auto;
+    width: 40px;
+    height: 32px;
+    background-image: var(--christmas-tree);
+  }
+}
+
+:root[data-theme='christmas-dark'] .login {
+  background:
+    radial-gradient(ellipse at 12% 45%, rgba(85, 127, 100, 0.13), transparent 56%),
+    var(--christmas-firs) left bottom / min(42%, 400px) auto no-repeat,
+    var(--theme-canvas);
+}
+
+:root[data-theme='christmas-dark'] .login::before {
+  inset: 0 auto auto clamp(8px, 5vw, 72px);
+  width: clamp(120px, 18vw, 202px);
+  height: auto;
+  aspect-ratio: 218 / 154;
+  background: var(--christmas-baubles) center top / contain no-repeat;
+  opacity: var(--theme-decoration-opacity);
+}
+
+:root[data-theme='christmas-dark'] .login .login-intro::before,
+:root[data-theme='christmas-dark'] .space-sidebar .user-section .user-card::after {
+  content: none;
+}
+
+:root[data-theme='christmas-dark'] .login .login-intro::after {
+  content: '';
+  inset: calc(50% + 44px) auto auto 50%;
+  width: min(55%, 24vh, 208px);
+  height: auto;
+  aspect-ratio: 170 / 144;
+  border-radius: 0;
+  background: var(--christmas-tree) center / contain no-repeat;
+  box-shadow: none;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+:root[data-theme='christmas-dark'] .space-sidebar {
+  position: relative;
+  isolation: isolate;
+  background:
+    var(--christmas-firs) center bottom / 100% auto no-repeat,
+    linear-gradient(180deg, #1c322a, var(--theme-canvas) 55%);
+}
+
+/* 在侧栏留白处摆树，为相册目录和展开的联系人面板让出空间。 */
+:root[data-theme='christmas-dark']
+  .space-sidebar:not(:has(.album-menu, .friend-drawer.expanded))::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: auto 9% 50px auto;
+  width: min(53%, 18vh, 145px);
+  aspect-ratio: 170 / 144;
+  background: var(--christmas-tree) center bottom / contain no-repeat;
+  pointer-events: none;
+}
+
+:root[data-theme='christmas-dark'] .space-sidebar .drawer-panel {
+  background:
+    linear-gradient(rgba(20, 29, 27, 0.5), rgba(20, 29, 27, 0.5)),
+    var(--christmas-firs) center bottom -50px / 100% auto no-repeat,
+    var(--theme-surface-overlay);
+}
+
+:root[data-theme='christmas-dark'] .space-sidebar .user-section .user-card {
+  border-color: var(--theme-border);
+  background: linear-gradient(115deg, #223c30, var(--theme-surface));
+}
+
+:root[data-theme='christmas-dark'] .photo-main > .top-bar {
+  background: linear-gradient(108deg, var(--theme-surface-raised), var(--theme-surface) 67%);
+}
+
+:root[data-theme='christmas-dark']
+  :is(.album-primary-action, .content-module-actions .app-action-button.is-primary):not(
+    .is-icon-only,
+    .is-disabled,
+    .is-loading
+  ) {
+  background-image: repeating-linear-gradient(
+    132deg,
+    transparent 0 3px,
+    rgba(var(--festival-accent-rgb), 0.34) 3px 4px,
+    transparent 4px 7px
+  );
+  background-position: right 4px top 2px;
+  background-size: 13px 8px;
+  background-repeat: no-repeat;
+}
+
+:root[data-theme='christmas-dark']
+  :where(.download-manager-dialog, .upload-manager-dialog, .download-batch-message-box)::after {
+  background: var(--christmas-thread) right center / 76px auto no-repeat;
+  opacity: 0.74;
+}
+
+@media (max-width: 700px), (max-height: 480px) {
+  :root[data-theme='christmas-dark'] .login::before,
+  :root[data-theme='christmas-dark'] .login .login-intro::after {
+    content: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  :root[data-theme='christmas-dark'] {
+    --christmas-firs: none;
+    --christmas-tree: none;
+    --christmas-baubles: none;
+    --christmas-thread: none;
+  }
+}

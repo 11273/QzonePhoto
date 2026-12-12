@@ -8,6 +8,7 @@
           ui-size="compact"
           :loading="downloadingAll"
           :disabled="loading || downloadingAll"
+          data-holiday-action="download"
           @click="downloadAllVideos"
         >
           <Download :size="14" />
@@ -290,6 +291,7 @@
             class="qz-primary-action"
             :loading="downloadingCurrent"
             :disabled="downloadingCurrent"
+            data-holiday-action="download"
             @click="downloadCurrentVideo"
           >
             <Download :size="14" />

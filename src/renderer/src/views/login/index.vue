@@ -1,7 +1,10 @@
 <template>
   <div class="login">
     <section class="login-intro" aria-label="企鹅相册">
-      <el-image class="login-brand-logo" :src="QZoneLogo" alt="企鹅相册" />
+      <div class="login-brand-mark">
+        <el-image class="login-brand-logo" :src="QZoneLogo" alt="企鹅相册" />
+        <SeasonalSnowCap v-if="activeThemeId === 'spring-festival-dark'" place="star" />
+      </div>
     </section>
     <section class="login-box" aria-label="登录 QQ 空间">
       <div
@@ -138,7 +141,7 @@
 <script setup>
 import QZoneLogo from '@renderer/assets/qzone_logo.png'
 import { Loading, SuccessFilled, Refresh, WarningFilled } from '@element-plus/icons-vue'
-import { computed, onBeforeMount, onUnmounted, ref, toRaw } from 'vue'
+import { computed, inject, onBeforeMount, onUnmounted, ref, toRaw } from 'vue'
 import { useRouter } from 'vue-router'
 import { useUserStore } from '@renderer/store/user.store'
 import { ElMessage } from 'element-plus'
@@ -147,6 +150,7 @@ import { hasUsableQrCode, normalizeQrCodePayload, resolveLoginBusyState } from '
 
 const userStore = useUserStore()
 const router = useRouter()
+const activeThemeId = inject('activeThemeId', null)
 
 const loading = ref(false)
 const msg = ref('')
@@ -576,6 +580,10 @@ onUnmounted(() => {
         18px -9px 0 -1px color-mix(in srgb, var(--theme-brand-accent) 30%, transparent),
         32px 4px 0 -1px color-mix(in srgb, var(--theme-brand-accent) 22%, transparent);
     }
+  }
+
+  .login-brand-mark {
+    display: contents;
   }
 
   .login-brand-logo {

@@ -9,7 +9,10 @@ import { build } from 'esbuild'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const boundaries = {
-  electron: 'export const { BrowserWindow, screen, session, shell } = __runtime',
+  '@main/services/app-telemetry':
+    'export const reportHealthEvent = async (payload) => __runtime.menuActions.push(payload)',
+  electron:
+    'export const { BrowserWindow, Menu, clipboard, dialog, screen, session, shell } = __runtime',
   '@electron-toolkit/utils': 'export const is = __runtime.is',
   '@main/services/service-manager': 'export const ServiceNames = { PHOTO: "photo" }',
   '@main/core/logger': 'export default { error() {}, warn() {} }'
@@ -41,11 +44,17 @@ const setup = async (rendererUrl) => {
   const hooks = {}
   const external = []
   const qzone = []
+  const menu = { items: [], copies: [], links: [], downloads: [], warnings: [] }
   class Window extends EventEmitter {
     constructor() {
       super()
       this.id = 1
       this.webContents = new EventEmitter()
+      this.webContents.mainFrame = {}
+      this.webContents.session = new EventEmitter()
+      this.webContents.isDestroyed = () => false
+      this.webContents.copyImageAt = (x, y) => menu.copies.push([x, y])
+      this.webContents.downloadURL = (url, options) => menu.downloads.push([url, options])
       this.webContents.setWindowOpenHandler = () => {}
     }
     async loadFile(file) {
@@ -63,7 +72,17 @@ const setup = async (rendererUrl) => {
   }
   const display = { bounds: { x: 0, y: 0, width: 1440, height: 900 } }
   const runtime = {
+    menuActions: [],
     BrowserWindow: Window,
+    Menu: {
+      buildFromTemplate: (items) => ({
+        popup: () => {
+          menu.items = items
+        }
+      })
+    },
+    clipboard: { writeText: (text) => menu.links.push(text) },
+    dialog: { showMessageBox: (_owner, options) => menu.warnings.push(options.message) },
     screen: { getAllDisplays: () => [display], getPrimaryDisplay: () => display },
     session: {
       fromPartition: () => ({
@@ -105,6 +124,8 @@ const setup = async (rendererUrl) => {
     win,
     external,
     qzone,
+    menu,
+    menuActions: runtime.menuActions,
     headers(url, resourceType = 'image', requestHeaders = {}) {
       let result
       hooks.headers({ url, resourceType, requestHeaders }, (value) => {
@@ -157,6 +178,86 @@ test('photo key only reaches photo-store hosts, preserving cookies and legacy HT
     app.headers('https://qzone.qq.com.attacker.test/image').Origin,
     'https://qzone.qq.com.attacker.test'
   )
+})
+
+test('the native image menu copies pixels, exposes only web links and follows the originating save', async () => {
+  const { win, menu, menuActions, headers } = await setup()
+  const contents = win.webContents
+  const url = 'https://album.qpic.cn/photo/0'
+  const hit = {
+    frame: contents.mainFrame,
+    mediaType: 'image',
+    hasImageContents: true,
+    srcURL: url,
+    x: 64,
+    y: 86
+  }
+  for (const changes of [{ mediaType: 'video' }, { hasImageContents: false }, { frame: {} }]) {
+    contents.emit('context-menu', {}, { ...hit, ...changes })
+    assert.equal(menu.items.length, 0)
+  }
+  contents.emit('context-menu', {}, hit)
+  menu.items.find((item) => item.label === '复制图片').click()
+  menu.items.find((item) => item.label === '复制图片链接').click()
+  assert.deepEqual(menu.copies, [[64, 86]])
+  assert.deepEqual(menu.links, [url])
+  const save = menu.items.find((item) => item.label === '图片另存为…').click
+  save()
+  save()
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(menuActions)),
+    ['image_copy', 'image_copy_link', 'image_save_as', 'image_save_as'].map((action) => ({
+      event: 'client_feature_action',
+      properties: { action }
+    }))
+  )
+  assert.equal(menu.downloads.length, 2)
+  assert.equal(menu.downloads[0][0], url)
+  assert.equal(
+    headers(url, 'other', menu.downloads[0][1].headers).Referer,
+    'https://user.qzone.qq.com/'
+  )
+
+  const item = new EventEmitter()
+  item.getURLChain = () => [url, 'https://cdn.example/image']
+  item.getMimeType = () => 'image/gif'
+  item.setSaveDialogOptions = (options) => {
+    item.options = options
+  }
+  contents.session.emit('will-download', {}, item, {})
+  assert.equal(item.options, undefined)
+  contents.session.emit('will-download', {}, item, contents)
+  assert.equal(item.options.title, '图片另存为')
+  item.emit('done', {}, 'cancelled')
+  assert.deepEqual(menu.warnings, [])
+
+  item.getMimeType = () => 'text/html'
+  let prevented = false
+  contents.session.emit(
+    'will-download',
+    {
+      preventDefault: () => {
+        prevented = true
+      }
+    },
+    item,
+    contents
+  )
+  assert.ok(prevented)
+  assert.deepEqual(menu.warnings, ['图片未能保存'])
+  for (const srcURL of [
+    'qzone-local://local/token',
+    'blob:local/image',
+    'data:image/gif;base64,AA=='
+  ]) {
+    contents.emit('context-menu', {}, { ...hit, srcURL })
+    assert.deepEqual(
+      menu.items.map((item) => item.label),
+      ['复制图片', '图片另存为…']
+    )
+  }
+  contents.emit('destroyed')
+  assert.equal(contents.session.listenerCount('will-download'), 0)
 })
 
 test('packaged main window stays on its own document, with routing and recovery intact', async () => {

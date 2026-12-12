@@ -54,7 +54,7 @@
               :title="detailsVisible ? '收起详情' : '媒体详情'"
               @click="detailsVisible = !detailsVisible"
             >
-              <el-icon><InfoFilled /></el-icon>
+              <MpInfo class="mp-icon" :size="20" :stroke-width="2" aria-hidden="true" />
             </button>
             <button
               v-if="selectable"
@@ -67,30 +67,25 @@
               :title="isSelected ? '取消选中' : '选中当前项'"
               @click="toggleSelect"
             >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                :stroke-width="isSelected ? 3 : 2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <polyline points="20 6 9 17 4 12" />
-              </svg>
+              <MpCheck class="mp-icon" :size="20" :stroke-width="2" aria-hidden="true" />
             </button>
             <button
               v-if="canDownloadCurrent"
-              class="mp-action mp-action-primary"
+              class="mp-action"
               type="button"
               :disabled="downloadingCurrent"
               :aria-label="downloadingCurrent ? '正在加入下载' : '下载当前媒体'"
               :title="downloadingCurrent ? '正在加入下载…' : '下载当前媒体'"
               @click="downloadCurrent"
             >
-              <el-icon :class="{ 'is-loading': downloadingCurrent }">
-                <Loading v-if="downloadingCurrent" />
-                <Download v-else />
-              </el-icon>
+              <MpLoaderCircle
+                v-if="downloadingCurrent"
+                class="mp-icon is-loading"
+                :size="20"
+                :stroke-width="2"
+                aria-hidden="true"
+              />
+              <MpDownload v-else class="mp-icon" :size="20" :stroke-width="2" aria-hidden="true" />
             </button>
             <button
               v-if="currentActionSrc"
@@ -100,17 +95,7 @@
               title="复制链接"
               @click="copyLink"
             >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-              </svg>
+              <MpLink class="mp-icon" :size="20" :stroke-width="2" aria-hidden="true" />
             </button>
             <button
               v-if="currentActionSrc"
@@ -120,18 +105,7 @@
               title="在浏览器中打开"
               @click="openExternal"
             >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                <polyline points="15 3 21 3 21 9" />
-                <line x1="10" y1="14" x2="21" y2="3" />
-              </svg>
+              <MpExternalLink class="mp-icon" :size="20" :stroke-width="2" aria-hidden="true" />
             </button>
             <button
               class="mp-action mp-action-close"
@@ -140,17 +114,7 @@
               title="关闭 (Esc)"
               @click="close"
             >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
+              <MpX class="mp-icon" :size="20" :stroke-width="2" aria-hidden="true" />
             </button>
           </div>
         </header>
@@ -167,7 +131,7 @@
             title="上一个 (←)"
             @click="prev"
           >
-            <el-icon><ArrowLeft /></el-icon>
+            <MpChevronLeft class="mp-icon" :size="20" :stroke-width="2" aria-hidden="true" />
           </button>
 
           <!-- 当前媒体 -->
@@ -275,8 +239,20 @@
             :title="loadingMore ? '加载中…' : '下一个 (→)'"
             @click="next"
           >
-            <el-icon v-if="!loadingMore"><ArrowRight /></el-icon>
-            <el-icon v-else class="is-loading"><Loading /></el-icon>
+            <MpChevronRight
+              v-if="!loadingMore"
+              class="mp-icon"
+              :size="20"
+              :stroke-width="2"
+              aria-hidden="true"
+            />
+            <MpLoaderCircle
+              v-else
+              class="mp-icon is-loading"
+              :size="20"
+              :stroke-width="2"
+              aria-hidden="true"
+            />
           </button>
 
           <!-- 边界提示 -->
@@ -300,7 +276,7 @@
                 <span>{{ current?.type === 'video' ? '视频' : '照片' }}</span>
               </div>
               <button type="button" aria-label="收起媒体详情" @click="detailsVisible = false">
-                <el-icon><Close /></el-icon>
+                <MpX class="mp-icon" :size="20" :stroke-width="2" aria-hidden="true" />
               </button>
             </header>
             <dl>
@@ -323,18 +299,7 @@
               title="缩小 (-)"
               @click="zoom(-0.25)"
             >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <circle cx="11" cy="11" r="7" />
-                <line x1="8" y1="11" x2="14" y2="11" />
-                <line x1="20" y1="20" x2="16.5" y2="16.5" />
-              </svg>
+              <MpZoomOut class="mp-icon" :size="20" :stroke-width="2" aria-hidden="true" />
             </button>
             <button
               class="mp-tool mp-tool-zoom"
@@ -352,19 +317,7 @@
               title="放大 (+)"
               @click="zoom(0.25)"
             >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <circle cx="11" cy="11" r="7" />
-                <line x1="11" y1="8" x2="11" y2="14" />
-                <line x1="8" y1="11" x2="14" y2="11" />
-                <line x1="20" y1="20" x2="16.5" y2="16.5" />
-              </svg>
+              <MpZoomIn class="mp-icon" :size="20" :stroke-width="2" aria-hidden="true" />
             </button>
             <div class="mp-tool-sep" aria-hidden="true"></div>
             <button
@@ -374,17 +327,7 @@
               title="左旋转 90°"
               @click="rotate(-90)"
             >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <polyline points="1 4 1 10 7 10" />
-                <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
-              </svg>
+              <MpRotateCcw class="mp-icon" :size="20" :stroke-width="2" aria-hidden="true" />
             </button>
             <button
               class="mp-tool"
@@ -393,17 +336,7 @@
               title="右旋转 90°"
               @click="rotate(90)"
             >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <polyline points="23 4 23 10 17 10" />
-                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
-              </svg>
+              <MpRotateCw class="mp-icon" :size="20" :stroke-width="2" aria-hidden="true" />
             </button>
             <div class="mp-tool-sep" aria-hidden="true"></div>
             <button
@@ -413,20 +346,7 @@
               title="复位（缩放/旋转/位置归零，快捷键 0）"
               @click="resetAll"
             >
-              <!-- 四角向中心收拢 —— 表示「适配窗口/复位」，与左/右旋转的弧形箭头明显不同 -->
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <polyline points="4 14 10 14 10 20" />
-                <polyline points="20 10 14 10 14 4" />
-                <line x1="14" y1="10" x2="21" y2="3" />
-                <line x1="3" y1="21" x2="10" y2="14" />
-              </svg>
+              <MpShrink class="mp-icon" :size="20" :stroke-width="2" aria-hidden="true" />
             </button>
           </div>
 
@@ -471,18 +391,23 @@
 <script setup>
 import { ref, computed, watch, nextTick, onUnmounted } from 'vue'
 import { ElFocusTrap } from 'element-plus/es/components/focus-trap/index'
+import { Loading, Picture, VideoPlay, WarningFilled, Hide } from '@element-plus/icons-vue'
 import {
-  ArrowLeft,
-  ArrowRight,
-  Loading,
-  Picture,
-  VideoPlay,
-  WarningFilled,
-  Hide,
-  Download,
-  InfoFilled,
-  Close
-} from '@element-plus/icons-vue'
+  Info as MpInfo,
+  Check as MpCheck,
+  Download as MpDownload,
+  Link as MpLink,
+  ExternalLink as MpExternalLink,
+  X as MpX,
+  LoaderCircle as MpLoaderCircle,
+  ChevronLeft as MpChevronLeft,
+  ChevronRight as MpChevronRight,
+  ZoomOut as MpZoomOut,
+  ZoomIn as MpZoomIn,
+  RotateCcw as MpRotateCcw,
+  RotateCw as MpRotateCw,
+  Shrink as MpShrink
+} from '@lucide/vue'
 import { usePrivacyStore } from '@renderer/store/privacy.store'
 import {
   applyVideoPlaybackPreference,
@@ -496,6 +421,7 @@ import {
 } from '@renderer/utils/media-error.mjs'
 import { classifyContentLoadFailure } from '@shared/content-load-state'
 import Hls from 'hls.js'
+import { reportFeatureAction } from '@renderer/utils/feature-telemetry'
 
 const privacyStore = usePrivacyStore()
 const privacyMode = computed(() => !!privacyStore.privacyMode)
@@ -738,6 +664,7 @@ const closeOnBackdrop = (event) => {
     press?.target === event.target &&
     Math.hypot(event.clientX - press.x, event.clientY - press.y) <= 5
   ) {
+    reportFeatureAction('preview_backdrop_close')
     close()
   }
 }
@@ -790,7 +717,7 @@ const resetAll = () => {
 }
 
 const onImgMouseDown = (e) => {
-  if (scale.value <= 1) return
+  if (e.button !== 0 || (isMac && e.ctrlKey) || scale.value <= 1) return
   cancelSourceTransition()
   dragging.value = true
   dragStart.x = e.clientX
@@ -881,7 +808,23 @@ const close = () => {
   emit('update:visible', false)
 }
 
+// 末尾翻页复用正在进行的预加载，避免父页面的分页锁把第二次请求当作已完成。
+let pendingPageLoad = null
+let previewSession = 0
+const loadNextPage = () => {
+  if (!pendingPageLoad) {
+    const request = Promise.resolve()
+      .then(() => props.loadMore())
+      .finally(() => {
+        if (pendingPageLoad === request) pendingPageLoad = null
+      })
+    pendingPageLoad = request
+  }
+  return pendingPageLoad
+}
+
 const prev = () => {
+  if (loadingMore.value) return
   if (currentIndex.value === 0) {
     showBoundary('已经是第一个')
     return
@@ -890,6 +833,7 @@ const prev = () => {
 }
 
 const next = async () => {
+  if (loadingMore.value) return
   if (currentIndex.value < total.value - 1) {
     setIndex(currentIndex.value + 1)
     return
@@ -897,18 +841,21 @@ const next = async () => {
   // 末尾：尝试加载更多
   if (props.hasMore && typeof props.loadMore === 'function' && !loadingMore.value) {
     loadingMore.value = true
+    const session = previewSession
+    const index = currentIndex.value
     try {
       const prevLen = total.value
-      await props.loadMore()
+      await loadNextPage()
       await nextTick()
+      if (!props.visible || session !== previewSession || currentIndex.value !== index) return
       if (total.value > prevLen) {
         setIndex(prevLen) // 跳到第一条新加载的
       } else {
-        showBoundary('已经是最后一个')
+        showBoundary(props.hasMore ? '后续媒体未加载，请重试' : '已经是最后一个')
       }
     } catch (e) {
       console.warn('[MediaPreview] loadMore 失败:', e)
-      showBoundary('加载更多失败')
+      if (props.visible && session === previewSession) showBoundary('加载更多失败，请重试')
     } finally {
       loadingMore.value = false
     }
@@ -934,7 +881,7 @@ const maybePrefetch = () => {
     total.value - currentIndex.value <= props.prefetchThreshold
   ) {
     prefetching.value = true
-    Promise.resolve(props.loadMore())
+    loadNextPage()
       .catch((e) => console.warn('[MediaPreview] prefetch 失败:', e))
       .finally(() => {
         prefetching.value = false
@@ -1218,6 +1165,7 @@ watch(
 watch(
   () => props.visible,
   (v) => {
+    previewSession += 1
     if (v) {
       sourceTransitionPlayed = false
       previousActiveElement = document.activeElement
@@ -1339,6 +1287,21 @@ onUnmounted(() => {
   backdrop-filter: blur(var(--theme-material-blur)) saturate(var(--theme-material-saturation));
 }
 
+.mp-icon {
+  flex: 0 0 auto;
+  pointer-events: none;
+}
+
+.mp-icon.is-loading {
+  animation: mp-icon-spin 1.5s linear infinite;
+}
+
+@keyframes mp-icon-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .mp-action {
   width: 34px;
   height: 34px;
@@ -1359,8 +1322,8 @@ onUnmounted(() => {
   -webkit-app-region: no-drag;
 
   svg {
-    width: 18px;
-    height: 18px;
+    width: 20px;
+    height: 20px;
     pointer-events: none;
   }
 
@@ -1382,17 +1345,6 @@ onUnmounted(() => {
     opacity: 0.48;
     cursor: not-allowed;
     transform: none;
-  }
-
-  &.mp-action-primary {
-    color: var(--theme-text-inverse);
-    background: var(--theme-brand);
-    border: 1px solid var(--theme-brand-accent);
-
-    &:hover:not(:disabled) {
-      background: var(--theme-brand-hover);
-      border-color: var(--theme-focus);
-    }
   }
 
   &.active {
@@ -1525,8 +1477,8 @@ onUnmounted(() => {
   -webkit-app-region: no-drag;
 
   svg {
-    width: 15px;
-    height: 15px;
+    width: 20px;
+    height: 20px;
     pointer-events: none;
   }
 
@@ -1671,7 +1623,8 @@ onUnmounted(() => {
 }
 
 .mp-nav {
-  position: absolute;
+  /* 图片和视频的底部工具栏高度不同，翻页位置固定，避免下一次点击落到空白。 */
+  position: fixed;
   top: 50%;
   transform: translateY(-50%);
   width: 40px;
@@ -2149,6 +2102,10 @@ onUnmounted(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .mp-icon.is-loading {
+    animation: none;
+  }
+
   .mp-topbar,
   .mp-bottom {
     transition: none;
