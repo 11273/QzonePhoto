@@ -40,6 +40,9 @@
           option.label
         }}</el-checkbox>
       </el-checkbox-group>
+      <el-checkbox v-if="!groupSources" v-model="includeProfile" class="archive-profile">
+        保存空间资料（签名、个人说明等，选留言板时含主人寄语）
+      </el-checkbox>
     </fieldset>
     <p v-if="scope === 'history'" class="archive-section-title">选择栏目</p>
     <el-checkbox-group
@@ -140,6 +143,7 @@ const props = defineProps({
 const emit = defineEmits(['save'])
 const scope = ref('history')
 const selected = ref([])
+const includeProfile = ref(false)
 const includedContent = ref(ARCHIVE_CONTENT_OPTIONS.map((option) => option.key))
 const limits = ref({})
 const touched = ref({})
@@ -192,6 +196,7 @@ const limitErrors = computed(() =>
 )
 watch(visible, (open) => {
   if (!open) return
+  includeProfile.value = false
   scope.value = props.activeKey === 'friend' ? 'loaded' : 'history'
   selected.value = props.groupSources ? [props.activeKey] : defaultArchiveSources(props)
   includedContent.value = ARCHIVE_CONTENT_OPTIONS.map((option) => option.key)
@@ -223,6 +228,7 @@ const confirm = () => {
   emit('save', {
     scope: scope.value,
     keys: [...keys],
+    includeProfile: !props.groupSources && includeProfile.value,
     limits: { ...limits.value },
     contentOptions: Object.fromEntries(
       ARCHIVE_CONTENT_OPTIONS.map((option) => [
@@ -236,6 +242,17 @@ const confirm = () => {
 
 <style lang="scss">
 .space-archive-dialog {
+  .archive-profile {
+    max-width: 100%;
+    min-height: 24px;
+    height: auto;
+    margin-top: 4px;
+    .el-checkbox__label {
+      white-space: normal;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+  }
   max-width: calc(100vw - 28px);
   max-height: calc(100dvh - 32px);
   display: flex;

@@ -18,6 +18,12 @@ export const SPACE_ARCHIVE_SOURCES = [
   { key: 'messageBoard', label: '留言板', detail: '楼层、留言、回复和装饰图片', own: true },
   { key: 'fav', label: '我的收藏', detail: '已收藏的内容与原链接' },
   { key: 'share', label: '我的分享', detail: '分享文字、来源链接、封面和评论' },
+  {
+    key: 'friendShares',
+    label: '好友分享',
+    detail: '好友分享的说明、原链接和可见封面',
+    bounded: true
+  },
   { key: 'aboutMe', label: '与我相关', detail: '可读取的评论、点赞和提及记录', bounded: true },
   { key: 'special', label: '特别关心', detail: '当前可读取的关心动态', bounded: true },
   { key: 'lastYear', label: '那年今日', detail: '可读取的历年今日记录' },

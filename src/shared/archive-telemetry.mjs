@@ -6,6 +6,7 @@ const sections = new Set([
   'messageBoard',
   'fav',
   'share',
+  'friendShares',
   'aboutMe',
   'special',
   'lastYear',

@@ -43,10 +43,24 @@ function shareMemo(element) {
   return template.content.textContent.trim()
 }
 
-export function parseSharePage(response, page, account, avatarUrl) {
+export const shareTypes = {
+  0: '全部类型',
+  1: '日志',
+  2: '相册',
+  3: '照片',
+  4: '网页',
+  5: '视频',
+  10: '商品',
+  13: '新闻',
+  17: '微博',
+  18: '音乐'
+}
+
+export function parseSharePage(response, page, account, avatarUrl, friends = false, type = 0) {
   if (Number(response?.code) !== 0) return response
   const owner = String(account).replace(/^o/, '')
-  if (response.owner && response.owner !== owner) throw new Error('账号已改变，请重新读取分享')
+  if (!!response.friends !== friends || (response.owner && response.owner !== owner))
+    throw new Error('账号已改变，请重新读取分享')
   const template = document.createElement('template')
   template.innerHTML = response.html || ''
   const root = template.content
@@ -59,16 +73,20 @@ export function parseSharePage(response, page, account, avatarUrl) {
   if (!rows.length) {
     if (
       page !== 1 ||
-      !/分享为空|还没有分享|暂无分享/.test(text(root.querySelector('.mod_contlist')))
+      !/分享为空|还没有[^。]{0,12}分享|暂无分享|没有找到相关分享/.test(
+        text(root.querySelector('.mod_contlist'))
+      )
     )
-      throw new Error('未能识别我的分享页面，请检查 QQ 空间登录状态')
+      throw new Error('未能识别分享页面，请检查 QQ 空间登录状态')
     return { code: 0, feeds: [], hasMore: false }
   }
   if (pagination && Number(pagination[2]) !== page) throw new Error('分享页码未更新，请重试')
   const feeds = rows.map((row) => {
     const tid = row.dataset.itemid
-    if (!/^\d{1,20}$/.test(tid) || row.dataset.uin !== owner)
+    const author = row.dataset.uin
+    if (!/^\d{1,20}$/.test(tid) || !/^\d{5,12}$/.test(author) || (!friends && author !== owner))
       throw new Error('分享来源与当前账号不符，已停止读取')
+    const category = Number(row.dataset.ttype) || type
     const title = row.querySelector('._share_title')
     const time = text(row.querySelector('.mod_scraps .mgrl'))
     const contentText = shareMemo(row.querySelector('h4 span'))
@@ -77,16 +95,17 @@ export function parseSharePage(response, page, account, avatarUrl) {
     const source = text(row.querySelector('.mod_brief .comming')).replace(/^来自[：:]\s*/, '')
     const thumbnail = webUrl(row.querySelector('.img_wrap img')?.getAttribute('src'), true)
     return {
-      tid,
-      uin: owner,
-      topicId: owner + '_' + tid,
+      tid: friends ? author + '-' + tid : tid,
+      shareId: tid,
+      uin: author,
+      topicId: author + '_' + tid,
       isShare: true,
-      name: text(row.querySelector('h4 a')) || '我',
-      avatar: avatarUrl(owner),
-      userHome: 'https://user.qzone.qq.com/' + owner,
+      name: text(row.querySelector('h4 a')) || (friends ? '好友' : '我'),
+      avatar: avatarUrl(author),
+      userHome: 'https://user.qzone.qq.com/' + author,
       abstime: shareTime(time),
       feedstime: time,
-      appType: '分享',
+      appType: category && shareTypes[category] ? shareTypes[category] + '分享' : '分享',
       contentText: contentText === text(title) ? '' : contentText,
       linkCard: { title: text(title) || url || '分享内容', description, url, source, thumbnail },
       media: [],

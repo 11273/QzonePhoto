@@ -1560,13 +1560,14 @@ export async function get_blog_comments(
   }
 }
 
-// 分享是本人空间的独立网页栏目。只允许当前登录账号读取，目标链接不参与请求。
 async function shareRequest(uin, p_skey, comments, params) {
   const owner = rawUin(uin)
   if (!/^\d{5,12}$/.test(owner) || !p_skey) throw new Error('请重新登录 QQ 空间')
   const url = comments
     ? 'https://sns.qzone.qq.com/cgi-bin/qzshare/cgi_qzshareget_comment'
-    : 'https://user.qzone.qq.com/p/h5/pc/api/sns.qzone.qq.com/cgi-bin/qzshare/cgi_qzsharegetmylistbytype'
+    : params.isfriend === 1
+      ? 'https://user.qzone.qq.com/p/h5/pc/api/sns.qzone.qq.com/cgi-bin/qzshare/cgi_qzsharegetlistbytype'
+      : 'https://user.qzone.qq.com/p/h5/pc/api/sns.qzone.qq.com/cgi-bin/qzshare/cgi_qzsharegetmylistbytype'
   try {
     const response = await axios.get(url, {
       params: { ...params, uin: owner },
@@ -1582,27 +1583,34 @@ async function shareRequest(uin, p_skey, comments, params) {
     return response.data
   } catch {
     throw new Error(
-      comments ? '分享评论读取失败，请稍后重试' : '我的分享读取失败，请检查登录状态后重试'
+      comments ? '分享评论读取失败，请稍后重试' : '分享读取失败，请检查登录状态后重试'
     )
   }
 }
 
-export async function get_share_list(uin, p_skey, { page = 1 } = {}) {
+export async function get_share_list(uin, p_skey, { page = 1, friends = false, type = 0 } = {}) {
+  if (![0, 1, 2, 3, 4, 5, 10, 13, 17, 18].includes(type) || typeof friends !== 'boolean')
+    throw new Error('分享分类无效')
   if (!Number.isSafeInteger(page) || page < 1) throw new Error('分享页码无效')
   const html = await shareRequest(uin, p_skey, false, {
     page,
     num: 10,
     spaceuin: 0,
-    isfriend: 0,
-    ttype: 0
+    isfriend: friends ? 1 : 0,
+    ttype: type
   })
-  return { code: 0, html, owner: rawUin(uin) }
+  return { code: 0, html, owner: rawUin(uin), friends }
 }
 
-export async function get_share_comments(uin, p_skey, { shareId, start = 0, num = 5 } = {}) {
+export async function get_share_comments(
+  uin,
+  p_skey,
+  { shareId, author, start = 0, num = 5 } = {}
+) {
   if (!/^\d{1,20}$/.test(shareId) || !Number.isSafeInteger(start) || start < 0)
     throw new Error('分享信息有误')
-  const owner = rawUin(uin)
+  const owner = author == null ? rawUin(uin) : String(author)
+  if (!/^\d{5,12}$/.test(owner)) throw new Error('分享人无效')
   const result = await shareRequest(uin, p_skey, true, {
     fupdate: 2,
     hostUin: owner,

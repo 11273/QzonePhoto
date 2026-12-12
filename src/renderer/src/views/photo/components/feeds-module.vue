@@ -3,6 +3,13 @@
     <ModuleHeader :title="activeSourceTitle" :subtitle="headerCountText">
       <template #actions>
         <AppActionButton
+          v-if="activeKey === 'home'"
+          variant="ghost"
+          ui-size="compact"
+          @click="memoryOpen = true"
+          >{{ isFriendContext ? '共同回忆' : '空间旧貌' }}</AppActionButton
+        >
+        <AppActionButton
           v-if="supportsFeedArchive"
           ui-size="compact"
           :disabled="loading && !archiving"
@@ -59,6 +66,53 @@
       </button>
     </nav>
 
+    <nav v-if="activeKey === 'share'" class="fm-fav-filters" aria-label="分享范围">
+      <button
+        v-for="entry in shareViews"
+        :key="entry.key"
+        type="button"
+        class="fm-fav-filter"
+        :class="{ active: shareScope === entry.key }"
+        :aria-pressed="shareScope === entry.key"
+        @click="changeShare(entry.key, shareType)"
+      >
+        {{ entry.label }}
+      </button>
+      <select
+        class="fm-fav-filter"
+        aria-label="分享分类"
+        :value="shareType"
+        @change="changeShare(shareScope, Number($event.target.value))"
+      >
+        <option v-for="(label, value) in shareTypes" :key="value" :value="value">
+          {{ label }}
+        </option>
+      </select>
+    </nav>
+    <nav v-if="activeKey === 'blog'" class="fm-fav-filters" aria-label="日志整理">
+      <select v-model="blogCategory" class="fm-fav-filter" aria-label="已加载日志分类">
+        <option value="">全部分类</option>
+        <option v-for="category in blogCategories" :key="category" :value="category">
+          {{ category }}
+        </option>
+      </select>
+      <select v-model="blogMonth" class="fm-fav-filter" aria-label="已加载日志月份">
+        <option value="">全部月份</option>
+        <option v-for="month in blogMonths" :key="month" :value="month">{{ month }}</option>
+      </select>
+      <template v-if="!isFriendContext">
+        <button
+          v-for="(label, catalog) in journalLinks"
+          :key="catalog"
+          class="fm-fav-filter"
+          type="button"
+          title="在 QQ 空间中打开"
+          @click="openExternalLink('https://rc.qzone.qq.com/blog?catalog=' + catalog)"
+        >
+          {{ label }} ↗
+        </button>
+      </template>
+    </nav>
     <nav v-if="activeKey === 'fav'" class="fm-fav-filters" aria-label="收藏分类">
       <button
         v-for="filter in FAVORITE_FILTERS"
@@ -88,6 +142,9 @@
     <!-- 主体：瀑布流卡片 -->
     <el-scrollbar ref="scrollbarRef" class="fm-scroll" @scroll="handleScroll">
       <div class="fm-wrap">
+        <div v-if="activeKey === 'messageBoard' && boardIntro" class="fm-board-intro">
+          <strong>主人寄语</strong>{{ boardIntro }}
+        </div>
         <LoadingState
           v-if="loading && feeds.length === 0"
           :text="`正在加载${activeSourceTitle}...`"
@@ -387,6 +444,7 @@
                   <strong>{{ feed.linkCard.title }}</strong>
                   <span v-if="feed.linkCard.description">{{ feed.linkCard.description }}</span>
                   <small v-if="feed.linkCard.source">{{ feed.linkCard.source }}</small>
+                  <small v-if="feed.isShare && !feed.linkCard.url">仅有分享信息</small>
                 </span>
                 <ExternalLink v-if="feed.linkCard.url" :size="16" aria-hidden="true" />
               </button>
@@ -673,9 +731,14 @@
       </div>
     </el-scrollbar>
 
+    <MemoryDialog
+      v-if="memoryOpen"
+      v-model="memoryOpen"
+      :peer="isFriendContext ? String(activeHostUin) : ''"
+    />
     <SpaceArchiveDialog
       v-model="archiveOptionsVisible"
-      :active-key="activeKey"
+      :active-key="activeKey === 'share' ? shareScope : activeKey"
       :active-label="activeSourceTitle"
       :loaded-count="feeds.length"
       :friend-mode="isFriendContext"
@@ -693,10 +756,12 @@
 </template>
 
 <script setup>
+import MemoryDialog from './memory-dialog.vue'
+const memoryOpen = ref(false)
 import { resolveVideoDownloadSource } from '@shared/video-download-source.mjs'
 import { ref, reactive, computed, inject, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { parseSharePage } from '@renderer/utils/spaceShares'
+import { parseSharePage, shareTypes } from '@renderer/utils/spaceShares'
 import { Loading, Hide, Picture, VideoPlay } from '@element-plus/icons-vue'
 import LoadingState from '@renderer/components/LoadingState/index.vue'
 import EmptyState from '@renderer/components/EmptyState/index.vue'
@@ -821,6 +886,33 @@ const activeHostUin = computed(() => resolveQzoneHostUin(hostUinOverride?.value,
 const PAGE_SIZE = 10
 const LAST_YEAR_MIN = 2010
 const MESSAGE_REPLY_PREVIEW_COUNT = 4
+const shareScope = ref('share')
+const shareType = ref(0)
+const shareViews = [
+  { key: 'share', label: '我的分享' },
+  { key: 'friendShares', label: '好友分享' }
+]
+const journalLinks = { draft: '草稿箱', recycle: '日志回收站', private: '私密日记' }
+const blogCategory = ref('')
+const blogMonth = ref('')
+const boardIntro = ref('')
+const readBoardIntro = (info) => {
+  const raw =
+    typeof info === 'string'
+      ? info
+      : info?.authorInfo || info?.content || info?.msg || info?.message || info?.info
+  if (typeof raw !== 'string') return ''
+  const template = document.createElement('template')
+  template.innerHTML = raw.replace(/<br\s*\/?>/gi, '\n')
+  template.content.querySelectorAll('style,script').forEach((x) => x.remove())
+  return template.content.textContent.trim()
+}
+const changeShare = async (key, type) => {
+  if (shareScope.value === key && shareType.value === type) return
+  shareScope.value = key
+  shareType.value = type
+  await handleRefresh()
+}
 const favoriteType = ref(FAVORITE_FILTERS[0].type)
 const activeFavoriteFilter = computed(() => favoriteFilterFor(favoriteType.value))
 const favoriteTypeCount = (type) => {
@@ -985,14 +1077,28 @@ const createSources = ({
     },
     {
       key: 'share',
-      label: '我的分享',
+      label: '分享',
       icon: Share2,
       countKey: null,
       emptyTitle: '还没有分享',
       emptyDesc: '你在 QQ 空间分享的网页、日志和其他内容会显示在这里',
-      initialPager: () => ({ page: 1 }),
-      load: async ({ page = 1 }) =>
-        parseSharePage(await read('getShareList', { page }), page, hostUin, avatarUrl)
+      initialPager: () => ({
+        page: 1,
+        friends: !background && shareScope.value === 'friendShares',
+        type: background ? 0 : shareType.value
+      }),
+      load: async ({ page = 1, friends = false, type = 0 }) => {
+        const result = parseSharePage(
+          await read('getShareList', { page, friends, type }),
+          page,
+          hostUin,
+          avatarUrl,
+          friends,
+          type
+        )
+        if (result.pager) Object.assign(result.pager, { friends, type })
+        return result
+      }
     },
     {
       key: 'blog',
@@ -1062,26 +1168,38 @@ const activeSource = computed(
   () => sources.value.find((s) => s.key === activeKey.value) || sources.value[0]
 )
 const activeSourceTitle = computed(() =>
-  activeKey.value === 'fav' && favoriteType.value !== 0
-    ? `${activeFavoriteFilter.value.label}收藏`
-    : activeSource.value.label
+  activeKey.value === 'share'
+    ? shareScope.value === 'friendShares'
+      ? '好友分享'
+      : '我的分享'
+    : activeKey.value === 'fav' && favoriteType.value !== 0
+      ? `${activeFavoriteFilter.value.label}收藏`
+      : activeSource.value.label
 )
 const emptyStateTitle = computed(() =>
   loadFailureState.value
     ? loadFailureState.value.title
-    : activeKey.value === 'fav' && favoriteType.value !== 0
-      ? `还没有${activeFavoriteFilter.value.label}收藏`
-      : activeSource.value.emptyTitle
+    : activeKey.value === 'share'
+      ? '暂无可见的分享'
+      : activeKey.value === 'blog' && (blogMonth.value || blogCategory.value)
+        ? '当前筛选没有匹配的日志'
+        : activeKey.value === 'fav' && favoriteType.value !== 0
+          ? `还没有${activeFavoriteFilter.value.label}收藏`
+          : activeSource.value.emptyTitle
 )
 const emptyDescriptionOverride = ref('')
 const emptyStateDesc = computed(() =>
   loadFailureState.value
     ? loadFailureState.value.description
-    : emptyDescriptionOverride.value
-      ? emptyDescriptionOverride.value
-      : activeKey.value === 'fav' && favoriteType.value !== 0
-        ? '可以切换其他分类，或回到「全部」查看收藏'
-        : activeSource.value.emptyDesc
+    : activeKey.value === 'share'
+      ? '可以切换分享范围或类型'
+      : activeKey.value === 'blog' && (blogMonth.value || blogCategory.value)
+        ? '请更换分类或月份'
+        : emptyDescriptionOverride.value
+          ? emptyDescriptionOverride.value
+          : activeKey.value === 'fav' && favoriteType.value !== 0
+            ? '可以切换其他分类，或回到「全部」查看收藏'
+            : activeSource.value.emptyDesc
 )
 
 const feeds = ref([])
@@ -2856,7 +2974,31 @@ const openExternalLink = async (url) => {
 
 // ============= 统计 =============
 // sub-tab 已经是分类切换主入口，二级 appType 过滤已移除
-const filteredFeeds = computed(() => feeds.value)
+const monthOf = (feed) => {
+  if (!feed.abstime) return ''
+  const date = new Date(feed.abstime * 1000)
+  return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0')
+}
+const blogCategories = computed(() => [
+  ...new Set(feeds.value.map((f) => f.category).filter(Boolean))
+])
+const blogMonths = computed(() =>
+  [...new Set(feeds.value.map(monthOf).filter(Boolean))].sort().reverse()
+)
+watch([blogMonth, blogCategory], async () => {
+  scrollbarRef.value?.setScrollTop?.(0)
+  await nextTick()
+  if (activeKey.value === 'blog') await ensureScrollable()
+})
+const filteredFeeds = computed(() =>
+  activeKey.value === 'blog'
+    ? feeds.value.filter(
+        (f) =>
+          (!blogCategory.value || blogCategory.value === f.category) &&
+          (!blogMonth.value || blogMonth.value === monthOf(f))
+      )
+    : feeds.value
+)
 const headerCountText = computed(() => {
   if (activeSource.value?.kind === 'messageBoard' && messageBoardTotal.value) {
     return `${feeds.value.length} / ${messageBoardTotal.value} 条留言`
@@ -3167,7 +3309,10 @@ const loadShareComments = (feed, initial, auth, onPage, beforePage = () => {}) =
     pageSize: 5,
     requestPage: async (start, num) => {
       await beforePage()
-      const res = await window.QzoneAPI.getShareComments({ shareId: feed.tid, start, num }, auth)
+      const res = await window.QzoneAPI.getShareComments(
+        { shareId: feed.shareId || feed.tid, author: feed.uin, start, num },
+        auth
+      )
       if (Number(res?.code) !== 0 || !Array.isArray(res.comments))
         throw feedResponseError(res, '分享评论暂不可读取')
       feed.cmtCount = Math.max(
@@ -3475,7 +3620,13 @@ const collectHomeArchiveSection = async ({
   return result
 }
 
-const archiveSpaceContent = async ({ scope, keys, limits = {}, contentOptions }) => {
+const archiveSpaceContent = async ({
+  scope,
+  keys,
+  limits = {},
+  contentOptions,
+  includeProfile = false
+}) => {
   if (archiving.value) return
   const include = normalizeArchiveContent(contentOptions)
   const interactionLabel =
@@ -3549,6 +3700,8 @@ const archiveSpaceContent = async ({ scope, keys, limits = {}, contentOptions })
   const sections = []
   let ownerName = friendMode ? '' : userStore.userInfo?.nick || userStore.userInfo?.nickname || ''
   let ownerFields = []
+  let archiveIntro =
+    includeProfile && scope === 'loaded' && keys.includes('messageBoard') ? boardIntro.value : ''
   const beforePage = async () => {
     checkReading()
     await new Promise((resolve) => setTimeout(resolve, 180))
@@ -3562,14 +3715,21 @@ const archiveSpaceContent = async ({ scope, keys, limits = {}, contentOptions })
       )
       const data = card?.data || card || {}
       ownerName = data.nickname || data.nick || ownerName
-      ownerFields = archiveProfileFields(data)
+      if (includeProfile) ownerFields = archiveProfileFields(data)
     } catch {
       task.check()
     }
     for (const definition of chosen) {
       if (task.shouldStop()) break
       await beforePage()
-      const source = jobSources.find((item) => item.key === definition.key)
+      const source =
+        definition.key === 'friendShares'
+          ? {
+              ...jobSources.find((item) => item.key === 'share'),
+              key: 'friendShares',
+              initialPager: () => ({ page: 1, friends: true, type: 0 })
+            }
+          : jobSources.find((item) => item.key === definition.key)
       if (!source) continue
       task.update({ stage: `正在读取${definition.label}` })
       task.updateSection(definition.key, { state: 'reading' })
@@ -3628,6 +3788,8 @@ const archiveSpaceContent = async ({ scope, keys, limits = {}, contentOptions })
           load: async (pager) => {
             await beforePage()
             const response = await source.load(pager)
+            if (includeProfile && source.key === 'messageBoard' && !archiveIntro)
+              archiveIntro = readBoardIntro(response.authorInfo)
             return archivePageResult(source.key, response, pager, {
               pageSize: PAGE_SIZE,
               minYear: LAST_YEAR_MIN
@@ -3637,7 +3799,7 @@ const archiveSpaceContent = async ({ scope, keys, limits = {}, contentOptions })
             if (source.kind === 'messageBoard') return normalizeMessageBoard(raw, meta)
             if (source.kind === 'blog')
               return normalizeBlogRecord(raw, { hostUin, name: ownerName, avatarUrl, formatTime })
-            if (source.key === 'share') return raw
+            if (source.key === 'share' || source.key === 'friendShares') return raw
             if (source.key === 'fav') return normalizeFav(raw)
             if (source.kind === 'shuoshuo')
               return normalizeShuoshuo(raw, {
@@ -3900,7 +4062,9 @@ const archiveSpaceContent = async ({ scope, keys, limits = {}, contentOptions })
       ownerName: ownerName || hostUin,
       ownerUin: hostUin,
       ownerAvatar: avatarUrl(hostUin),
-      ownerFields,
+      ownerFields: archiveIntro
+        ? [...ownerFields, { label: '主人寄语', value: archiveIntro }]
+        : ownerFields,
       ownerDescription: ownerFields.find((field) => field.label === '签名')?.value || '',
       complete,
       interactionsComplete: sections.every((section) => section.interactionsComplete),
@@ -4055,6 +4219,9 @@ const resetFeedRuntime = (source) => {
   favoriteTotal.value = 0
   Object.keys(favoriteTypeCounts).forEach((key) => delete favoriteTypeCounts[key])
   blogTotal.value = 0
+  blogCategory.value = ''
+  blogMonth.value = ''
+  boardIntro.value = ''
   pager.value = source.initialPager()
   hasMore.value = true
   loadFailureState.value = null
@@ -4158,6 +4325,7 @@ const loadPage = async ({ reset = false } = {}) => {
       const previousStart = Number(pager.value.start || 0)
       const start = Number(res.start ?? previousStart)
       messageBoardTotal.value = Number(res.total) || messageBoardTotal.value || comments.length
+      if (!start) boardIntro.value = readBoardIntro(res.authorInfo)
       messageAudit.count = Number(res.auditNum) || 0
       messageAudit.enabled = !!res.auditON
       const previousSnapshot = JSON.stringify(messageBoardRawRecords.value)
@@ -4383,6 +4551,7 @@ const switchFavoriteFilter = async (type) => {
 watch(
   () => activeHostUin.value,
   async () => {
+    memoryOpen.value = false
     activeKey.value = 'home'
     await loadPage({ reset: true })
     await ensureScrollable()
@@ -4622,6 +4791,25 @@ defineExpose({ refresh: handleRefresh })
   }
 }
 
+.fm-board-intro {
+  padding: 14px 18px;
+  margin: 0 0 14px;
+  background: var(--ds-bg-2);
+  border: 1px solid var(--ds-border-light);
+  border-radius: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.fm-board-intro strong {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--ds-text-secondary);
+  font-size: 12px;
+}
+.fm-fav-filters select {
+  max-width: 160px;
+}
 .fm-fav-filters {
   display: flex;
   flex-wrap: wrap;

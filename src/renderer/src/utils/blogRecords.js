@@ -75,6 +75,15 @@ export const normalizeBlogRecord = (raw = {}, helpers = {}) => {
     feedstime: helpers.formatTime?.(time) || '',
     appid: 2,
     typeid: 0,
+    category: compact(
+      raw.cateName ||
+        raw.categoryName ||
+        raw.category?.name ||
+        raw.cate?.name ||
+        (typeof raw.cate === 'string' && raw.cate) ||
+        (typeof raw.category === 'string' && raw.category) ||
+        ''
+    ),
     appType: '日志',
     yearLabel: '',
     actionText: '',
