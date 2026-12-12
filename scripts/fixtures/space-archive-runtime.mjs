@@ -147,6 +147,11 @@ app
         ),
         ['home', 'blog', 'messageBoard']
       )
+      assert.equal(
+        await evaluate('document.querySelector(".archive-profile input").checked'),
+        false
+      )
+      await evaluate('document.querySelector(".archive-profile input").click()')
       const callsBefore = await evaluate('window.archiveQA.calls.length')
       for (const [width, height] of [
         [375, 812],
@@ -186,6 +191,7 @@ app
         payload.sections.map((section) => section.key),
         ['home', 'blog', 'messageBoard']
       )
+      assert.ok(payload.ownerFields.some((field) => field.label === '签名'))
       assert.equal(payload.feeds.length, 5)
       assert.equal(payload.complete, true)
       assert.equal(await evaluate('window.archiveQA.events[0].event'), 'export_started')
@@ -211,6 +217,32 @@ app
       assert.match(board.contentText, /图片后的话/)
       assert.equal(payload.feeds.filter((feed) => feed.archiveSection === 'home').length, 2)
       assert.equal(await evaluate('!!window.__archiveAttack'), false)
+
+      await evaluate(`${button('空间旧貌')}.click()`)
+      await wait('!!document.querySelector(".memories input")')
+      await evaluate(`{
+        const input = document.querySelector('.memories input')
+        const files = new DataTransfer()
+        for (const value of ['过去的签名','新的签名']) {
+          const data={owner:{uin:'10001',fields:[{label:'签名',value}]},createdAt:1700000000000+files.files.length,records:[]}
+          files.items.add(new File([JSON.stringify(data)], '动态记录.json',{type:'application/json'}))
+        }
+        input.files=files.files
+        input.dispatchEvent(new Event('change',{bubbles:true}))
+      }`)
+      await wait(
+        'document.querySelectorAll(".memory-timeline article").length===2',
+        '本地对比两次资料'
+      )
+      assert.ok(
+        await evaluate(
+          'document.querySelector(".memory-timeline article").textContent.includes("新的签名")'
+        )
+      )
+      await evaluate(
+        'document.querySelector(".memories").closest(".el-dialog").querySelector(".el-dialog__headerbtn").click()'
+      )
+      await wait('!document.querySelector(".memories")')
 
       await open()
       await evaluate(`document.querySelector('.archive-scope input[value=loaded]').click()`)
@@ -740,9 +772,30 @@ app
       )
 
       await evaluate(
-        `[...document.querySelectorAll('.fm-source')].find(button=>button.textContent.trim()==='我的分享').click()`
+        `[...document.querySelectorAll('.fm-source')].find(button=>button.textContent.trim()==='分享').click()`
       )
       await wait('document.querySelector(".fc-link-card")?.textContent.includes("游记第1篇")')
+      await evaluate(`${button('好友分享')}.click()`)
+      await wait(
+        'document.querySelector(".fc-link-card") && document.body.innerText.includes("朋友测试")',
+        '好友分享'
+      )
+      const changeSelect = (label, value) =>
+        evaluate(
+          `{ const select=document.querySelector('select[aria-label="${label}"]'); select.value="${value}"; select.dispatchEvent(new Event('change',{bubbles:true})) }`
+        )
+      await changeSelect('分享分类', 2)
+      await wait(
+        'window.archiveQA.calls.some(c=>c.name==="shares"&&c.payload.friends&&c.payload.type===2) && !!document.querySelector(".fc-link-card")',
+        '按分类查看好友分享'
+      )
+      await changeSelect('分享分类', 0)
+      await wait('!!document.querySelector(".fc-link-card")')
+      await evaluate(`${button('我的分享')}.click()`)
+      await wait(
+        'document.querySelector(".fc-link-card") && !document.body.innerText.includes("朋友测试")',
+        '重新查看我的分享'
+      )
       assert.equal(await evaluate('!!window.__archiveAttack'), false)
       await open()
       assert.deepEqual(
@@ -755,6 +808,7 @@ app
       await start()
       await wait('window.archiveQA.results.length===14', 'save both share pages')
       const sharePayload = await evaluate('window.archiveQA.results[13]')
+      assert.deepEqual(sharePayload.ownerFields, [])
       assert.equal(sharePayload.complete, true)
       assert.equal(sharePayload.feeds.length, 2)
       assert.equal(sharePayload.feeds[0].contentText, '分享留言 & 回忆')
@@ -774,6 +828,62 @@ app
         ),
         false
       )
+
+      await evaluate(`${button('好友分享')}.click()`)
+      await wait(
+        'document.querySelector(".fc-link-card") && document.body.innerText.includes("朋友测试")'
+      )
+      await open()
+      assert.deepEqual(
+        await evaluate(
+          '[...document.querySelectorAll(".archive-source-options input:checked")].map(i=>i.value)'
+        ),
+        ['friendShares']
+      )
+      await start()
+      await wait('window.archiveQA.results.length===16', '离线保存好友分享')
+      const friendShares = await evaluate('window.archiveQA.results[15]')
+      assert.equal(friendShares.feeds.length, 2)
+      assert.equal(friendShares.feeds[0].archiveSection, 'friendShares')
+      assert.equal(friendShares.feeds[0].uin, '20002')
+      assert.equal(
+        await evaluate(
+          'window.archiveQA.calls.filter(c=>c.name==="share-comments").at(-1).payload.author'
+        ),
+        '20002'
+      )
+
+      await win.loadURL(
+        process.env.QZONE_SPACE_URL + '/scripts/fixtures/space-archive-controls.html?calendar=1'
+      )
+      await wait('!!document.querySelector(".photo-module .feed-card")', '照片时间线')
+      await evaluate(`${button('日历')}.click()`)
+      await wait('document.querySelectorAll(".calendar-grid button").length===2', '按上传时间')
+      assert.equal(await evaluate('document.querySelectorAll(".calendar-grid").length'), 1)
+      await changeSelect('日历时间依据', 'true')
+      await wait(
+        'document.querySelectorAll(".calendar-grid").length===2',
+        '同一条动态分出拍摄日期未知的照片'
+      )
+      await changeSelect('日历月份', '2012-07')
+      await wait(
+        'document.querySelectorAll(".calendar-grid button").length===1',
+        '仅筛选指定月份的照片'
+      )
+      assert.ok(
+        await evaluate(
+          'document.querySelector(".photo-calendar h3").textContent.includes("2012-07-05")'
+        )
+      )
+      await evaluate('document.querySelector(".calendar-grid button").click()')
+      await wait(
+        'document.querySelector(".mp-cap-index")?.textContent.includes("1 / 1")',
+        '预览筛选后的照片'
+      )
+      await evaluate(`document.querySelector('button[aria-label="关闭媒体预览"]').click()`)
+      await wait('!document.querySelector(".media-preview-mask")')
+      await evaluate(`${button('时间线')}.click()`)
+      await wait('!!document.querySelector(".photo-module .feed-card")')
 
       await win.loadURL(
         process.env.QZONE_SPACE_URL + '/scripts/fixtures/space-archive-controls.html?friend=1'
@@ -856,6 +966,11 @@ app
       assert.equal(await evaluate('!!document.querySelector(".photo-uploader")'), false)
       await evaluate('window.archiveQA.privacy.setPrivacyMode(false)')
       await visit('.photo-uploader .identity-label', '20002')
+      await evaluate(`${button('筛选', 'document.querySelector(".group-album")')}.click()`)
+      await changeSelect('按上传人筛选', '20002')
+      await wait('document.querySelectorAll(".group-album .photo-item").length === 1', '筛选上传人')
+      await changeSelect('按上传人筛选', '')
+      await wait('document.querySelectorAll(".group-album .photo-item").length === 2', '清空筛选')
       assert.equal(await evaluate('document.querySelector(".album-back").textContent.trim()'), '')
       await groupClick('.group-heading .album-back[aria-label="返回"]')
       await wait('document.activeElement.matches(".post-album")')
@@ -998,6 +1113,19 @@ app
         '{const el=document.querySelector(".group-scroll"); el.scrollTop=el.scrollHeight}'
       )
       await wait('document.querySelectorAll(".file-row").length===31', '滚动自动翻页')
+      await evaluate(`${button('搜索全群')}.click()`)
+      await wait(
+        'document.querySelector(".global-status")?.textContent.includes("全群搜索完成")',
+        '全群搜索'
+      )
+      assert.equal(await evaluate('document.querySelectorAll(".file-row").length'), 32)
+      assert.ok(
+        await evaluate(
+          '[...document.querySelectorAll(".result-path")].some(p=>p.textContent.includes("活动安排"))'
+        )
+      )
+      await evaluate(`${button('返回目录')}.click()`)
+      await wait('document.querySelectorAll(".file-row").length===31', '还原当前目录')
       await evaluate(
         `{const input=document.querySelector('.file-filter input');input.value='下页';input.dispatchEvent(new Event('input',{bubbles:true}))}`
       )
@@ -1092,6 +1220,18 @@ app
             document.documentElement.scrollWidth<=innerWidth,!!window.__archiveAttack]
         })()`)
         assert.deepEqual(shareView, [2, true, true, true, true, true, false])
+        const dates = await evaluate(`(()=>{
+          const month=document.querySelector('#memory-month'),day=document.querySelector('#memory-day')
+          const count=()=>document.querySelectorAll('.feed-card:not([hidden])').length
+          month.value='2';month.onchange()
+          const leap=day.options.length
+          month.value='1';month.onchange()
+          day.value='2';day.onchange()
+          const one=count()
+          document.querySelector('#memory-clear').click()
+          return [leap,one,count()]
+        })()`)
+        assert.deepEqual(dates, [30, 1, 2])
         await win.loadFile(path.join(groupOutput, 'index.html'))
         const groupView = await evaluate(`(async()=>{
           const visible=()=>[...document.querySelectorAll('article:not([hidden])')];

@@ -8,6 +8,7 @@ import '@renderer/styles/index.css'
 import '@renderer/styles/themes/qzone-dark.css'
 import '@renderer/styles/element-theme.css'
 import Feeds from '@renderer/views/photo/components/feeds-module.vue'
+import PhotoModule from '@renderer/views/photo/components/photo-module.vue'
 import GroupSpace from '@renderer/views/photo/components/group-space.vue'
 import FriendDrawer from '@renderer/views/photo/components/friend-drawer.vue'
 import ArchiveProgress from '@renderer/components/ArchiveProgress/index.vue'
@@ -202,6 +203,22 @@ window.QzoneAPI = {
     nickname: payload.targetUin === actor ? '归档测试' : '测试好友',
     signature: '保留每一段回忆[em]e100[/em]'
   })),
+  getFeeds: call('photo-timeline', {
+    code: 0,
+    data: {
+      hasMore: false,
+      feeds: [
+        {
+          skey: 'day1',
+          time: 1700000000,
+          photos: [
+            { id: 'first', url: image, rawshoottime: Date.UTC(2012, 6, 5, 4) / 1000 },
+            { id: 'second', url: image }
+          ]
+        }
+      ]
+    }
+  }),
   getHomeFeeds: call('home', (payload) => ({
     code: 0,
     feeds: [{ ...home, uin: payload.hostUin || actor }],
@@ -343,12 +360,13 @@ window.QzoneAPI = {
   getAboutMeFeeds: call('aboutMe', { code: 0, feeds: [], hasMore: false, pager: { offset: 0 } }),
   getLastYearFeeds: call('lastYear', { code: 0, feeds: [], hasMore: false }),
   getScheduledShuoshuo: call('scheduled', { code: 0, msglist: [], total: 0, hasMore: false }),
-  getShareList: call('shares', ({ page }) => ({
+  getShareList: call('shares', ({ page, friends = false }) => ({
+    friends,
     code: 0,
     owner: actor,
     html: `<script>var totalPage = 2;var currentPage = ${page};</script>
-      <div class="__item_main__" data-uin="${actor}" data-itemid="123${page}">
-        <h4><a>归档测试</a> 分享：<span><script>SHARE.ui.renderProcessUrl('分享留言 &amp; 回忆');</script></span></h4>
+      <div class="__item_main__" data-uin="${friends ? person : actor}" data-itemid="123${page}">
+        <h4><a>${friends ? '朋友测试' : '归档测试'}</a> 分享：<span><script>SHARE.ui.renderProcessUrl('分享留言 &amp; 回忆');</script></span></h4>
         <div class="mod_brief"><a class="_share_title" href="${page === 1 ? 'https://example.org/notes' : 'javascript:alert(1)'}">游记第${page}篇</a>
           <p>分享摘要</p><p class="comming">来自：旅行日记</p></div>
         <a class="img_wrap"><img src="${image}" onerror="window.__archiveAttack=true"></a>
@@ -397,6 +415,7 @@ const pinia = createPinia()
 const host = ref(new URLSearchParams(location.search).get('friend') ? person : '')
 const feedsVisible = ref(true)
 const left = ref({ updateFeedsStats() {} })
+const calendar = new URLSearchParams(location.search).has('calendar')
 const group = new URLSearchParams(location.search).has('group')
 const groupSection = ref('')
 window.archiveQA.browsing = group
@@ -419,9 +438,11 @@ const app = createApp({
                 }
               })
           ])
-        : feedsVisible.value
-          ? h(Feeds)
-          : h('div', '正在浏览其他内容'),
+        : calendar
+          ? h(PhotoModule)
+          : feedsVisible.value
+            ? h(Feeds)
+            : h('div', '正在浏览其他内容'),
       h(ArchiveProgress)
     ])
 })
