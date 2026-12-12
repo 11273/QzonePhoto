@@ -176,7 +176,7 @@ export const useFriendStore = defineStore('friend', () => {
       groups.value = res?.data?.gpnames || []
       qqLoaded.value = true
     } catch (error) {
-      console.error('[FriendStore] 获取 QQ 好友失败:', error)
+      console.error('[FriendStore] 获取 QQ 好友失败:', error?.code)
       friendError.value = contentFailureText(error, '好友列表')
     } finally {
       loading.value = false
@@ -221,7 +221,7 @@ export const useFriendStore = defineStore('friend', () => {
       groupsLoaded.value = true
       return qqGroups.value
     } catch (error) {
-      console.error('[FriendStore] 获取 QQ 群失败:', error)
+      console.error('[FriendStore] 获取 QQ 群失败:', error?.code)
       groupError.value = contentFailureText(error, '群列表')
       return []
     } finally {
@@ -229,8 +229,12 @@ export const useFriendStore = defineStore('friend', () => {
     }
   }
 
+  let memberRequest = 0
   const fetchQQGroupMembers = async (group, { force = false } = {}) => {
     if (!group?.id) return []
+    const generation = ++memberRequest
+    groupMembersLoading.value = false
+    groupError.value = ''
     const cached = groupMemberCache.get(group.id)
     if (cached && completeGroupMemberCache.has(group.id) && !force) {
       groupMembers.value = cached
@@ -238,7 +242,6 @@ export const useFriendStore = defineStore('friend', () => {
     }
 
     groupMembersLoading.value = true
-    groupError.value = ''
     if (!cached) groupMembers.value = []
     try {
       const hostUin = resolveSelfQzoneUin(userStore)
@@ -252,6 +255,7 @@ export const useFriendStore = defineStore('friend', () => {
       if (!res?.data?.groupmeminfo || typeof res.data.groupmeminfo !== 'object') {
         throw new Error('QQ 空间返回的群成员数据不完整')
       }
+      if (generation !== memberRequest) return []
       const members = normalizeQQGroupMembers(res, group.id)
       groupMemberCache.set(group.id, members)
       completeGroupMemberCache.add(group.id)
@@ -259,7 +263,8 @@ export const useFriendStore = defineStore('friend', () => {
       updateQQGroupCount(group.id, members.length)
       return members
     } catch (error) {
-      console.error('[FriendStore] 获取 QQ 群成员失败:', error)
+      if (generation !== memberRequest) return []
+      console.error('[FriendStore] 获取 QQ 群成员失败:', error?.code)
       const reason = contentFailureText(error, '群成员')
       groupError.value = cached?.length
         ? `${reason}；当前显示的是上次成功读取的 ${cached.length} 位成员。`
@@ -267,7 +272,7 @@ export const useFriendStore = defineStore('friend', () => {
       if (cached) groupMembers.value = cached
       return cached || []
     } finally {
-      groupMembersLoading.value = false
+      if (generation === memberRequest) groupMembersLoading.value = false
     }
   }
 
@@ -309,14 +314,18 @@ export const useFriendStore = defineStore('friend', () => {
     intimacyScrollPositions.value[tab] = Number.isFinite(value) ? Math.max(0, value) : 0
   }
 
-  const selectQQGroup = async (group) => {
+  const selectQQGroup = async (group, { members = true } = {}) => {
     if (!group?.id) return
+    if (!members && selectedQQGroup.value?.id === group.id) return
+    memberRequest++
+    groupMembersLoading.value = false
+    groupMembers.value = []
     selectedQQGroup.value = group
     setScopeSearchQuery(CONTACT_SCOPE.GROUPS, '')
     setScopeScrollPosition(CONTACT_SCOPE.GROUPS, 0)
     groupError.value = ''
     visibleGroupMemberLimit.value = QQ_GROUP_MEMBER_PAGE_SIZE
-    await fetchQQGroupMembers(group)
+    if (members) await fetchQQGroupMembers(group)
   }
 
   const selectQQGroupById = async (groupId) => {
@@ -742,6 +751,8 @@ export const useFriendStore = defineStore('friend', () => {
     careByList.value = []
     careLoaded.value = { 1: false, 2: false }
     qqGroups.value = []
+    memberRequest++
+    groupMembersLoading.value = false
     selectedQQGroup.value = null
     groupMembers.value = []
     groupsLoaded.value = false

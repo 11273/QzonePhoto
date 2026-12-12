@@ -835,7 +835,15 @@ export class DownloadService {
 
     // 好友相册放在当前账号目录下：[uin]/好友相册/[friendUin]/[albumName]
     let albumDir
-    if (friendUin) {
+    if (albumData.groupId) {
+      albumDir = path.join(
+        this.downloadPath,
+        downloadFolderUin(userInfo.uin),
+        '群相册',
+        downloadFolderUin(albumData.groupId),
+        this.sanitizeFilename(album.name || '未命名相册')
+      )
+    } else if (friendUin) {
       albumDir = path.join(
         this.downloadPath,
         downloadFolderUin(userInfo.uin),
@@ -853,18 +861,20 @@ export class DownloadService {
 
     const metadataAlbum = {
       ...album,
-      feedMetadata: this.getWriteFeedDescriptionSetting()
-        ? {
-            description: '',
-            authorName: album.ownerName || album.owner?.nick || album.creatorName || '',
-            authorUin: userInfo.hostUin || '',
-            publishedAt: 0,
-            albumName: album.name || '未命名相册',
-            sourceUrl: userInfo.hostUin
-              ? `https://user.qzone.qq.com/${String(userInfo.hostUin).replace(/^o/, '')}`
-              : ''
-          }
-        : null
+      ...(albumData.groupId ? { sourceKey: 'group-album' } : {}),
+      feedMetadata:
+        !albumData.groupId && this.getWriteFeedDescriptionSetting()
+          ? {
+              description: '',
+              authorName: album.ownerName || album.owner?.nick || album.creatorName || '',
+              authorUin: userInfo.hostUin || '',
+              publishedAt: 0,
+              albumName: album.name || '未命名相册',
+              sourceUrl: userInfo.hostUin
+                ? `https://user.qzone.qq.com/${String(userInfo.hostUin).replace(/^o/, '')}`
+                : ''
+            }
+          : null
     }
 
     const taskIds = []
@@ -1087,10 +1097,9 @@ export class DownloadService {
           tasks.push(task)
           taskIds.push(task.id)
         } else {
-          // The video-library API already supplies its playback source and has no
-          // photo album/picKey for the floatview API. Keep that source intact.
+          // 群相册和视频库有独立的视频地址，不能用它们的 ID 查询个人相册详情。
           const videoInfo =
-            video.sourceKey === 'video' && directVideoUrl
+            (video.sourceKey === 'video' || album.sourceKey === 'group-album') && directVideoUrl
               ? { ...video, video_download_url: directVideoUrl }
               : await this.getVideoDetailInfo(video, userInfo, album, headers)
           if (videoInfo) {
@@ -1118,7 +1127,7 @@ export class DownloadService {
             tasks.push(task)
             taskIds.push(task.id)
           } else {
-            if (!directVideoUrl) console.warn(`未获取到视频播放地址: ${video.name}`)
+            if (!directVideoUrl) console.warn('未获取到视频播放地址')
             const filename = this.generatePhotoFilename(video)
             const task = this.createTask({
               url: directVideoUrl,
@@ -1531,9 +1540,6 @@ export class DownloadService {
         } else {
           // 设置为替换，删除现有文件
           await fs.promises.unlink(filePath).catch(() => {})
-          // if (is.dev) {
-          //   console.debug(`[DownloadService] 文件已存在，将被替换: ${task.filename}`)
-          // }
         }
       }
 
@@ -1871,7 +1877,7 @@ export class DownloadService {
     try {
       await fs.promises.utimes(filePath, date, date)
     } catch (error) {
-      logger.warn(`设置文件时间失败 ${task.filename}:`, error?.message || error)
+      logger.warn('设置文件时间失败', error?.code)
     }
   }
 
@@ -1887,15 +1893,13 @@ export class DownloadService {
     try {
       const result = await writeTaskMediaMetadata(filePath, task)
       if (!result.written && result.reason !== 'empty-description') {
-        logger.warn(`未写入媒体信息 ${task.filename}: ${result.reason}`)
+        logger.warn(`未写入媒体信息: ${result.reason}`)
       } else if (result.fallback) {
-        logger.warn(
-          `媒体信息已使用兼容说明文件保存 ${task.filename}: ${result.reason || 'fallback'}`
-        )
+        logger.warn(`媒体信息已使用兼容说明文件保存: ${result.reason || 'fallback'}`)
       }
     } catch (error) {
       // 元数据是下载的附加能力，失败不应让已经成功的原图下载变成失败任务。
-      logger.warn(`写入媒体信息失败 ${task.filename}:`, error?.message || error)
+      logger.warn('写入媒体信息失败', error?.code)
     }
   }
 

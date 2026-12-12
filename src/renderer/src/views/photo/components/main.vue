@@ -1,6 +1,11 @@
 <template>
   <div class="photo-main" :class="{ 'is-marquee-selecting': marquee.active }">
-    <Top ref="topRef" :dialog-mode="props.dialogMode" />
+    <Top
+      ref="topRef"
+      :dialog-mode="props.dialogMode"
+      :group-mode="!!groupAlbum"
+      @enter-friend="emit('enter-friend', $event)"
+    />
 
     <!-- 照片网格区域 -->
     <div ref="photoContainerRef" class="photo-container">
@@ -196,6 +201,14 @@
                   </div>
                 </button>
 
+                <GroupIdentity
+                  v-if="groupAlbum && photo.owner && !privacyStore.privacyMode"
+                  class="photo-uploader"
+                  :uin="photo.owner"
+                  :name="photo.ownername"
+                  :size="18"
+                  @enter="emit('enter-friend', $event)"
+                />
                 <button
                   type="button"
                   class="selection-checkbox"
@@ -286,7 +299,11 @@
                 复制链接
               </el-button>
             </el-tooltip>
-            <el-button v-if="!isFriendContext" size="small" type="danger" @click="deleteSelected"
+            <el-button
+              v-if="!isFriendContext && !groupAlbum"
+              size="small"
+              type="danger"
+              @click="deleteSelected"
               >删除选中</el-button
             >
             <el-button size="small" type="primary" @click="downloadSelected">下载选中</el-button>
@@ -382,6 +399,8 @@
 </template>
 
 <script setup>
+import GroupIdentity from './group-identity.vue'
+import { createGroupPhotoReader } from '@shared/group-space'
 import { resolveVideoDownloadSource } from '@shared/video-download-source.mjs'
 import { ref, computed, provide, inject, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useUserStore } from '@renderer/store/user.store'
@@ -389,7 +408,7 @@ import { useDownloadStore } from '@renderer/store/download.store'
 import { usePrivacyStore } from '@renderer/store/privacy.store'
 import { Loading, Picture, VideoPlay, Check, Hide } from '@element-plus/icons-vue'
 import { ImageOff, Inbox, ShieldX, TriangleAlert, VolumeX } from '@lucide/vue'
-import { ElLoading, ElMessage, ElMessageBox } from 'element-plus'
+import { ElLoading, ElMessage, ElMessageBox, ElNotification } from 'element-plus'
 import LoadingState from '@renderer/components/LoadingState/index.vue'
 import EmptyState from '@renderer/components/EmptyState/index.vue'
 import MediaPreview from '@renderer/components/MediaPreview/index.vue'
@@ -422,6 +441,7 @@ import { buildMediaDetailRows } from '@renderer/utils/mediaDetails'
 import Hls from 'hls.js'
 
 const props = defineProps({
+  groupAlbum: { type: Object, default: null },
   albumLoadState: {
     type: Object,
     default: () => createAlbumLoadState()
@@ -431,7 +451,7 @@ const props = defineProps({
     default: false
   }
 })
-const emit = defineEmits(['retry-albums'])
+const emit = defineEmits(['retry-albums', 'group-info', 'enter-friend'])
 
 const userStore = useUserStore()
 const downloadStore = useDownloadStore()
@@ -441,7 +461,7 @@ const activeThemeId = inject('activeThemeId', null)
 const hostUinOverride = inject('hostUinOverride', null)
 const effectiveHostUin = computed(() => resolveQzoneHostUin(hostUinOverride?.value, userStore))
 // 好友上下文时跳过鉴权检查（避免好友相册权限码被误判为登录过期）
-const isFriendContext = computed(() => !!hostUinOverride?.value)
+const isFriendContext = computed(() => !props.groupAlbum && !!hostUinOverride?.value)
 const friendMeta = computed(() => (isFriendContext.value ? { skipAuthCheck: true } : {}))
 const albumLoadState = computed(() => props.albumLoadState || createAlbumLoadState())
 const albumPlaceholderState = computed(() =>
@@ -696,7 +716,24 @@ const simpleMD5 = (string) => {
 // 当前相册的访问凭证（答案/密码）
 const albumAccessToken = ref(null) // { question, answer }
 
-const fetchPhotosByTopicId = async (topicId, pageStart = 0, pageNum = 100) => {
+const groupAccount = props.groupAlbum && resolveSelfQzoneUin(userStore)
+const checkGroupAccount = () => {
+  if (!groupAccount || resolveSelfQzoneUin(userStore) !== groupAccount)
+    throw new Error('账号已切换，请重新打开群相册')
+}
+const makeGroupReader = () =>
+  props.groupAlbum &&
+  createGroupPhotoReader(props.groupAlbum, (page) => {
+    checkGroupAccount()
+    return window.QzoneAPI.getGroupPage(page)
+  })
+const groupReader = makeGroupReader()
+const fetchPhotosByTopicId = async (
+  topicId,
+  pageStart = 0,
+  pageNum = 100,
+  readGroup = groupReader
+) => {
   const data = {
     hostUin: effectiveHostUin.value,
     topicId: topicId,
@@ -711,11 +748,15 @@ const fetchPhotosByTopicId = async (topicId, pageStart = 0, pageNum = 100) => {
   }
 
   try {
-    const response = await window.QzoneAPI.getPhotoByTopicId(data, friendMeta.value)
+    const response = readGroup
+      ? await readGroup(pageStart)
+      : await window.QzoneAPI.getPhotoByTopicId(data, friendMeta.value)
 
     // 标准化响应数据处理 - 修正：成功状态码是 0 而不是 200
     if (response?.code === 0 && response?.data) {
       const responseData = response.data
+      if (readGroup && readGroup === groupReader && pageStart === 0 && responseData.albumInfo)
+        emit('group-info', responseData.albumInfo)
       const photos = Array.isArray(responseData.photoList) ? responseData.photoList : []
       const responseTotal = Number(responseData.totalInAlbum)
       const fallbackTotal = Number(currentAlbum.value?.total)
@@ -806,7 +847,9 @@ const fetchPhotosByTopicId = async (topicId, pageStart = 0, pageNum = 100) => {
 // 清理照片数据的公共函数
 const cleanPhotoData = (photos) => {
   return photos.map((photo) => {
-    const mediaMetadata = findCachedFeedMetadata(effectiveHostUin.value, photo)
+    const mediaMetadata = props.groupAlbum
+      ? null
+      : findCachedFeedMetadata(effectiveHostUin.value, photo)
     return {
       id: photo.id,
       name: photo.name,
@@ -863,12 +906,20 @@ const cleanPhotoData = (photos) => {
   })
 }
 
+// 群空间可能只提供视频封面，不能向个人相册查询详情或把封面当视频保存。
+const downloadablePhotos = (photos) =>
+  props.groupAlbum
+    ? photos.filter((p) => (isVideoPhoto(p) ? p.video_download_url : p.url || p.raw))
+    : photos
+
 // 添加下载任务的公共函数 - 优化批量添加体验
 const addDownloadTask = async (albumData) => {
   try {
     // 确保传递用户信息，好友模式下附带 friendUin
+    if (props.groupAlbum) checkGroupAccount()
     const enrichedAlbumData = toIpcSafeValue({
       ...albumData,
+      ...(props.groupAlbum ? { groupId: props.groupAlbum.groupId } : {}),
       uin: resolveSelfQzoneUin(userStore) || 'unknown',
       p_skey: userStore.PSkey || null,
       ...(isFriendContext.value ? { friendUin: hostUinOverride.value } : {})
@@ -1131,7 +1182,7 @@ watch(currentAlbum, async (newAlbum) => {
       console.error('加载相册失败:', result.error)
 
       // 回答错误时，提示重新输入
-      if (result.code === -10805 && currentAlbum.value) {
+      if (!props.groupAlbum && result.code === -10805 && currentAlbum.value) {
         albumAccessToken.value = null
         accessDialogData.value.error = '回答错误，请重试'
         const answered = await promptAlbumAccess(currentAlbum.value)
@@ -1267,7 +1318,6 @@ const downloadCurrentAlbum = async () => {
     // 重置状态，让任务系统接管下载进度显示
     downloadStore.resetAlbumState(albumId)
 
-    // eslint-disable-next-line no-undef
     ElNotification({
       title: '下载任务已添加',
       message: batchSummaryText(batchSummary, totalAddedTasks),
@@ -1282,7 +1332,7 @@ const downloadCurrentAlbum = async () => {
       downloadStore.errorAlbumDownload(albumId, error.message)
       console.error('下载相册失败:', error)
 
-      ElMessage.error('下载相册失败')
+      ElMessage.error(props.groupAlbum ? error.message || '群相册下载失败' : '下载相册失败')
     }
   } finally {
     if (!batchFinished) await finishDownloadBatch(downloadBatch, true).catch(() => null)
@@ -1295,10 +1345,12 @@ const downloadCurrentAlbum = async () => {
 const fetchAndAddPhotosStream = async (album, albumId, onProgress = null, downloadBatch = null) => {
   if (!album) return
 
+  const readGroup = makeGroupReader()
   const batchSize = 100
   let pageStart = 0
   let totalFetched = 0
   let processedCount = 0
+  let skipped = 0
 
   while (true) {
     // 检查取消标志
@@ -1310,7 +1362,7 @@ const fetchAndAddPhotosStream = async (album, albumId, onProgress = null, downlo
       const currentBatchStart = pageStart
       const result = await retryPageRequest(
         async () => {
-          const page = await fetchPhotosByTopicId(album.id, pageStart, batchSize)
+          const page = await fetchPhotosByTopicId(album.id, pageStart, batchSize, readGroup)
           if (!page.success && page.code !== -10805) {
             const error = new Error(page.error || '获取照片失败')
             error.pageResult = page
@@ -1341,9 +1393,10 @@ const fetchAndAddPhotosStream = async (album, albumId, onProgress = null, downlo
           ? Math.min(albumTotal, result.nextPageStart)
           : result.nextPageStart
 
-      if (result.photos.length > 0) {
-        // 清理照片数据
-        const cleanPhotos = cleanPhotoData(result.photos)
+      const available = downloadablePhotos(result.photos)
+      skipped += result.photos.length - available.length
+      if (available.length > 0) {
+        const cleanPhotos = cleanPhotoData(available)
 
         // 立即添加这批照片到下载队列
         const albumData = {
@@ -1366,6 +1419,8 @@ const fetchAndAddPhotosStream = async (album, albumId, onProgress = null, downlo
 
         // 添加到下载队列
         const addResult = await addDownloadTask(albumData)
+        if (!addResult.success && readGroup)
+          throw new Error(addResult.error || '群相册加入下载队列失败')
         if (!addResult.success) {
           console.error('添加下载任务失败:', addResult.error)
         }
@@ -1403,6 +1458,7 @@ const fetchAndAddPhotosStream = async (album, albumId, onProgress = null, downlo
       throw error
     }
   }
+  if (skipped) ElMessage.warning(`群相册未提供 ${skipped} 项的下载地址，已跳过`)
 }
 
 // 取消当前相册下载
@@ -1430,6 +1486,7 @@ const cleanupAlbumFlags = (albumId) => {
 
 // 刷新当前相册
 const refreshCurrentAlbum = async () => {
+  if (props.groupAlbum && (loading.value || loadingMore.value)) return
   if (!currentAlbum.value) {
     ElMessage.warning('请先选择一个相册')
     return
@@ -1453,8 +1510,6 @@ const refreshCurrentAlbum = async () => {
   currentPageStart.value = 0
 
   try {
-    console.log(`刷新相册: ${currentAlbum.value.name} (ID: ${currentAlbum.value.id})`)
-
     const result = await fetchPhotosByTopicId(currentAlbum.value.id, 0, pageSize.value)
 
     if (result.success) {
@@ -1513,6 +1568,7 @@ const toggleSelectAll = () => {
 // 下载选中照片
 // 删除选中的照片
 const deleteSelected = async () => {
+  if (props.groupAlbum || isFriendContext.value) return
   if (selectedPhotos.value.size === 0) {
     ElMessage.warning('请先选择要删除的照片')
     return
@@ -1611,7 +1667,10 @@ const downloadSelected = async () => {
     }
 
     // 清理照片数据
-    const cleanPhotos = cleanPhotoData(selectedPhotoObjects)
+    const cleanPhotos = cleanPhotoData(downloadablePhotos(selectedPhotoObjects))
+    const skipped = selectedPhotoObjects.length - cleanPhotos.length
+    if (skipped) ElMessage.warning(`群相册未提供 ${skipped} 项的下载地址，已跳过`)
+    if (!cleanPhotos.length) return
 
     // 准备下载任务数据 - 使用更描述性的名称
     const albumData = {
@@ -1627,10 +1686,9 @@ const downloadSelected = async () => {
 
     const result = await addDownloadTask(albumData)
     if (result.success) {
-      // eslint-disable-next-line no-undef
       ElNotification({
         title: '下载任务已添加',
-        message: `已将 ${selectedPhotoObjects.length} 张图片加入下载队列`,
+        message: `已将 ${cleanPhotos.length} 张图片加入下载队列`,
         type: 'success',
         duration: 4000,
         position: 'top-right'
@@ -1653,7 +1711,7 @@ const downloadPreviewItem = async (item) => {
     throw new Error('当前媒体暂时无法下载')
   }
 
-  const cleanPhotos = cleanPhotoData([photo])
+  const cleanPhotos = cleanPhotoData(downloadablePhotos([photo]))
   if (!cleanPhotos.length) {
     throw new Error('当前媒体缺少可用的下载地址')
   }
@@ -1813,6 +1871,7 @@ const handleAccessCancel = () => {
 
 // 提供选择相册的方法给父组件
 defineExpose({
+  photoList,
   selectAlbum,
   refreshCurrentAlbum,
   currentAlbum // 暴露当前相册，方便外部访问
@@ -1825,15 +1884,18 @@ const photoGroups = computed(() => {
   const groups = new Map()
 
   photoList.value.forEach((photo) => {
-    // 使用修改时间进行分组
-    const timeStr = photo.modifytime
-    const date = new Date(typeof timeStr === 'string' ? timeStr : timeStr * 1000)
-    const dateKey = date.toDateString()
+    const time = photo.modifytime || photo.uploadtime || photo.uploadTime
+    const date = new Date(
+      typeof time === 'string' && !/^\d+$/.test(time) ? time : Number(time) * 1000
+    )
+    const dated = Number.isFinite(date.getTime()) && date.getTime() > 0
+    const dateKey = dated ? date.toDateString() : 'unknown'
 
     if (!groups.has(dateKey)) {
       groups.set(dateKey, {
         date: dateKey,
-        dateDisplay: formatDateDisplay(date),
+        dateDisplay: dated ? formatDateDisplay(date) : '时间未知',
+        sortTime: dated ? date.getTime() : 0,
         photos: []
       })
     }
@@ -1842,7 +1904,7 @@ const photoGroups = computed(() => {
   })
 
   // 按日期降序排序
-  return Array.from(groups.values()).sort((a, b) => new Date(b.date) - new Date(a.date))
+  return Array.from(groups.values()).sort((a, b) => b.sortTime - a.sortTime)
 })
 
 // 格式化日期显示
@@ -1857,7 +1919,7 @@ const formatDateDisplay = (date) => {
   if (diffDays === 0) return '今天'
   if (diffDays === 1) return '昨天'
   if (diffDays === 2) return '前天'
-  if (diffDays <= 7) return `${diffDays} 天前`
+  if (diffDays > 2 && diffDays <= 7) return `${diffDays} 天前`
 
   const year = date.getFullYear()
   const month = date.getMonth() + 1
@@ -1941,6 +2003,7 @@ const buildPreviewItems = () =>
       details: buildMediaDetailRows(p, {
         type: isVideo ? '视频' : '照片',
         albumName: currentAlbum.value?.name || '',
+        uploader: props.groupAlbum ? p.ownername || (p.owner && 'QQ ' + p.owner) : '',
         commentCount:
           (typeof p.forum === 'object' ? p.forum?.total || p.forum?.num : p.forum) ||
           p.commentNum ||
@@ -2017,6 +2080,10 @@ const canPreviewPhotoVideo = (photo) => {
 }
 
 const getPhotoVideoPlayback = async (photo, { silent = false } = {}) => {
+  if (props.groupAlbum) {
+    if (!photo.video_download_url && !silent) throw new Error('群相册没有提供可播放的视频地址')
+    return { url: photo.video_download_url, cover: photo.pre }
+  }
   const picKey = photo?.picKey || photo?.lloc
   const topicId = currentAlbum.value?.id
   const hostUin = effectiveHostUin.value
@@ -2476,6 +2543,7 @@ watch(hasMore, () => {
 })
 
 onMounted(() => {
+  if (props.groupAlbum) selectAlbum(props.groupAlbum)
   window.addEventListener('blur', handlePhotoPreviewWindowBlur)
   document.addEventListener('visibilitychange', handlePhotoPreviewVisibility)
 })
@@ -2943,6 +3011,28 @@ onUnmounted(() => {
   }
 }
 
+.photo-item .photo-uploader {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  z-index: 5;
+  padding: 3px 6px 3px 3px;
+  border-radius: var(--theme-radius-md);
+  max-width: calc(100% - 12px);
+  background: var(--theme-surface-overlay);
+  color: var(--theme-text-primary);
+  font-size: 11px;
+  opacity: 0;
+  pointer-events: none;
+}
+.photo-item:hover .photo-uploader,
+.photo-item:focus-within .photo-uploader {
+  opacity: 1;
+  pointer-events: auto;
+}
+.photo-item .photo-uploader:hover {
+  color: var(--theme-brand-accent);
+}
 .photo-overlay {
   position: absolute;
   inset: 0;

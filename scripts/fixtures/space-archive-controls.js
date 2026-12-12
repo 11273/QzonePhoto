@@ -8,17 +8,24 @@ import '@renderer/styles/index.css'
 import '@renderer/styles/themes/qzone-dark.css'
 import '@renderer/styles/element-theme.css'
 import Feeds from '@renderer/views/photo/components/feeds-module.vue'
+import GroupSpace from '@renderer/views/photo/components/group-space.vue'
+import FriendDrawer from '@renderer/views/photo/components/friend-drawer.vue'
 import ArchiveProgress from '@renderer/components/ArchiveProgress/index.vue'
 import { useArchiveStore } from '@renderer/store/archive.store'
 import { useDownloadStore } from '@renderer/store/download.store'
 import { useUserStore } from '@renderer/store/user.store'
+import { usePrivacyStore } from '@renderer/store/privacy.store'
 import { parseArchiveDocument, messageArchiveMarkup } from '@renderer/utils/archiveDocuments'
 
 // An isolated UI regression: all APIs below are in-memory read fixtures, with no account or backend.
 const calls = []
 const call = (name, result) => async (payload, meta) => {
   calls.push({ name, payload, meta })
-  if (meta?.background && window.archiveQA.hold === name) {
+  if (
+    meta?.background &&
+    (window.archiveQA.hold === name ||
+      (name === 'group' && window.archiveQA.hold === payload.section))
+  ) {
     window.archiveQA.pending = name
     await new Promise((resolve) => {
       window.archiveQA.release = resolve
@@ -41,6 +48,147 @@ const home = {
 window.archiveQA = { calls, results: [], tasks: {}, events: [], attempts: 0, failBlog: false }
 window.QzoneAPI = {
   demoMode: true,
+  getQQGroups: async () => ({
+    code: 0,
+    data: {
+      groupinfo: [
+        { groupid: '555555', groupname: '摄影小组' },
+        { groupid: '666666', groupname: '园艺小组' }
+      ]
+    }
+  }),
+  getQQGroupMembers: async () => ({
+    code: 0,
+    data: {
+      groupmeminfo: Object.fromEntries(
+        Array.from({ length: 65 }, (_, i) => [String(10001 + i), { nickname: '成员' + i }])
+      )
+    }
+  }),
+  getGroupPage: call('group', ({ section, groupId, folderId, start }) => {
+    if (section === 'recycleAlbums' && window.archiveQA.busyAlbums)
+      throw Object.assign(new Error('相册服务繁忙'), { code: -10001 })
+    if (section === 'related' && window.archiveQA.browsing) {
+      return {
+        code: 0,
+        data: {
+          items: [
+            {
+              id: start ? 'two' : 'one',
+              author: '小明',
+              text: start ? '第二页' : '第一页',
+              photos: []
+            }
+          ],
+          hasMore: !start,
+          next: start + 1,
+          cursor: start ? '' : 'two'
+        }
+      }
+    }
+    if (section === 'fileStats') return { code: 0, data: { count: 78, used: 4096, total: 8192 } }
+    if (section === 'files' && window.archiveQA.browsing) {
+      const items =
+        folderId === '/'
+          ? start
+            ? [{ id: '/later', name: '下页.txt', owner: '小明' }]
+            : [
+                { id: '/plan', name: '活动安排', folder: true, owner: '小明' },
+                ...Array.from({ length: 30 }, (_, i) => ({
+                  id: '/note' + i,
+                  name: '资料' + i + '.pdf',
+                  downloads: i + 2,
+                  size: 2048
+                }))
+              ]
+          : [{ id: '/readme', name: '计划.txt', owner: '小明', ownerUin: person, size: 20 }]
+      return { code: 0, data: { items, hasMore: folderId === '/' && !start, next: 1 } }
+    }
+    const rows = {
+      albums: [{ id: 'winter', name: groupId === '666666' ? '春日花开' : '冬日出游', total: 2 }],
+      feeds: [
+        {
+          id: 'post',
+          author: '小明',
+          uin: person,
+          albumId: 'winter',
+          albumName: '冬日出游',
+          count: 2,
+          likes: 1,
+          likers: [{ uin: '30003', name: '小红' }],
+          time: 1700000000,
+          photos: [],
+          text: '这次的活动很开心',
+          inlineComments: [
+            {
+              id: 'comment',
+              uin: '30003',
+              name: '小红',
+              text: '下次见',
+              publishedAt: 1700000011,
+              responses: [{ uin: '40004', name: '小丽', text: '好呀' }]
+            }
+          ]
+        }
+      ],
+      photos: [
+        {
+          id: '1',
+          name: '第一天',
+          raw: image,
+          url: image,
+          pre: image,
+          lloc: '1',
+          owner: person,
+          ownername: '小明',
+          uploadtime: 1700020800
+        },
+        {
+          id: '2',
+          name: '第二天',
+          raw: 'https://a.qpic.cn/day2.png',
+          pre: 'https://a.qpic.cn/day2.png',
+          lloc: '2'
+        }
+      ],
+      recyclePhotos: [
+        {
+          id: 'bin-1',
+          name: '滑雪',
+          owner: person,
+          ownername: '小明',
+          uploadtime: 1700000000,
+          url: image,
+          pre: image
+        },
+        {
+          id: 'bin-2',
+          name: '',
+          owner: person,
+          ownername: '一位昵称超过单行显示宽度的群成员',
+          uploadtime: 1700000000,
+          url: image,
+          pre: image
+        }
+      ],
+      recycleAlbums: [{ id: 'bin-a', name: '毕业季', total: 3, creator: '30003' }],
+      deletions: [
+        { id: 'd', kind: '影像', title: '滑雪', uin: '40004', name: '小丽', time: 1700000000 }
+      ],
+      files: [{ id: 'item', name: '出游计划.pdf', size: 2048, owner: '小明' }]
+    }
+    return {
+      code: 0,
+      data: {
+        items: rows[section],
+        hasMore: false,
+        total: rows[section]?.length,
+        ...(section === 'photos' && {
+          albumInfo: { creator: '30003', creatorName: '小红', createdAt: 1690000000 }
+        })
+      }
+    }
+  }),
   app: {
     reportHealth: async (payload) => {
       window.archiveQA.events.push(structuredClone(payload))
@@ -195,6 +343,31 @@ window.QzoneAPI = {
   getAboutMeFeeds: call('aboutMe', { code: 0, feeds: [], hasMore: false, pager: { offset: 0 } }),
   getLastYearFeeds: call('lastYear', { code: 0, feeds: [], hasMore: false }),
   getScheduledShuoshuo: call('scheduled', { code: 0, msglist: [], total: 0, hasMore: false }),
+  getShareList: call('shares', ({ page }) => ({
+    code: 0,
+    owner: actor,
+    html: `<script>var totalPage = 2;var currentPage = ${page};</script>
+      <div class="__item_main__" data-uin="${actor}" data-itemid="123${page}">
+        <h4><a>归档测试</a> 分享：<span><script>SHARE.ui.renderProcessUrl('分享留言 &amp; 回忆');</script></span></h4>
+        <div class="mod_brief"><a class="_share_title" href="${page === 1 ? 'https://example.org/notes' : 'javascript:alert(1)'}">游记第${page}篇</a>
+          <p>分享摘要</p><p class="comming">来自：旅行日记</p></div>
+        <a class="img_wrap"><img src="${image}" onerror="window.__archiveAttack=true"></a>
+        <div class="mod_scraps"><span class="mgrl">2025年01月0${page}日 18:27</span></div>
+        <script>window.__archiveAttack=true</script>
+      </div>`
+  })),
+  getShareComments: call('share-comments', ({ shareId }) => ({
+    code: 0,
+    total: 1,
+    comments: [
+      {
+        id: shareId,
+        poster: { uin: person, name: '读者' },
+        content: '来自分享的评论',
+        postTime: 1700000000
+      }
+    ]
+  })),
   getFavList: call('fav', { code: 0, favList: [], total: 0 }),
   getFeedsCount: async () => ({ code: 0, counts: {} }),
   getVisitorStatus: async () => ({ code: 0, data: { module_3: {} } }),
@@ -224,21 +397,44 @@ const pinia = createPinia()
 const host = ref(new URLSearchParams(location.search).get('friend') ? person : '')
 const feedsVisible = ref(true)
 const left = ref({ updateFeedsStats() {} })
+const group = new URLSearchParams(location.search).has('group')
+const groupSection = ref('')
+window.archiveQA.browsing = group
 const app = createApp({
   render: () =>
     h('div', { style: 'height:100%;min-height:0;display:flex;flex-direction:column' }, [
-      feedsVisible.value ? h(Feeds) : h('div', '正在浏览其他内容'),
+      group
+        ? h('div', { style: 'display:flex;min-height:0;flex:1' }, [
+            h('aside', { style: 'width:240px;display:flex;flex-direction:column;min-height:0' }, [
+              h(FriendDrawer)
+            ]),
+            groupSection.value &&
+              h(GroupSpace, {
+                section: groupSection.value,
+                onEnterFriend: (member) => {
+                  window.archiveQA.visited = member.uin
+                },
+                onChangeSection: (value) => {
+                  groupSection.value = value
+                }
+              })
+          ])
+        : feedsVisible.value
+          ? h(Feeds)
+          : h('div', '正在浏览其他内容'),
       h(ArchiveProgress)
     ])
 })
   .use(pinia)
   .use(ElementPlus)
+app.provide('groupSection', groupSection)
 app.provide('hostUinOverride', host)
 app.provide('leftRef', left)
 const user = useUserStore(pinia)
 user.Uin = actor
 user.PSkey = 'isolated-fixture'
 user.userInfo = { uin: actor, nick: '归档测试' }
+window.archiveQA.privacy = usePrivacyStore(pinia)
 window.archiveQA.store = useArchiveStore(pinia)
 window.archiveQA.downloads = useDownloadStore(pinia)
 window.archiveQA.hideFeeds = () => {

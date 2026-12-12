@@ -57,6 +57,7 @@ test('video download source prefers explicit video fields and excludes covers an
 
 test('self/friend album payloads preserve a video source nested in album metadata', async () => {
   const { cleanPhotoData } = await rendererFunctions('main', ['isVideoPhoto', 'cleanPhotoData'], {
+    props: { groupAlbum: null },
     effectiveHostUin: { value: '20002' },
     findCachedFeedMetadata: () => null,
     resolveVideoDownloadSource
@@ -67,6 +68,24 @@ test('self/friend album payloads preserve a video source nested in album metadat
   const [image] = cleanPhotoData([{ url: cover, raw: cover, is_video: '0' }])
   assert.equal(image.raw, cover)
   assert.equal(image.video_download_url, undefined)
+})
+
+test('group downloads skip cover-only videos and do not reuse personal feed metadata', async () => {
+  const { downloadablePhotos, cleanPhotoData } = await rendererFunctions(
+    'main',
+    ['isVideoPhoto', 'downloadablePhotos', 'cleanPhotoData'],
+    { props: { groupAlbum: { groupId: '123456' } }, resolveVideoDownloadSource }
+  )
+  const items = downloadablePhotos([
+    { is_video: true, pre: cover, url: cover },
+    { is_video: true, pre: cover, video_download_url: source },
+    { is_video: false, raw: cover }
+  ])
+  const payload = cleanPhotoData(items)
+  assert.equal(payload.length, 2)
+  assert.equal(payload[0].video_download_url, source)
+  assert.equal(payload[1].raw, cover)
+  assert.equal(payload[1].mediaMetadata, null)
 })
 
 test('photo-feed payloads keep the resolved video URL, actual album and friend owner', async () => {

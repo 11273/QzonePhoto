@@ -477,22 +477,8 @@ export async function feeds2_html_picfeed_qqtab(uin, p_skey, hostUin, begintime 
 }
 
 /**
- * 拉某条好友动态的评论列表（infocenter 评论 CGI）。
- *
- * 关键参数（从网页实际请求逆向，多 feed 样本对比验证）：
- *   - method: POST + form-urlencoded（GET 不稳）
- *   - hostUin = feed 作者 uin（**不是** self 登录 uin）
- *   - uin     = self 登录 uin
- *   - topicId = data-topicid，格式 `<feedAuthor>_<tid>__1`
- *   - feedsType = 8 固定（不是 feeds3 raw 里的 data-feedstype=100）
- *
- * 只对 appid=311 (说说) 调；相册/日志/视频/分享的评论已经在
- * feeds3_html_more 第一次返回的 HTML 里，不需要二次请求。
- *
- * 响应：frameElement.callback({ ret, result: { feeds: <HTML> } })，
- * axios interceptor 已自动解 callback wrap。
- *
- * @param {string} uin       cookie uin（登录者）
+ * 获取说说评论。
+ * @param {string} uin 登录者
  * @param {string} p_skey    登录 skey
  * @param {object} feedRef   { topicId, hostUin, feedsType, start, num, sort }
  */
@@ -1571,5 +1557,77 @@ export async function get_blog_comments(
     total: Number(data.total ?? data.totalNum ?? data.commentnum) || 0,
     hasMore: data.hasMore ?? data.has_more ?? null,
     valid: Array.isArray(comments)
+  }
+}
+
+// 分享是本人空间的独立网页栏目。只允许当前登录账号读取，目标链接不参与请求。
+async function shareRequest(uin, p_skey, comments, params) {
+  const owner = rawUin(uin)
+  if (!/^\d{5,12}$/.test(owner) || !p_skey) throw new Error('请重新登录 QQ 空间')
+  const url = comments
+    ? 'https://sns.qzone.qq.com/cgi-bin/qzshare/cgi_qzshareget_comment'
+    : 'https://user.qzone.qq.com/p/h5/pc/api/sns.qzone.qq.com/cgi-bin/qzshare/cgi_qzsharegetmylistbytype'
+  try {
+    const response = await axios.get(url, {
+      params: { ...params, uin: owner },
+      headers: {
+        Cookie: `uin=${uin};p_uin=${uin};p_skey=${p_skey}`,
+        Referer: `https://user.qzone.qq.com/${owner}/share`
+      },
+      timeout: 15000,
+      responseType: 'text',
+      maxRedirects: 0,
+      maxContentLength: 2 * 1024 * 1024
+    })
+    return response.data
+  } catch {
+    throw new Error(
+      comments ? '分享评论读取失败，请稍后重试' : '我的分享读取失败，请检查登录状态后重试'
+    )
+  }
+}
+
+export async function get_share_list(uin, p_skey, { page = 1 } = {}) {
+  if (!Number.isSafeInteger(page) || page < 1) throw new Error('分享页码无效')
+  const html = await shareRequest(uin, p_skey, false, {
+    page,
+    num: 10,
+    spaceuin: 0,
+    isfriend: 0,
+    ttype: 0
+  })
+  return { code: 0, html, owner: rawUin(uin) }
+}
+
+export async function get_share_comments(uin, p_skey, { shareId, start = 0, num = 5 } = {}) {
+  if (!/^\d{1,20}$/.test(shareId) || !Number.isSafeInteger(start) || start < 0)
+    throw new Error('分享信息有误')
+  const owner = rawUin(uin)
+  const result = await shareRequest(uin, p_skey, true, {
+    fupdate: 2,
+    hostUin: owner,
+    start,
+    num: Math.min(50, Math.max(1, Number(num) || 5)),
+    order: 1,
+    topicId: owner + '_' + shareId,
+    format: 'jsonp',
+    inCharset: 'utf-8',
+    outCharset: 'utf-8',
+    ref: '',
+    random: Math.random(),
+    g_tk: getGTK(p_skey)
+  })
+  const body = extractJSONFromCallback(result)
+  const data = body?.data
+  if (!isRecord(data) || responseCode(body, data)) throw new Error('分享评论暂不可读取')
+  // 网页对零评论记录仅返回 { total: 0 }，缺少总数和列表时不能当作空结果。
+  const comments = data.comments ?? (data.total === 0 ? [] : null)
+  if (!Array.isArray(comments)) throw new Error('分享评论列表不完整')
+  const total = Number(data.total) || 0
+  return {
+    code: 0,
+    comments,
+    total,
+    hasMore: data.total == null ? null : start + comments.length < total
   }
 }

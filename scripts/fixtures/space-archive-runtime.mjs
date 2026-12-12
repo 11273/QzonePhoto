@@ -739,6 +739,42 @@ app
         /10001|20002|归档测试|图片之后|谢谢|token|p_skey/
       )
 
+      await evaluate(
+        `[...document.querySelectorAll('.fm-source')].find(button=>button.textContent.trim()==='我的分享').click()`
+      )
+      await wait('document.querySelector(".fc-link-card")?.textContent.includes("游记第1篇")')
+      assert.equal(await evaluate('!!window.__archiveAttack'), false)
+      await open()
+      assert.deepEqual(
+        await evaluate(
+          `[...document.querySelectorAll('.archive-source-options input:checked')].map(i=>i.value)`
+        ),
+        ['share']
+      )
+      await chooseContent(['media', 'comments'])
+      await start()
+      await wait('window.archiveQA.results.length===14', 'save both share pages')
+      const sharePayload = await evaluate('window.archiveQA.results[13]')
+      assert.equal(sharePayload.complete, true)
+      assert.equal(sharePayload.feeds.length, 2)
+      assert.equal(sharePayload.feeds[0].contentText, '分享留言 & 回忆')
+      assert.equal(sharePayload.feeds[0].linkCard.url, 'https://example.org/notes')
+      assert.equal(sharePayload.feeds[1].linkCard.url, '')
+      assert.equal(sharePayload.feeds[0].comments[0].author, '读者')
+      assert.equal(sharePayload.feeds[0].cmtCount, 1)
+      assert.equal(await evaluate('window.archiveQA.events.at(-1).properties.target'), 'share')
+      await open()
+      await chooseContent([])
+      const shareCalls = await evaluate('window.archiveQA.calls.length')
+      await start()
+      await wait('window.archiveQA.results.length===15')
+      assert.equal(
+        await evaluate(
+          `window.archiveQA.calls.slice(${shareCalls}).some(call=>call.name==='share-comments')`
+        ),
+        false
+      )
+
       await win.loadURL(
         process.env.QZONE_SPACE_URL + '/scripts/fixtures/space-archive-controls.html?friend=1'
       )
@@ -766,24 +802,274 @@ app
       assert.equal(hidden.media.length, 1, 'zero-size text does not hide an inline image')
       assert.equal(hidden.text, '可见文字')
 
-      const output = path.join(process.env.QZONE_SPACE_PROFILE, 'offline')
-      await fs.mkdir(path.join(output, 'images'), { recursive: true })
-      await fs.mkdir(path.join(output, 'assets'))
-      const snapshot = normalizeFeedArchive(payload)
-      const saved = {}
-      for (const asset of snapshot.assets) {
-        const file = `images/${asset.id}.png`
-        await fs.copyFile(
-          path.join(process.env.QZONE_SPACE_PROFILE, 'media/landscape.png'),
-          path.join(output, file)
-        )
-        saved[asset.id] = { file, width: 800, height: 450 }
+      await win.loadURL(
+        process.env.QZONE_SPACE_URL + '/scripts/fixtures/space-archive-controls.html?group=1'
+      )
+      await wait('!!window.archiveQA?.store')
+      const groupClick = async (selector) => {
+        const target = 'document.querySelector(' + JSON.stringify(selector) + ')'
+        await wait('!!' + target, selector)
+        await evaluate(target + '.click()')
       }
-      const files = buildFeedArchiveFiles(snapshot, saved)
-      await fs.writeFile(path.join(output, 'index.html'), files.html)
-      await fs.writeFile(path.join(output, '动态记录.json'), files.json)
-      await fs.writeFile(path.join(output, 'assets/archive.css'), files.styles)
-      await fs.writeFile(path.join(output, 'assets/archive.js'), feedArchiveScript)
+      await groupClick('button[aria-label="群"]')
+      await wait('document.querySelector(".album-cover")?.title === "冬日出游"')
+      await wait('document.querySelector(".group-number")?.textContent.includes("555555")')
+      assert.equal(
+        await evaluate(
+          '!!document.querySelector(".leave-group") || document.querySelector(".in-group").textContent.includes("返回空间")'
+        ),
+        false
+      )
+      await groupClick('.in-group .drawer-back-slot.visible button')
+      await wait('!document.querySelector(".group-space")')
+      await groupClick('button[aria-label="群"]')
+      await wait('!!document.querySelector(".album-cover")')
+      await groupClick('.group-tabs [aria-label="群动态"]')
+      await wait('document.querySelector(".post-replies")?.textContent.includes("下次见")')
+      assert.equal(
+        await evaluate('document.querySelector(".group-heading .is-group img")?.src'),
+        'https://p.qlogo.cn/gh/555555/555555/100'
+      )
+      assert.equal(
+        await evaluate(
+          '!!document.querySelector(".directory-modes") || document.querySelector(".group-space").textContent.includes("网页版")'
+        ),
+        false
+      )
+      const visit = async (selector, uin) => {
+        await evaluate('window.archiveQA.visited=null')
+        await groupClick(selector)
+        await wait('window.archiveQA.visited === ' + JSON.stringify(uin), selector)
+      }
+      await visit('.post-author img', '20002')
+      await visit('.post-likes .identity-label', '30003')
+      await visit('.comment-line .identity-label', '30003')
+      await visit('.comment-line.response .identity-label', '40004')
+      await groupClick('.post-album')
+      await visit('.album-creator img', '30003')
+      await wait('!!document.querySelector(".group-album .photo-item")')
+      const photoDates = await evaluate(
+        '[...document.querySelectorAll(".group-album .date-title")].map(h=>h.textContent.trim())'
+      )
+      assert.match(photoDates[0], /^2023年11月\d+日$/)
+      assert.equal(photoDates[1], '时间未知')
+      assert.equal(await evaluate('!!document.querySelector(".photo-uploader")'), false)
+      await evaluate('window.archiveQA.privacy.setPrivacyMode(false)')
+      await visit('.photo-uploader .identity-label', '20002')
+      assert.equal(await evaluate('document.querySelector(".album-back").textContent.trim()'), '')
+      await groupClick('.group-heading .album-back[aria-label="返回"]')
+      await wait('document.activeElement.matches(".post-album")')
+      await groupClick('.group-directory button:nth-child(2)')
+      await wait('document.querySelector(".group-number")?.textContent.includes("666666")')
+      assert.equal(
+        await evaluate(
+          'document.querySelector(".group-tabs [aria-pressed=true]").textContent.trim()'
+        ),
+        '群动态'
+      )
+      await evaluate(
+        `{const input=document.querySelector('.in-group .drawer-search input'); input.value='555555';input.dispatchEvent(new Event('input',{bubbles:true}))}`
+      )
+      await wait('document.querySelectorAll(".group-directory button").length===1')
+      await groupClick('.group-directory button:first-child')
+      await wait('document.querySelector(".group-number")?.textContent.includes("555555")')
+      await groupClick('.contact-panel-heading .locate-group')
+      await wait('document.activeElement.matches(".group-directory button.active")')
+      await groupClick('.group-tabs [aria-label="与我相关"]')
+      await wait(
+        'document.querySelectorAll(".group-scroll .post").length===2',
+        '短列表应自动填充下一页'
+      )
+      await groupClick('.group-tabs [aria-label="回收站"]')
+      await wait('document.querySelector(".cover-label")?.textContent.includes("滑雪")')
+      await visit('.album-details .identity-label', '20002')
+      assert.ok(
+        await evaluate(`(() => {
+        const tile = document.querySelector('.recycle-grid .album-tile:last-child')
+        const name = tile.querySelector('.identity-label')
+        const date = tile.querySelector('.identity-text small')
+        return !tile.querySelector('.cover-label') && tile.scrollWidth <= tile.clientWidth + 1 &&
+          name.offsetHeight <= 22 && date.offsetTop >= name.offsetTop + name.offsetHeight &&
+          date.scrollWidth <= date.clientWidth + 1
+      })()`),
+        '回收站未命名照片隐藏占位标题，长昵称和日期分行且不溢出'
+      )
+      await evaluate('window.archiveQA.busyAlbums=true')
+      await groupClick('.recycle-tabs button:nth-child(2)')
+      await wait(
+        'document.querySelector(".group-space [role=alert]")?.textContent.includes("相册服务繁忙")'
+      )
+      assert.equal(
+        await evaluate(
+          'window.archiveQA.calls.filter(c=>c.name==="group" && c.payload.section==="recycleAlbums").length'
+        ),
+        2
+      )
+      assert.ok(
+        await evaluate(
+          'parseFloat(getComputedStyle(document.querySelector(".group-space .empty-actions button")).paddingLeft) >= 12'
+        )
+      )
+      assert.ok(
+        await evaluate('!!document.querySelector(".group-scroll > .empty-state:only-child")'),
+        '首次读取失败时不保留空列表'
+      )
+      await evaluate('window.archiveQA.busyAlbums=false')
+      await groupClick('.group-space .empty-actions button')
+      await wait('document.querySelector(".cover-label")?.textContent.includes("毕业季")')
+      await visit('.album-details .identity-label', '30003')
+      await groupClick('.recycle-tabs button:nth-child(3)')
+      await wait('document.querySelector(".deletions")?.textContent.includes("删除了影像")')
+      await visit('.deletions .identity-label', '40004')
+      assert.equal(
+        await evaluate('document.querySelector(".group-space").textContent.includes("离线保存")'),
+        false
+      )
+      await evaluate("window.archiveQA.hold='files'")
+      await groupClick('.group-tabs [aria-label="群文件"]')
+      await wait('document.querySelector(".file-stats")?.textContent.includes("78")')
+      await wait('!!document.querySelector(".collection-loading .loading-content")')
+      const statsTop = 'document.querySelector(".file-stats").getBoundingClientRect().top'
+      const loadingTop = await evaluate(statsTop)
+      assert.ok(
+        await evaluate(`(() => {
+        const rect = s => document.querySelector(s).getBoundingClientRect()
+        const controls = rect('.file-controls'), stats = rect('.file-stats')
+        const spinner = rect('.collection-loading .loading-content')
+        return Math.abs(stats.bottom - rect('.group-space').bottom) <= 1 &&
+          Math.abs(spinner.top + spinner.height / 2 - (controls.bottom + stats.top) / 2) <= 1
+      })()`),
+        '内容加载居中，统计栏固定在底部'
+      )
+      await evaluate('window.archiveQA.hold=null;window.archiveQA.release()')
+      await wait('document.querySelectorAll(".file-row").length===30')
+      assert.equal(await evaluate(statsTop), loadingTop)
+      assert.equal(
+        await evaluate('document.querySelector(".file-heading .file-downloads").textContent'),
+        '下载次数'
+      )
+      assert.equal(
+        await evaluate('document.querySelector(".file-row .file-downloads").textContent'),
+        '2'
+      )
+      assert.equal(await evaluate('document.querySelectorAll(".file-row .file-action").length'), 0)
+      await groupClick('.open-folder')
+      await visit('.file-row .file-owner .identity-label', '20002')
+      await groupClick('.open-file')
+      await wait('document.querySelector(".group-file-dialog h3")?.textContent === "计划.txt"')
+      assert.equal(
+        await evaluate(
+          'document.querySelector(".group-file-dialog").textContent.includes("活动安排")'
+        ),
+        true
+      )
+      assert.equal(
+        await evaluate(
+          '/预览|另存为|网页版|下载文件/.test(document.querySelector(".group-file-dialog").textContent)'
+        ),
+        false
+      )
+      await visit('.group-file-dialog .identity-label', '20002')
+      await wait('!document.querySelector(".group-file-dialog")')
+      await groupClick('.open-file[aria-label^="查看详情"]')
+      await wait('!!document.querySelector(".group-file-dialog .file-facts")')
+      await groupClick('.group-file-dialog .el-dialog__headerbtn')
+      await wait('!document.querySelector(".group-file-dialog")')
+      await groupClick('.group-tabs [aria-label="群成员"]')
+      await wait('document.querySelectorAll(".member-row").length>=30')
+      await evaluate(
+        '{const el=document.querySelector(".group-scroll");el.scrollTop=el.scrollHeight}'
+      )
+      await wait('document.querySelectorAll(".member-row").length>=60', '群成员滚动翻页')
+      await evaluate(
+        '{const el=document.querySelector(".group-scroll");el.scrollTop=el.scrollHeight}'
+      )
+      await wait('document.querySelectorAll(".member-row").length===65')
+      assert.equal(await evaluate('document.querySelectorAll(".group-directory button").length'), 2)
+      await groupClick('.group-tabs [aria-label="群文件"]')
+      await wait('document.querySelector(".open-file")?.title === "计划.txt"')
+      await groupClick('.group-space .album-path button')
+      await wait('document.activeElement.classList.contains("open-folder")')
+      assert.equal(
+        await evaluate('document.querySelector(".group-space").textContent.includes("加载更多")'),
+        false
+      )
+      await evaluate(
+        '{const el=document.querySelector(".group-scroll"); el.scrollTop=el.scrollHeight}'
+      )
+      await wait('document.querySelectorAll(".file-row").length===31', '滚动自动翻页')
+      await evaluate(
+        `{const input=document.querySelector('.file-filter input');input.value='下页';input.dispatchEvent(new Event('input',{bubbles:true}))}`
+      )
+      await wait('document.querySelector(".open-file")?.title === "下页.txt"')
+      await groupClick('.group-tabs [aria-label="群动态"]')
+      await groupClick('.group-tabs [aria-label="群文件"]')
+      await wait('document.querySelector(".open-file")?.title === "下页.txt"')
+      assert.ok(
+        await evaluate(`(() => {
+        const root=document.querySelector('.group-scroll')
+        const gap=root.querySelector('.file-heading').getBoundingClientRect().top-root.getBoundingClientRect().top
+        return root.scrollTop===0 && gap>=0 && gap<=24
+      })()`),
+        '筛选短列表并切换栏目后从顶部显示'
+      )
+      await groupClick('.group-tabs [aria-label="群相册"]')
+      await evaluate("window.archiveQA.hold='group'")
+      await groupClick('.group-directory button:nth-child(2)')
+      await wait("window.archiveQA.pending==='group'")
+      await evaluate('window.archiveQA.hold=null')
+      await groupClick('.group-directory button:first-child')
+      await wait('document.querySelector(".album-cover")?.title === "冬日出游"')
+      await evaluate('window.archiveQA.release()')
+      await wait('!window.archiveQA.pending')
+      await delay(80)
+      assert.equal(await evaluate('document.querySelector(".album-cover")?.title'), '冬日出游')
+      await evaluate('window.archiveQA.browsing=false')
+      const archiveStart = await evaluate('window.archiveQA.calls.length')
+      await open()
+      assert.deepEqual(
+        await evaluate(
+          `[...document.querySelectorAll('.archive-source-options input:checked')].map(input=>input.value)`
+        ),
+        ['groupAlbums']
+      )
+      await select(['groupAlbums', 'groupFiles'])
+      await start()
+      await wait('window.archiveQA.results.length === 1', 'group archive submission')
+      const groupPayload = await evaluate('window.archiveQA.results[0]')
+      assert.equal(groupPayload.groupId, '555555')
+      assert.equal(groupPayload.complete, true)
+      assert.equal(groupPayload.feeds.length, 2)
+      assert.equal(
+        await evaluate(
+          `window.archiveQA.calls.slice(${archiveStart}).every(call=>call.meta.background)`
+        ),
+        true
+      )
+      const writeArchive = async (input, name) => {
+        const output = path.join(process.env.QZONE_SPACE_PROFILE, name)
+        await fs.mkdir(path.join(output, 'images'), { recursive: true })
+        await fs.mkdir(path.join(output, 'assets'))
+        const snapshot = normalizeFeedArchive(input)
+        const saved = {}
+        for (const asset of snapshot.assets) {
+          const file = `images/${asset.id}.png`
+          await fs.copyFile(
+            path.join(process.env.QZONE_SPACE_PROFILE, 'media/landscape.png'),
+            path.join(output, file)
+          )
+          saved[asset.id] = { file, width: 800, height: 450 }
+        }
+        const files = buildFeedArchiveFiles(snapshot, saved)
+        await fs.writeFile(path.join(output, 'index.html'), files.html)
+        await fs.writeFile(path.join(output, '动态记录.json'), files.json)
+        await fs.writeFile(path.join(output, 'assets/archive.css'), files.styles)
+        await fs.writeFile(path.join(output, 'assets/archive.js'), feedArchiveScript)
+        return output
+      }
+      const output = await writeArchive(payload, 'offline')
+      const groupOutput = await writeArchive(groupPayload, 'offline-group')
+      const shareOutput = await writeArchive(sharePayload, 'offline-share')
       const remote = []
       win.webContents.session.webRequest.onBeforeRequest(
         { urls: ['http://*/*', 'https://*/*'] },
@@ -795,6 +1081,40 @@ app
       await win.webContents.session.enableNetworkEmulation({ offline: true })
       for (const width of [375, 768, 1280]) {
         win.setContentSize(width, 900)
+        await win.loadFile(path.join(shareOutput, 'index.html'))
+        const shareView = await evaluate(`(async()=>{
+          const card=[...document.querySelectorAll('article[data-section="share"]')].find(el=>el.textContent.includes('游记第1篇'))
+          const image=card.querySelector('.archive-link img')
+          await image.decode()
+          return [document.querySelectorAll('article[data-section="share"]').length,
+            card.innerText.includes('游记第1篇'),card.textContent.includes('来自分享的评论'),
+            card.textContent.includes('https://example.org/notes'),image.naturalWidth>0,
+            document.documentElement.scrollWidth<=innerWidth,!!window.__archiveAttack]
+        })()`)
+        assert.deepEqual(shareView, [2, true, true, true, true, true, false])
+        await win.loadFile(path.join(groupOutput, 'index.html'))
+        const groupView = await evaluate(`(async()=>{
+          const visible=()=>[...document.querySelectorAll('article:not([hidden])')];
+          const first = visible()[0];
+          const photos=first.querySelectorAll('.feed-photo')
+          const count=visible().length
+          photos[0].click()
+          document.querySelector('[data-viewer-next]').click()
+          const image = document.querySelector('#viewer-image')
+          await image.decode()
+          const title=document.querySelector('#viewer-caption').textContent
+          document.querySelector('[data-viewer-close]').click()
+          document.querySelector('button[data-section="groupFiles"]').click()
+          const file = visible()[0].textContent.includes('出游计划.pdf')
+          const search=document.querySelector('#archive-search')
+          search.value='不匹配'
+          search.dispatchEvent(new Event('input'))
+          const empty = !visible().length
+          search.value='小明'
+          search.dispatchEvent(new Event('input'))
+          return [count,photos.length,title,file,empty,visible().length,document.documentElement.scrollWidth>innerWidth+1]
+        })()`)
+        assert.deepEqual(groupView, [1, 2, '第二天', true, true, 1, false])
         await win.loadFile(path.join(output, 'index.html'))
         await evaluate(
           `(async()=>{for(const image of [...document.images].filter(image=>image.hasAttribute('src'))){image.loading='eager';await image.decode()}await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))})()`
@@ -958,7 +1278,7 @@ app
       assert.deepEqual(remote, [])
       assert.deepEqual(errors, [])
       console.log(
-        'SPACE_ARCHIVE_OK: native content selection skips excluded requests and assets, preserves text and emoji, and stays complete; defaults and independent comments/likes verified; fixed progress heights, custom limits, close/retry; three offline viewport sizes, zero remote requests and zero console errors'
+        'SPACE_ARCHIVE_OK: group gallery, directory and search, native content selection skips excluded requests and assets, preserves text and emoji, and stays complete; defaults and independent comments/likes verified; fixed progress heights, custom limits, close/retry; three offline viewport sizes, zero remote requests and zero console errors'
       )
       win.destroy()
       app.exit(0)

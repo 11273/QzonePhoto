@@ -1,5 +1,6 @@
 <template>
   <header class="content-module-header">
+    <slot name="leading"></slot>
     <div class="content-module-heading">
       <h2 class="content-module-title">{{ title }}</h2>
       <span v-if="subtitle" class="content-module-subtitle">{{ subtitle }}</span>

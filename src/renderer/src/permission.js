@@ -23,8 +23,7 @@ router.beforeEach((to, from, next) => {
       next({ path: '/' })
       NProgress.done()
     } else {
-      // 只要本地仍有登录态，就先进入应用。网络校验会在后台完成；
-      // 不能让 QQ 接口、系统代理或抓包软件的超时把整个 RouterView 卡成空白。
+      // 已保存登录状态时先进入页面，再在后台校验。
       void userStore.initFromLocal()
       next()
     }

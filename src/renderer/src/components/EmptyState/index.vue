@@ -24,7 +24,8 @@ import Icon from '@renderer/components/Icon/index.vue'
 const props = defineProps({
   icon: {
     type: [String, Object, Function],
-    default: Inbox
+    // Vue 会把联合类型中的函数默认值当作工厂，不能直接调用 Lucide 组件。
+    default: () => Inbox
   },
   title: {
     type: String,

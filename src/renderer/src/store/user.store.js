@@ -33,7 +33,7 @@ export const useUserStore = defineStore('user', () => {
           }
       await window.QzoneAPI.setQzoneAuth?.(auth)
     } catch (error) {
-      console.warn('[UserStore] 同步 QQ 空间窗口登录态失败:', error)
+      console.warn('[UserStore] 同步 QQ 空间窗口登录态失败:', error?.code)
     }
   }
 
@@ -53,18 +53,17 @@ export const useUserStore = defineStore('user', () => {
     try {
       await window.QzoneAPI.download.setCurrentUser(uin)
     } catch (error) {
-      console.warn('[UserStore] 设置下载服务用户失败:', error)
+      console.warn('[UserStore] 设置下载服务用户失败:', error?.code)
     }
 
     try {
       await window.QzoneAPI.upload.setCurrentUser(uin, p_skey, profile?.uin || uin)
     } catch (error) {
-      console.warn('[UserStore] 设置上传服务用户失败:', error)
+      console.warn('[UserStore] 设置上传服务用户失败:', error?.code)
     }
   }
 
-  // 登录态恢复只做一次。网络短暂不可用、系统代理或抓包证书异常时保留本地登录态，
-  // 让页面先可用；只有明确收到登录过期信号才清除凭证。
+  // 仅当会话明确过期时清除本地登录状态。
   const initFromLocal = () => {
     if (restorePromise) return restorePromise
 
@@ -104,7 +103,7 @@ export const useUserStore = defineStore('user', () => {
           await clearStoredSession()
         } else {
           sessionRestoreError.value = error?.message || '暂时无法验证登录状态'
-          console.warn('[UserStore] 暂时无法恢复登录态，保留本地登录信息:', error)
+          console.warn('[UserStore] 暂时无法恢复登录态，保留本地登录信息:', error?.code)
         }
       } finally {
         isRestoringSession.value = false
@@ -117,7 +116,7 @@ export const useUserStore = defineStore('user', () => {
 
   // 启动时异步初始化
   initFromLocal().catch((error) => {
-    console.warn('[UserStore] 初始化失败:', error)
+    console.warn('[UserStore] 初始化失败:', error?.code)
   })
 
   // 计算登录状态
@@ -139,7 +138,6 @@ export const useUserStore = defineStore('user', () => {
         throw error
       }
     } catch (error) {
-      console.log('getUserInfo error:>> ', error)
       if (isExpiredSessionError(error)) {
         await logout()
       }
@@ -171,13 +169,13 @@ export const useUserStore = defineStore('user', () => {
     try {
       await window.QzoneAPI.download.setCurrentUser(null)
     } catch (error) {
-      console.warn('[UserStore] 清除下载服务用户失败:', error)
+      console.warn('[UserStore] 清除下载服务用户失败:', error?.code)
     }
 
     try {
       await window.QzoneAPI.upload.setCurrentUser(null, null, null)
     } catch (error) {
-      console.warn('[UserStore] 清除上传服务用户失败:', error)
+      console.warn('[UserStore] 清除上传服务用户失败:', error?.code)
     }
 
     // 先把地址替换为登录页再重载：既彻底释放当前账号相关状态，

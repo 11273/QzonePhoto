@@ -79,6 +79,10 @@ export function createPhotoHandlers(service) {
     [IPC_PHOTO.GET_MESSAGE_BOARD]: async (_, { payload, headers }) => {
       return photoService.getMessageBoard(payload, headers)
     },
+    [IPC_PHOTO.GET_SHARE_LIST]: (_, { payload, headers }) =>
+      photoService.getShareList(payload, headers),
+    [IPC_PHOTO.GET_SHARE_COMMENTS]: (_, { payload, headers }) =>
+      photoService.getShareComments(payload, headers),
     [IPC_PHOTO.GET_BLOG_LIST]: async (_, { payload, headers }) => {
       return photoService.getBlogList(payload, headers)
     },

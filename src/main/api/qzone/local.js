@@ -37,14 +37,13 @@ export async function pt_get_uins(pt_local_token, olu) {
       const response = await request.get(url, {
         params,
         headers,
-        // 这是 QQ 客户端本机提供的临时服务，不应该经由系统抓包/代理转发。
+        // 本机服务仅通过本地连接访问。
         // 客户端不存在时快速失败，二维码登录仍可正常使用。
         proxy: false,
         timeout: 1200
       })
 
       if (response.status === 200 && response.data) {
-        // console.log(`pt_get_uins 成功使用端口 ${port}`)
         return { data: response.data, cookie: parseSetCookie(response.headers['set-cookie']) }
       }
       // eslint-disable-next-line no-unused-vars
@@ -97,7 +96,6 @@ export async function pt_get_st(clientuin, pt_local_tk) {
     cookie: `pt_local_token=${pt_local_tk}`,
     Referer: 'https://xui.ptlogin2.qq.com/'
   }
-  // console.log('params :>> ', params, headers)
   try {
     const response = await request.get(url, { params, headers })
     return { data: response.data, cookie: parseSetCookie(response.headers['set-cookie']) }

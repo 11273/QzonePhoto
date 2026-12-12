@@ -33,18 +33,16 @@ export async function calculateFileMD5(filePath, signal) {
  * @returns {Promise<Object>} 文件信息
  */
 export async function getFileInfo(filePath) {
-  // console.log('[file-processor] getFileInfo 调用，路径:', filePath)
-
   // 参数验证
   if (!filePath || typeof filePath !== 'string') {
-    console.error('[file-processor] 无效的文件路径:', filePath)
+    console.error('[file-processor] 无效的文件路径')
     throw new Error(`无效的文件路径: ${filePath}`)
   }
 
   try {
     // 检查文件是否存在
     if (!fs.existsSync(filePath)) {
-      console.error('[file-processor] 文件不存在:', filePath)
+      console.error('[file-processor] 文件不存在')
       throw new Error(`文件不存在: ${filePath}`)
     }
 
@@ -153,11 +151,11 @@ function findMvhdDuration(buf, start, end) {
 export async function getVideoDuration(filePath) {
   try {
     if (!isVideoFile(filePath)) {
-      console.warn('[file-processor] 非视频文件:', filePath)
+      console.warn('[file-processor] 非视频文件')
       return 0
     }
     if (!fs.existsSync(filePath)) {
-      console.warn('[file-processor] 视频文件不存在:', filePath)
+      console.warn('[file-processor] 视频文件不存在')
       return 0
     }
 
@@ -189,12 +187,12 @@ export async function getImageDimensions(filePath) {
   try {
     // 检查文件是否存在
     if (!filePath || typeof filePath !== 'string') {
-      console.warn('[file-processor] 无效的文件路径:', filePath)
+      console.warn('[file-processor] 无效的文件路径')
       return { width: 0, height: 0 }
     }
 
     if (!fs.existsSync(filePath)) {
-      console.warn('[file-processor] 图片文件不存在:', filePath)
+      console.warn('[file-processor] 图片文件不存在')
       return { width: 0, height: 0 }
     }
 
@@ -205,13 +203,11 @@ export async function getImageDimensions(filePath) {
 
     // 如果是视频文件，返回默认尺寸（QQ空间需要非零尺寸）
     if (videoExtensions.includes(ext)) {
-      console.log('[file-processor] 视频文件，返回默认尺寸:', filePath)
       return { width: 1920, height: 1080 }
     }
 
     // 如果既不是图片也不是视频，跳过
     if (!imageExtensions.includes(ext)) {
-      console.log('[file-processor] 非图片/视频文件，跳过尺寸获取:', filePath)
       return { width: 0, height: 0 }
     }
 
@@ -219,7 +215,7 @@ export async function getImageDimensions(filePath) {
     const stats = await fs.promises.stat(filePath)
     if (stats.size > 100 * 1024 * 1024) {
       // 100MB
-      console.warn('[file-processor] 文件过大，跳过尺寸获取:', filePath, 'Size:', stats.size)
+      console.warn('[file-processor] 文件过大，跳过尺寸获取')
       return { width: 0, height: 0 }
     }
 
@@ -247,13 +243,13 @@ export async function getImageDimensions(filePath) {
       dimensions.width <= 0 ||
       dimensions.height <= 0
     ) {
-      console.warn('[file-processor] 无法获取有效的图片尺寸:', filePath, dimensions)
+      console.warn('[file-processor] 无法获取有效的图片尺寸')
       return { width: 0, height: 0 }
     }
 
     // 合理性检查：尺寸不能过大
     if (dimensions.width > 50000 || dimensions.height > 50000) {
-      console.warn('[file-processor] 图片尺寸异常过大:', filePath, dimensions)
+      console.warn('[file-processor] 图片尺寸异常过大')
       return { width: 0, height: 0 }
     }
 
@@ -294,7 +290,6 @@ export async function saveBase64ToTempFile(base64Data, filename) {
     const buffer = Buffer.from(base64String, 'base64')
 
     await fs.promises.writeFile(filePath, buffer)
-    console.log('[file-processor] Base64 图片已保存:', filePath)
 
     return filePath
   } catch (error) {
@@ -328,7 +323,6 @@ export async function deleteTempFile(filePath) {
   try {
     if (fs.existsSync(filePath)) {
       await fs.promises.unlink(filePath)
-      console.log('[file-processor] 临时文件已删除:', filePath)
     }
   } catch (error) {
     console.error('[file-processor] 删除临时文件失败:', error.message)

@@ -50,9 +50,6 @@ const PRIORITY = {
 const DEFAULT_CONCURRENCY = 1 // 同时上传几个文件；UI 暴露 1-10 让用户调
 const DEFAULT_CHUNK_SIZE = 16384 // 16KB（腾讯接口固定 slice_size）
 const CHUNK_PARALLELISM = 4 // 单文件内并发分片数
-// 总活跃 H2 stream ≈ concurrency × CHUNK_PARALLELISM；
-// 实测腾讯 H2 单连接对单 IP 的并发限流约 16-20；并发太高会撞 NGHTTP2_REFUSED_STREAM
-// 撞了有 h2-client 自动重试兜底，但会拖慢
 const DEFAULT_PAGE_SIZE = 50
 const MAX_ACTIVE_TASKS_IN_MEMORY = 500
 
@@ -226,11 +223,8 @@ export class UploadService {
 
       // 检查用户是否变化
       if (this.currentUin === uin && this.currentPSkey === p_skey) {
-        // if (is.dev) console.debug(`[UploadService] 用户信息未变化: ${uin}`)
         return
       }
-
-      // if (is.dev) console.debug(`[UploadService] 切换用户: ${this.currentUin} -> ${uin}`)
 
       // 保存当前数据库
       if (this.db && this.dbInitialized) {
@@ -259,8 +253,6 @@ export class UploadService {
 
       // 触发全量更新
       this.triggerUpdate([])
-
-      // if (is.dev) console.debug(`[UploadService] 用户切换完成: ${uin}`)
     } catch (error) {
       logger.error('切换用户失败:', error)
       throw error
@@ -577,7 +569,7 @@ export class UploadService {
         options.picHeight = 0
       }
     } else {
-      console.warn(`[UploadService] 单个任务文件路径无效:`, options.filePath)
+      console.warn('[UploadService] 文件路径无效')
       options.picWidth = 0
       options.picHeight = 0
     }
@@ -644,14 +636,14 @@ export class UploadService {
           if (picWidth > 0 && picHeight > 0) {
             // console.log(`[UploadService] 图片尺寸获取成功 ${file.name}: ${picWidth}x${picHeight}`)
           } else {
-            console.warn(`[UploadService] 图片尺寸为 0: ${file.name}`)
+            console.warn(`[UploadService] 图片尺寸为 0`)
           }
         } catch (error) {
-          console.warn(`[UploadService] 获取图片尺寸失败: ${file.name}`, error.message)
+          console.warn(`[UploadService] 获取图片尺寸失败`, error?.code)
           // 即使尺寸获取失败，也继续处理，使用默认值 0x0
         }
       } else {
-        console.warn(`[UploadService] 文件路径无效: ${file.name}`, file.path)
+        console.warn('[UploadService] 文件路径无效')
       }
 
       const task = this.createTask({
@@ -1207,7 +1199,6 @@ export class UploadService {
         task.status = UPLOAD_TASK_STATUS.COMPLETED
         task.progress = 100
         task.speed = 0
-        // console.log(`[UploadService] 任务上传完成: ${task.filename}`)
       }
     } catch (error) {
       if (run.cancelled || error.cancelled) {
@@ -1218,7 +1209,7 @@ export class UploadService {
       } else {
         task.status = UPLOAD_TASK_STATUS.ERROR
         task.error = error.message
-        console.error(`[UploadService] 任务上传失败: ${task.filename}`, error.message)
+        console.error('[UploadService] 任务上传失败', error?.code)
         // 失败的任务保留在内存中，以便用户查看和重试
       }
       task.speed = 0
@@ -1301,8 +1292,6 @@ export class UploadService {
         iSuccNum: completedInBatch,
         iFailNum: failedInBatch
       }
-
-      console.log(`[UploadService] 批次信息: ${JSON.stringify(mutliPicInfo)} - ${task.filename}`)
 
       // 检测是否为视频文件
       const isVideo = isVideoFile(task.filePath)
@@ -1556,13 +1545,11 @@ export class UploadService {
       try {
         if (task.videoCover) {
           coverPath = await extractVideoCover(task.videoCover, task.filePath)
-          console.log('[UploadService] 使用任务中保存的视频封面:', coverPath)
         } else {
           console.log('[UploadService] 任务中无封面，开始动态提取视频元数据...')
           const metadata = await getVideoMetadata(task.filePath, cancelToken.controller.signal)
           if (metadata && metadata.cover) {
             coverPath = await extractVideoCover(metadata.cover, task.filePath)
-            console.log('[UploadService] 动态提取视频封面成功:', coverPath)
           } else {
             throw new Error('无法提取视频封面')
           }
@@ -1858,7 +1845,7 @@ export class UploadService {
         }
       ])
 
-      logger.info(`[UploadService] 删除任务: ${taskId} (${task.filename})`)
+      logger.info(`[UploadService] 已删除任务`)
     }
   }
 

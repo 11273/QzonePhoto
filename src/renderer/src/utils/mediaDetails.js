@@ -83,6 +83,7 @@ export const buildMediaDetailRows = (media = {}, context = {}) => {
     row('类型', type),
     row('相册', context.albumName),
     row('发布者', context.author),
+    row('上传人', context.uploader),
     row('发布时间', formatTimestamp(context.publishedAt)),
     row('拍摄时间', formatTimestamp(shotAt)),
     row('上传时间', formatTimestamp(uploadedAt)),

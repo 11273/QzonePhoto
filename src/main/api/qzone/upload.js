@@ -384,12 +384,6 @@ export async function fileBatchControl(
     ]
   }
 
-  console.log(`[fileBatchControl] ${isVideo ? '视频' : '图片'}上传初始化:`, {
-    fileName,
-    fileLen,
-    checksum
-  })
-
   const response = await h2Post(url, payload, buildHeaders(uin, p_skey), {
     signal: transfer.signal,
     isCancelled: transfer.isCancelled
@@ -514,13 +508,10 @@ export async function uploadVideoCover(
 
   try {
     // 1. 读取封面文件和计算 MD5
-    console.log(`${logPrefix} 开始处理封面:`, { vid, coverPath })
 
     const coverBuffer = await readFileAsBuffer(coverPath)
     const fileLen = coverBuffer.length
     const checksum = await calculateFileMD5(coverPath)
-
-    console.log(`${logPrefix} 封面信息:`, { fileLen, checksum })
 
     // 2. 初始化封面上传
     const uploadTime = Date.now()

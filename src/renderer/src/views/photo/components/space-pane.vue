@@ -12,7 +12,15 @@
       @enter-friend="enterFriend"
       @exit-friend="emit('exit-friend')"
     />
+    <GroupSpace
+      v-if="groupSection"
+      :section="groupSection"
+      @change-section="groupSection = $event"
+      @return-self="leftRef?.closeGroup()"
+      @enter-friend="enterFriend"
+    />
     <Main
+      v-show="!groupSection"
       v-if="currentModule === 'album'"
       ref="mainRef"
       :album-load-state="albumLoadState"
@@ -20,6 +28,7 @@
       @retry-albums="retryAlbums"
     />
     <PhotoModule
+      v-show="!groupSection"
       v-if="currentModule === 'photo'"
       :photo-type="photoType"
       class="flex-1"
@@ -27,8 +36,13 @@
       @enter-friend="enterFriend"
       @photo-type-change="handlePhotoTypeChanged"
     />
-    <VideoModule v-if="currentModule === 'video'" class="flex-1" />
-    <FeedsModule v-if="currentModule === 'feeds'" class="flex-1" @enter-friend="enterFriend" />
+    <VideoModule v-show="!groupSection" v-if="currentModule === 'video'" class="flex-1" />
+    <FeedsModule
+      v-show="!groupSection"
+      v-if="currentModule === 'feeds'"
+      class="flex-1"
+      @enter-friend="enterFriend"
+    />
 
     <el-dialog
       v-model="albumDialogVisible"
@@ -70,6 +84,7 @@ import { computed, nextTick, provide, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Close } from '@element-plus/icons-vue'
 import AppRefreshButton from '@renderer/components/AppRefreshButton/index.vue'
+import GroupSpace from './group-space.vue'
 import Left from './left.vue'
 import Main from './main.vue'
 import PhotoModule from './photo-module.vue'
@@ -83,6 +98,8 @@ const props = defineProps({
   initialPhotoType: { type: String, default: 'my-photos' }
 })
 const emit = defineEmits(['enter-friend', 'exit-friend'])
+const groupSection = ref('')
+provide('groupSection', groupSection)
 const currentModule = ref(props.initialModule)
 const photoType = ref(props.initialPhotoType)
 const mainRef = ref()

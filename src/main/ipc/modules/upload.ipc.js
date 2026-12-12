@@ -47,12 +47,7 @@ export function createUploadHandlers(service) {
 
     // 获取指定相册的统计信息
     [IPC_UPLOAD.GET_ALBUM_STATS]: async (event, context) => {
-      const albumId = context.payload
-      console.log('[IPC Upload] GET_ALBUM_STATS 接收到请求 - albumId:', albumId)
-      console.log('[IPC Upload] context:', context)
-      const result = uploadService.getAlbumStats(albumId)
-      console.log('[IPC Upload] GET_ALBUM_STATS 返回结果:', result)
-      return result
+      return uploadService.getAlbumStats(context.payload)
     },
 
     // 获取指定相册的未完成任务
@@ -198,7 +193,6 @@ export function createUploadHandlers(service) {
 
       // 处理登录/切换用户
       if (hostUin) {
-        console.log('[IPC Upload] 设置当前用户:', uin)
         await uploadService.setCurrentUser(uin, p_skey, hostUin)
 
         // 启动推送器（如果还没启动）

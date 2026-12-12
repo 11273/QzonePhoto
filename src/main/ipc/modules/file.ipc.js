@@ -18,7 +18,7 @@ export function createFileHandlers() {
         const result = await dialog.showOpenDialog(context.payload)
         return result
       } catch (error) {
-        console.error('打开文件对话框失败:', error)
+        console.error('打开文件对话框失败:', error?.code)
         return { canceled: true, filePaths: [] }
       }
     },
@@ -26,12 +26,10 @@ export function createFileHandlers() {
     [IPC_FILE.GET_FILE_INFO]: async (_, context) => {
       try {
         const { filePath } = context.payload
-        // console.log('[file.ipc] 获取文件信息，路径:', filePath)
         const fileInfo = await getFileInfo(filePath)
-        // console.log('[file.ipc] 文件信息获取成功:', fileInfo)
         return fileInfo
       } catch (error) {
-        console.error('获取文件信息失败:', error)
+        console.error('获取文件信息失败:', error?.code)
         return null
       }
     },
@@ -39,7 +37,6 @@ export function createFileHandlers() {
     [IPC_FILE.GET_IMAGE_PREVIEW]: async (_, context) => {
       try {
         const { filePath } = context.payload
-        // console.log('[file.ipc] 获取图片预览，路径:', filePath)
 
         // 检查文件是否存在
         if (!fs.existsSync(filePath)) {
@@ -85,7 +82,7 @@ export function createFileHandlers() {
           // 暂时返回null，让前端处理
           dimensions = null
         } catch (error) {
-          console.warn('获取图片尺寸失败:', error)
+          console.warn('获取图片尺寸失败:', error?.code)
         }
 
         return {
@@ -93,7 +90,7 @@ export function createFileHandlers() {
           dimensions
         }
       } catch (error) {
-        console.error('获取图片预览失败:', error)
+        console.error('获取图片预览失败:', error?.code)
         return null
       }
     },
@@ -111,7 +108,7 @@ export function createFileHandlers() {
         const dataUrl = `qzone-local://local/${token}`
         return { dataUrl }
       } catch (error) {
-        console.error('获取视频预览失败:', error)
+        console.error('获取视频预览失败:', error?.code)
         return null
       }
     },
@@ -119,7 +116,6 @@ export function createFileHandlers() {
     [IPC_FILE.GET_VIDEO_METADATA]: async (_, context) => {
       try {
         const { filePath } = context.payload
-        console.log('[file.ipc] 获取视频元数据，路径:', filePath)
 
         // 检查文件是否存在
         if (!fs.existsSync(filePath)) {
@@ -136,7 +132,7 @@ export function createFileHandlers() {
 
         return metadata
       } catch (error) {
-        console.error('[file.ipc] 获取视频元数据失败:', error)
+        console.error('[file.ipc] 获取视频元数据失败:', error?.code)
         // 返回默认值而不是 null，避免阻塞流程
         return {
           duration: 0,

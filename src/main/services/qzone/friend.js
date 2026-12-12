@@ -1,3 +1,4 @@
+import { readGroupPage } from '@main/api/qzone/group-space'
 import { getFriendList, getQQFriends, getQQGroups, getQQGroupMembers } from '@main/api'
 
 export class QzoneFriendService {
@@ -10,6 +11,9 @@ export class QzoneFriendService {
   }
   async getQQGroups({ hostUin }, { uin, p_skey }) {
     return await getQQGroups(uin, p_skey, hostUin)
+  }
+  getGroupPage(payload, headers) {
+    return readGroupPage(payload, headers)
   }
   async getQQGroupMembers({ hostUin, groupId }, { uin, p_skey }) {
     return await getQQGroupMembers(uin, p_skey, hostUin, groupId)

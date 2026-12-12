@@ -1531,7 +1531,7 @@ const deleteSelectedFeeds = async () => {
         )
         successCount++
       } catch (error) {
-        console.error(`删除动态失败 (${feed.id}):`, error)
+        console.error(`删除动态失败:`, error?.code)
         failedCount++
       }
 

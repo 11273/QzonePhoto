@@ -30,6 +30,9 @@ const GROUP_SCORE_FIELDS = [
 ]
 export const QQ_GROUP_MEMBER_PAGE_SIZE = 30
 
+export const groupAvatarUrl = (id) =>
+  /^[1-9]\d{4,11}$/.test(id) ? `https://p.qlogo.cn/gh/${id}/${id}/100` : ''
+
 const asObject = (value) => (value && typeof value === 'object' ? value : {})
 const asArray = (value) => (Array.isArray(value) ? value : [])
 const normalizedUin = (value) => {

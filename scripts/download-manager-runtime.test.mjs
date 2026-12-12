@@ -1578,3 +1578,41 @@ test('contact backup deletion waits for remaining writes even when another file 
   assert.equal(service.getTaskFromDB(taskId), null)
   assert.equal(await fs.stat(directory).catch(() => null), null)
 })
+
+test('群相册下载独立分目录，直接使用原图和视频来源，不请求个人空间详情', async (t) => {
+  const service = await createService(t)
+  const source = await startServer(t)
+  let lookups = 0
+  service.getVideoDetailInfo = async () => {
+    lookups++
+    return null
+  }
+  const raw = source.url + '/image-raw.jpg'
+  const video = source.url + '/video.mp4'
+  const { taskIds } = await service.addAlbumTasks(
+    {
+      uin: 'o10001',
+      groupId: '20002',
+      album: { id: 'group-20002-test', name: '旅行' },
+      photos: [
+        { id: 'photo', name: '照片', raw, url: source.url + '/image-large.jpg' },
+        { id: 'video', name: '视频', is_video: true, video_download_url: video }
+      ],
+      batch: { id: 'group-test', autoStart: false }
+    },
+    { p_skey: 'test' }
+  )
+  const [image, clip] = taskIds.map((id) => service.activeTasks.get(id))
+  assert.equal(lookups, 0)
+  assert.equal(clip.url, video)
+  assert.equal(image.url, raw)
+  assert.equal(image.directory, path.join(service.downloadPath, '10001', '群相册', '20002', '旅行'))
+  assert.ok(!image.mediaMetadata)
+  await service.resumeTask(image.id)
+  await waitUntil(
+    () => image.status === 'completed' || image.status === 'error',
+    'group photo download did not settle'
+  )
+  assert.equal(image.status, 'completed', image.error)
+  assert.deepEqual(await fs.readFile(path.join(image.directory, image.filename)), imageSample)
+})

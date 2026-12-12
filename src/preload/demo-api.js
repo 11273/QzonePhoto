@@ -321,6 +321,8 @@ export const createDemoQzoneAPI = (realApi) => ({
   getFriendFeeds: async () => ({ code: 0, hasMore: false, feeds }),
   getAboutMeFeeds: async () => ({ code: 0, hasMore: false, feeds }),
   getLastYearFeeds: async () => ({ code: 0, hasMore: false, feeds }),
+  getShareList: async () => ({ code: 0, html: '<div class="mod_contlist">分享为空哦</div>' }),
+  getShareComments: async () => ({ code: 0, comments: [], total: 0 }),
   getBlogList: async () => ({
     code: 0,
     total: demoBlogs.length,
@@ -369,6 +371,7 @@ export const createDemoQzoneAPI = (realApi) => ({
     items: []
   }),
   getQQGroups: async () => ({ code: 0, data: { groupinfo: [] } }),
+  getGroupPage: async () => ({ code: 0, data: { items: [], hasMore: false, total: 0 } }),
   getQQGroupMembers: async () => ({ code: 0, data: { groupmeminfo: {} } }),
   getVideoList: async () => ({
     code: 0,

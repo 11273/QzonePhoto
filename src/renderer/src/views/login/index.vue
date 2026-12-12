@@ -275,7 +275,7 @@ const getQrcode = async () => {
     checkScanStatus(sessionId)
   } catch (err) {
     if (sessionId !== qrSessionId) return
-    console.error('获取登录二维码失败:', err)
+    console.error('获取登录二维码失败:', err?.code)
     qrcodeInfo.value = {}
     loginError.value = QR_UNAVAILABLE_MESSAGE
     msg.value = ''
@@ -311,7 +311,6 @@ const checkScanStatus = (sessionId = qrSessionId) => {
   })
     .then(async (res) => {
       if (sessionId !== qrSessionId) return
-      // console.log('listenScanResult :>> ', res)
       if (!res || typeof res !== 'object') throw new Error('扫码状态接口没有返回有效数据')
       const { code, data, message } = res
       scanRetryDelay = 1500
@@ -330,7 +329,7 @@ const checkScanStatus = (sessionId = qrSessionId) => {
           await userStore.login(data)
           await router.replace('/')
         } catch (error) {
-          console.error('扫码登录失败:', error)
+          console.error('扫码登录失败:', error?.code)
           isLoggingIn.value = false
           loading.value = false
           loginMessage.value = '正在登录中...'
@@ -379,7 +378,7 @@ const checkScanStatus = (sessionId = qrSessionId) => {
     })
     .catch((err) => {
       if (sessionId !== qrSessionId) return
-      console.error('检查扫码状态失败:', err)
+      console.error('检查扫码状态失败:', err?.code)
       loginError.value = '网络连接不稳定，正在等待恢复；也可以手动刷新二维码。'
       scanRetryDelay = Math.min(scanRetryDelay * 2, 10000)
     })
@@ -402,13 +401,12 @@ const getLocalAccounts = async () => {
   localAccountsLoading.value = true
   try {
     const accounts = await window.QzoneAPI.getLocalUnis()
-    console.debug('getLocalAccounts :>> ', accounts)
     // 代理、网络或本机 QQ 未启动时，保留已展示的账号；空数组才代表本机确实没有账号。
     if (Array.isArray(accounts)) {
       mergeLocalAccounts(accounts)
     }
   } catch (err) {
-    console.error('获取本地账号失败:', err)
+    console.error('获取本地账号失败:', err?.code)
   } finally {
     localAccountsLoading.value = false
   }
@@ -421,7 +419,6 @@ const startLocalAccountsPolling = () => {
     clearInterval(localAccountsTimer)
   }
 
-  // 账号切换无需秒级探测；降低对本机 QQ 服务与抓包工具的干扰。
   localAccountsTimer = setInterval(() => {
     getLocalAccounts()
   }, 30000)
@@ -453,13 +450,11 @@ const loginWithLocalAccount = async (user) => {
     clearTimers()
 
     const data = await window.QzoneAPI.getLocalLoginJump(toRaw(user))
-    console.log('[loginWithLocalAccount] :>> ', data)
-    // 假设 userStore.login 支持传入本地账号数据
     await userStore.login(data.url)
     loginMessage.value = '登录成功，正在进入空间...'
     await router.replace('/')
   } catch (err) {
-    console.error('本地账号登录失败:', err)
+    console.error('本地账号登录失败:', err?.code)
     msg.value = '登录失败，请重试'
     loginError.value = '本机账号登录失败，请重试或改用二维码登录。'
     loginMessage.value = '正在登录中...'

@@ -42,24 +42,12 @@ request.interceptors.response.use(
   },
   (error) => {
     if (error.response) {
-      const { config, status, data, headers } = error.response
-      if (status >= 300 && status < 400) {
-        console.log(
-          `Redirect: [${config.method.toUpperCase()}] ${config.url} - ${status} -> ${headers.location}`
-        )
-        return Promise.resolve(error.response)
-      } else {
-        console.log(
-          `Response error: [${config.method.toUpperCase()}] ${config.url} - ${status}`,
-          data
-        )
-        return Promise.reject(error.response)
-      }
-    } else if (error.request) {
-      console.log('No response received:', error.message)
-    } else {
-      console.log('Request setup error:', error.message)
+      const { status } = error.response
+      if (status >= 300 && status < 400) return Promise.resolve(error.response)
+      console.warn('[网络] 请求失败', status)
+      return Promise.reject(error.response)
     }
+    console.warn('[网络] 请求未完成', error.code)
     return Promise.reject(error)
   }
 )

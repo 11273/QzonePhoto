@@ -1,9 +1,9 @@
 <template>
-  <div class="friend-drawer" :class="{ expanded: isExpanded }">
+  <div class="friend-drawer" :class="{ expanded: isExpanded, 'in-group': !!groupSection }">
     <!-- 遮罩（展开时点击关闭） -->
     <transition name="overlay-fade">
       <button
-        v-if="isExpanded"
+        v-if="isExpanded && !groupSection"
         class="drawer-overlay"
         type="button"
         aria-label="关闭好友面板"
@@ -12,17 +12,17 @@
     </transition>
 
     <!-- 触发按钮 -->
-    <div class="drawer-trigger" :class="{ compact: activeFriend }">
-      <div class="drawer-back-slot" :class="{ visible: activeFriend }">
+    <div class="drawer-trigger" :class="{ compact: showBack }">
+      <div class="drawer-back-slot" :class="{ visible: showBack }">
         <button
           class="drawer-back-btn"
           type="button"
-          title="返回我的空间"
-          aria-label="直接返回我的空间"
-          :aria-hidden="!activeFriend"
-          :tabindex="activeFriend ? 0 : -1"
-          :disabled="!activeFriend"
-          @click.stop="emit('exit-friend')"
+          :title="groupSection ? '返回' : '返回我的空间'"
+          :aria-label="groupSection ? '退出群浏览' : '直接返回我的空间'"
+          :aria-hidden="!showBack"
+          :tabindex="showBack ? 0 : -1"
+          :disabled="!showBack"
+          @click.stop="groupSection ? closeDrawer() : emit('exit-friend')"
         >
           <el-icon><ArrowLeft /></el-icon>
         </button>
@@ -80,7 +80,7 @@
     </div>
 
     <!-- 展开面板 — 绝对定位向上展开，不影响布局 -->
-    <transition name="panel-slide">
+    <transition name="panel-slide" :css="!groupSection">
       <div
         v-show="isExpanded"
         id="friend-drawer-panel"
@@ -89,15 +89,31 @@
         :aria-label="drawerPanelLabel"
       >
         <div class="contact-panel-heading">
-          <span class="contact-panel-icon">
+          <span v-if="!groupSection" class="contact-panel-icon">
             <Users v-if="friendStore.currentScope === CONTACT_SCOPE.FRIENDS" :size="15" />
             <UsersRound v-else-if="friendStore.currentScope === CONTACT_SCOPE.GROUPS" :size="15" />
             <HeartHandshake v-else :size="15" />
           </span>
           <div class="contact-panel-heading-text">
             <strong>{{ contactScopeTitle }}</strong>
-            <span :title="contactScopeSummary">{{ contactScopeSummary }}</span>
+            <span
+              v-if="groupSection && friendStore.groupsLoaded"
+              :title="contactScopeSummary"
+              :aria-label="contactScopeSummary"
+              >{{ matchingGroups.length }}</span
+            >
+            <span v-else-if="!groupSection">{{ contactScopeSummary }}</span>
           </div>
+          <button
+            v-if="groupSection && friendStore.selectedQQGroup"
+            class="locate-group"
+            type="button"
+            title="定位当前群"
+            aria-label="定位当前群"
+            @click="locateGroup"
+          >
+            <LocateFixed :size="15" aria-hidden="true" />
+          </button>
           <el-dropdown
             class="contact-backup-dropdown"
             placement="bottom-end"
@@ -114,7 +130,7 @@
               :title="`${backupMenuTitle}，不包含照片、视频或相册`"
             >
               <el-icon v-if="backupBusy" class="is-loading"><Loading /></el-icon>
-              <DatabaseBackup v-else :size="14" />
+              <DatabaseBackup v-else-if="!groupSection" :size="14" />
               <span>{{ backupBusy ? '正在备份' : '备份名单' }}</span>
               <ChevronDown v-if="!backupBusy" :size="12" class="backup-chevron" />
             </button>
@@ -264,53 +280,30 @@
           </button>
         </div>
 
-        <div v-if="friendStore.currentScope === CONTACT_SCOPE.GROUPS" class="drawer-group-select">
-          <el-select
-            :model-value="friendStore.selectedQQGroup?.id || ''"
+        <div v-if="groupSection" class="drawer-search">
+          <el-input
+            v-model="groupQuery"
+            placeholder="搜索群名称或群号…"
+            aria-label="搜索群名称或群号"
+            :prefix-icon="Search"
             size="small"
-            placement="bottom-start"
-            popper-class="friend-group-popper"
-            placeholder="选择要查看的群"
-            loading-text="正在加载群列表"
-            :class="{ 'is-loading': friendStore.groupLoading }"
-            :loading="friendStore.groupLoading"
-            :disabled="friendStore.groupLoading"
-            :suffix-icon="friendStore.groupLoading ? Loading : ArrowDown"
-            filterable
-            @change="friendStore.selectQQGroupById"
-          >
-            <el-option
-              v-for="group in friendStore.qqGroups"
-              :key="group.id"
-              :value="group.id"
-              :label="groupOptionLabel(group)"
-            >
-              <span class="group-option-label" :title="groupOptionLabel(group)">
-                {{ groupOptionLabel(group) }}
-              </span>
-            </el-option>
-          </el-select>
+            clearable
+            @keydown.enter="selectFirstMatch"
+            @keydown.esc="groupQuery = ''"
+            @keydown.down.prevent="directory?.querySelector('button')?.focus()"
+          />
         </div>
-
-        <!-- 好友搜索；群成员仅在选定群后显示本地筛选。亲密度不提供搜索入口。 -->
-        <div
-          v-if="
-            friendStore.currentScope === CONTACT_SCOPE.FRIENDS ||
-            (friendStore.currentScope === CONTACT_SCOPE.GROUPS && friendStore.selectedQQGroup)
-          "
-          class="drawer-search"
-        >
+        <div v-if="friendStore.currentScope === CONTACT_SCOPE.FRIENDS" class="drawer-search">
           <el-input
             v-model="friendStore.searchQuery"
-            :placeholder="searchPlaceholder"
-            :aria-label="searchAriaLabel"
+            placeholder="搜索好友…"
+            aria-label="搜索好友昵称、备注或 QQ 号"
             :prefix-icon="Search"
             size="small"
             clearable
             @input="handleContactSearchInput"
           />
           <button
-            v-if="friendStore.currentScope === CONTACT_SCOPE.FRIENDS"
             type="button"
             class="contact-inline-action find-space"
             aria-label="按 QQ 号查找并进入空间"
@@ -404,96 +397,40 @@
           </template>
         </div>
 
-        <template v-else>
-          <div
-            ref="contactListRef"
-            class="drawer-list group-list"
-            @scroll.passive="handleContactListScroll"
-          >
-            <div v-if="friendStore.groupError" class="drawer-error" role="alert">
-              <span>{{ friendStore.groupError }}</span>
-              <button type="button" @click="friendStore.retryQQGroups()">重试</button>
-            </div>
-
-            <template v-if="friendStore.selectedQQGroup">
-              <div
-                v-if="friendStore.groupMembersLoading"
-                class="drawer-loading group-members-loading"
-                role="status"
-                aria-live="polite"
-              >
-                <el-icon class="is-loading"><Loading /></el-icon>
-                <span>正在加载「{{ friendStore.selectedQQGroup.name }}」的成员...</span>
-              </div>
-              <template v-else>
-                <button
-                  v-for="member in friendStore.visibleQQGroupMembers"
-                  :key="member.uin"
-                  class="drawer-friend-item"
-                  :class="{ active: activeFriend?.uin === member.uin }"
-                  type="button"
-                  :aria-current="activeFriend?.uin === member.uin ? 'true' : undefined"
-                  :title="`${primaryName(member) || `QQ ${member.uin}`} — 进入空间`"
-                  @click="handleGroupMemberEnter(member)"
-                  @keydown.enter.prevent="handleGroupMemberEnter(member)"
-                  @keydown.space.prevent="handleGroupMemberEnter(member)"
-                  @contextmenu.prevent="copyToClipboard(member.uin, 'QQ 号')"
-                >
-                  <el-avatar :size="30" :src="avatarUrl(member)">
-                    {{ stripEmoji(primaryName(member))?.[0] || '?' }}
-                  </el-avatar>
-                  <div class="friend-detail">
-                    <div class="friend-name">
-                      {{ primaryName(member) || `QQ ${member.uin}` }}
-                    </div>
-                    <div v-if="secondaryName(member)" class="friend-sub">
-                      {{ secondaryName(member) }}
-                    </div>
-                  </div>
-                  <ChevronRight :size="13" class="qq-group-chevron" />
-                </button>
-                <div
-                  v-if="!friendStore.groupError && friendStore.filteredQQGroupMembers.length === 0"
-                  class="drawer-empty"
-                  role="status"
-                >
-                  这个群当前没有返回可见成员
-                </div>
-                <button
-                  v-if="friendStore.hasMoreQQGroupMembers"
-                  class="group-load-more"
-                  type="button"
-                  @click="friendStore.loadMoreQQGroupMembers()"
-                >
-                  继续加载
-                  <span>{{ groupMemberProgress }}</span>
-                </button>
-              </template>
-            </template>
-            <div
-              v-else-if="
-                !friendStore.groupLoading &&
-                !friendStore.groupError &&
-                friendStore.qqGroups.length === 0
-              "
-              class="drawer-empty"
-              role="status"
-            >
-              QQ 空间当前没有返回可查看的群
-            </div>
-            <div
-              v-else-if="!friendStore.groupLoading && !friendStore.groupError"
-              class="group-pick-empty"
-              role="status"
-            >
-              <span class="group-pick-icon" aria-hidden="true">
-                <UsersRound :size="22" />
-              </span>
-              <strong>选择要查看的群</strong>
-              <span>选择后加载该群的可见成员</span>
-            </div>
+        <div v-else-if="groupSection" ref="directory" class="drawer-list group-directory">
+          <div v-if="friendStore.groupLoading" role="status" class="drawer-loading">
+            正在加载群列表…
           </div>
-        </template>
+          <div
+            v-else-if="friendStore.groupError && !friendStore.groupsLoaded"
+            class="drawer-error"
+            role="alert"
+          >
+            <span>{{ friendStore.groupError }}</span>
+            <button type="button" @click="friendStore.fetchQQGroups({ force: true })">重试</button>
+          </div>
+          <div v-else-if="!matchingGroups.length" role="status" class="drawer-empty">
+            {{ groupQuery ? '没有匹配的群' : recentOnly ? '还没有查看过群' : '暂无可见的群' }}
+          </div>
+          <button
+            v-for="group in matchingGroups"
+            :key="group.id"
+            type="button"
+            class="drawer-friend-item"
+            :class="{ active: group.id === friendStore.selectedQQGroup?.id }"
+            :aria-pressed="group.id === friendStore.selectedQQGroup?.id"
+            :title="group.name + ' · ' + group.id"
+            @click="selectGroup(group)"
+            @keydown.up.prevent="$event.currentTarget.previousElementSibling?.focus()"
+            @keydown.down.prevent="$event.currentTarget.nextElementSibling?.focus()"
+          >
+            <GroupIdentity group :uin="group.id" :name="group.name" :size="32" />
+            <span class="friend-detail">
+              <span class="friend-name">{{ group.name }}</span>
+              <span class="friend-sub">{{ group.id }}</span>
+            </span>
+          </button>
+        </div>
       </div>
     </transition>
 
@@ -503,16 +440,17 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue'
+import GroupIdentity from './group-identity.vue'
+import { ref, computed, inject, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import { ArrowDown, ArrowLeft, Search, Loading } from '@element-plus/icons-vue'
+import { ArrowLeft, Search, Loading } from '@element-plus/icons-vue'
 import {
   ChevronDown,
-  ChevronRight,
   DatabaseBackup,
   Download,
   FileDown,
   HeartHandshake,
+  LocateFixed,
   UserRoundSearch,
   Users,
   UsersRound
@@ -532,7 +470,7 @@ import {
 } from '@renderer/utils/downloadBatch'
 import EnterByUinDialog from './enter-by-uin-dialog.vue'
 
-defineProps({
+const props = defineProps({
   activeFriend: { type: Object, default: null }
 })
 
@@ -541,7 +479,66 @@ const friendStore = useFriendStore()
 const userStore = useUserStore()
 const downloadStore = useDownloadStore()
 
-const isExpanded = ref(false)
+const groupSection = inject('groupSection', ref(''))
+const showBack = computed(() => !!groupSection.value || !!props.activeFriend)
+const groupQuery = ref('')
+const directory = ref(null)
+let lastSection = groupSection.value || 'albums'
+watch(
+  () => friendStore.selectedQQGroup?.id,
+  (id) => {
+    if (!id) lastSection = 'albums'
+  }
+)
+const matchingGroups = computed(() => {
+  const q = groupQuery.value.trim().toLowerCase()
+  const matches = (g) => !q || g.name.toLowerCase().includes(q) || g.id.includes(q)
+  return friendStore.qqGroups.filter(matches)
+})
+const selectGroup = async (group) => {
+  if (groupQuery.value.trim()) {
+    groupQuery.value = ''
+  }
+  await friendStore.selectQQGroup(group, { members: false })
+  await nextTick()
+  const active = directory.value?.querySelector('.active')
+  if (
+    active &&
+    (active.offsetTop < directory.value.scrollTop ||
+      active.offsetTop + active.offsetHeight >
+        directory.value.scrollTop + directory.value.clientHeight)
+  )
+    active.scrollIntoView({ block: 'center' })
+}
+const locateGroup = async () => {
+  groupQuery.value = ''
+  await nextTick()
+  const active = directory.value?.querySelector('.active')
+  active?.scrollIntoView({ block: 'center' })
+  active?.focus({ preventScroll: true })
+}
+const selectFirstMatch = (event) => {
+  if (event.isComposing || !groupQuery.value.trim() || !matchingGroups.value.length) return
+  event.preventDefault()
+  selectGroup(matchingGroups.value[0])
+}
+watch(
+  [directory, groupQuery],
+  ([list, query]) => {
+    if (!list) return
+    list.scrollTop = 0
+    if (!query) list.querySelector('.active')?.scrollIntoView({ block: 'center' })
+  },
+  { flush: 'post' }
+)
+watch(groupSection, (section) => {
+  if (section) lastSection = section
+  else groupQuery.value = ''
+})
+watch([groupSection, () => friendStore.qqGroups], ([section, groups]) => {
+  if (section && groups.length && !friendStore.selectedQQGroup) selectGroup(groups[0])
+})
+const isExpanded = ref(!!groupSection.value)
 const enterByUinVisible = ref(false)
 const backupStarting = ref(false)
 const contactListRef = ref(null)
@@ -557,21 +554,18 @@ const drawerPanelLabel = computed(() => {
 })
 
 const contactScopeTitle = computed(() => {
-  if (friendStore.currentScope === CONTACT_SCOPE.GROUPS) return '群成员'
+  if (friendStore.currentScope === CONTACT_SCOPE.GROUPS) return '我的群'
   if (friendStore.currentScope === CONTACT_SCOPE.INTIMACY) return '亲密度'
   return '好友列表'
 })
 
 const contactScopeSummary = computed(() => {
   if (friendStore.currentScope === CONTACT_SCOPE.GROUPS) {
-    if (friendStore.groupError) return '群列表暂不可用'
+    if (friendStore.groupError && !friendStore.groupsLoaded) return '群列表暂不可用'
     if (friendStore.groupLoading || !friendStore.groupsLoaded) return '正在获取群列表'
-    if (friendStore.selectedQQGroup && friendStore.groupMembersLoading) {
-      return `${friendStore.qqGroups.length} 个群 · 正在获取成员`
-    }
-    return friendStore.selectedQQGroup
-      ? `${friendStore.qqGroups.length} 个群 · ${friendStore.groupMembers.length} 位可见成员`
-      : `${friendStore.qqGroups.length} 个群`
+    return groupQuery.value.trim()
+      ? matchingGroups.value.length + ' / ' + friendStore.qqGroups.length + ' 个群'
+      : friendStore.qqGroups.length + ' 个群'
   }
   if (friendStore.currentScope === CONTACT_SCOPE.INTIMACY) {
     const isCare = friendStore.currentTab === FRIEND_TAB.CARE
@@ -654,21 +648,6 @@ const contactBackupOptions = computed(() => {
     allContacts
   ]
 })
-const searchPlaceholder = computed(() =>
-  friendStore.currentScope === CONTACT_SCOPE.GROUPS ? '群成员昵称或 QQ 号' : '搜索好友'
-)
-const searchAriaLabel = computed(() =>
-  friendStore.currentScope === CONTACT_SCOPE.GROUPS
-    ? '筛选当前群成员的昵称或 QQ 号'
-    : '搜索好友昵称、备注或 QQ 号'
-)
-const groupMemberProgress = computed(
-  () => friendStore.visibleQQGroupMembers.length + '/' + friendStore.filteredQQGroupMembers.length
-)
-
-const groupOptionLabel = (group) =>
-  Number.isFinite(group.memberCount) ? group.name + ' (' + group.memberCount + ')' : group.name
-
 const friendGroupOptionLabel = (group) =>
   group.gpid === friendStore.ALL_GROUP_ID
     ? friendStore.loading || !friendStore.qqLoaded
@@ -767,7 +746,7 @@ const handleBatchDownload = async () => {
         batchProgress.value.addedAlbums += counts.added
         batchProgress.value.skippedAlbums += counts.skipped
       } catch (err) {
-        console.error('[FriendDrawer] 批量下载好友失败', friend.uin, err)
+        console.error('[FriendDrawer] 批量下载好友失败', err?.code)
         batchProgress.value.failedFriends += 1
       }
       if (!batchCancelled.value) await new Promise((r) => setTimeout(r, 200))
@@ -862,7 +841,7 @@ const fetchAllAlbumsForFriend = async (friendUin) => {
       pageStart = nextPageStart
       await new Promise((r) => setTimeout(r, 80))
     } catch (err) {
-      console.error('[FriendDrawer] 拉取好友相册列表失败', friendUin, err)
+      console.error('[FriendDrawer] 拉取好友相册列表失败', err?.code)
       break
     }
   }
@@ -945,7 +924,7 @@ const downloadFriendAllAlbums = async (friend, downloadBatch = null) => {
         pageStart = nextPageStart
         await new Promise((r) => setTimeout(r, 100))
       } catch (err) {
-        console.error('[FriendDrawer] 拉取相册照片失败', album.id, err)
+        console.error('[FriendDrawer] 拉取相册照片失败', err?.code)
         break
       }
     }
@@ -971,10 +950,6 @@ const avatarUrl = (friend) => (friend.img || '').replace(/\/30(\?|$)/, '/100$1')
 const handleContactListScroll = (event) => {
   const target = event.currentTarget
   rememberContactListPosition(target.scrollTop)
-  if (friendStore.currentScope !== CONTACT_SCOPE.GROUPS) return
-  if (target.scrollTop + target.clientHeight >= target.scrollHeight - 72) {
-    friendStore.loadMoreQQGroupMembers()
-  }
 }
 
 const rememberContactListPosition = (scrollTop = contactListRef.value?.scrollTop) => {
@@ -1010,6 +985,7 @@ const resetContactListPosition = async (scope = friendStore.currentScope) => {
 const closeDrawer = () => {
   rememberContactListPosition()
   isExpanded.value = false
+  groupSection.value = ''
   nextTick(() => {
     const triggerMap = {
       [CONTACT_SCOPE.FRIENDS]: friendsTriggerRef.value,
@@ -1022,6 +998,12 @@ const closeDrawer = () => {
 
 const handleDrawerEscape = (event) => {
   if (event.key !== 'Escape' || !isExpanded.value || enterByUinVisible.value) return
+  if (
+    groupSection.value ||
+    !groupsTriggerRef.value?.getClientRects().length ||
+    document.querySelector('.media-preview-mask')
+  )
+    return
   const nestedPopups = document.querySelectorAll('.friend-group-popper, .contact-backup-popper')
   const hasVisibleNestedPopup = Array.from(nestedPopups).some((popup) => {
     const style = window.getComputedStyle(popup)
@@ -1041,7 +1023,6 @@ const handleDrawerEscape = (event) => {
 const handleContactSearchInput = (value) => {
   const scope = friendStore.currentScope
   friendStore.setScopeSearchQuery(scope, value)
-  if (scope === CONTACT_SCOPE.GROUPS) friendStore.resetQQGroupMemberPagination()
   resetContactListPosition(scope)
 }
 
@@ -1059,6 +1040,7 @@ const toggleDrawer = async (scope = friendStore.currentScope) => {
 
   if (isExpanded.value) rememberContactListPosition()
   isExpanded.value = true
+  groupSection.value = scope === CONTACT_SCOPE.GROUPS ? lastSection : ''
   await friendStore.switchScope(scope)
   await restoreContactListPosition(scope)
   if (scope === CONTACT_SCOPE.FRIENDS && !friendStore.qqLoaded) {
@@ -1102,17 +1084,6 @@ const handleEnter = (friend) => {
   isExpanded.value = false
 }
 
-const handleGroupMemberEnter = (member) => {
-  handleEnter({
-    ...member,
-    name: member.name || member.remark || `QQ ${member.uin}`,
-    // 群积分不是好友亲密度。进入空间后再由个人资料接口补充，缺失时显示“--”。
-    score: null,
-    source: 'qq-group',
-    groupName: friendStore.selectedQQGroup?.name || ''
-  })
-}
-
 const handleContactBackup = async (scope = 'all') => {
   if (backupBusy.value) return
   backupStarting.value = true
@@ -1138,7 +1109,7 @@ const handleContactBackup = async (scope = 'all') => {
   }
 }
 
-defineExpose({ toggleDrawer })
+defineExpose({ toggleDrawer, closeDrawer })
 </script>
 
 <style scoped>
@@ -1146,6 +1117,24 @@ defineExpose({ toggleDrawer })
 .friend-drawer {
   position: relative;
   flex-shrink: 0;
+}
+
+/* 浏览群内容时，群目录占用侧栏剩余空间，与右侧列表独立滚动。 */
+.friend-drawer.in-group {
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column-reverse;
+}
+.in-group .drawer-panel {
+  position: relative;
+  bottom: auto;
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 /* ===== 遮罩 ===== */
@@ -1212,12 +1201,15 @@ defineExpose({ toggleDrawer })
   align-items: center;
   justify-content: center;
   padding: 0;
-  border: 1px solid var(--theme-border-strong);
+  border: 1px solid var(--theme-border-subtle);
   border-radius: var(--theme-radius-lg);
   background: var(--theme-surface-soft);
   color: var(--theme-text-secondary);
   cursor: pointer;
-  transition: var(--ds-transition-all);
+  transition:
+    color var(--ds-dur-fast) var(--ds-ease-soft),
+    background-color var(--ds-dur-fast) var(--ds-ease-soft),
+    border-color var(--ds-dur-fast) var(--ds-ease-soft);
 }
 
 .drawer-back-btn:disabled {
@@ -1226,9 +1218,11 @@ defineExpose({ toggleDrawer })
 
 .drawer-back-btn:hover {
   color: var(--theme-brand-accent);
-  border-color: var(--theme-brand-border);
-  background: var(--theme-brand-soft);
-  box-shadow: 0 0 0 3px var(--theme-focus-ring);
+  border-color: var(--theme-border-strong);
+  background: var(--theme-surface-hover);
+}
+.drawer-back-slot .drawer-back-btn:focus-visible {
+  outline-offset: -2px;
 }
 
 .drawer-back-btn .el-icon {
@@ -1390,7 +1384,6 @@ defineExpose({ toggleDrawer })
 .trigger-bar:focus-visible,
 .contact-backup-btn:focus-visible,
 .contact-inline-action:focus-visible,
-.group-load-more:focus-visible,
 .batch-cancel-btn:focus-visible,
 .drawer-back-btn:focus-visible,
 .drawer-friend-item:focus-visible {
@@ -1421,6 +1414,90 @@ defineExpose({ toggleDrawer })
   font-weight: 600;
 }
 
+.in-group .contact-panel-heading {
+  margin: 0;
+  gap: 6px;
+  padding: 0 10px 0 14px;
+  height: 64px;
+  flex: none;
+  background: var(--theme-surface-soft);
+  border-bottom: 1px solid var(--theme-border-subtle);
+}
+.in-group .contact-panel-heading-text {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+.in-group .contact-panel-heading-text strong {
+  font-size: 14px;
+  flex-shrink: 0;
+}
+.in-group .contact-panel-heading-text span {
+  margin: 0;
+  padding: 2px 6px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--theme-text-secondary);
+  background: var(--theme-surface-hover);
+  border-radius: 6px;
+}
+.in-group .contact-backup-btn {
+  min-width: 0;
+  gap: 4px;
+  padding-inline: 7px;
+  font-size: 12px;
+  background: var(--theme-surface-soft);
+  border-color: var(--theme-border-subtle);
+}
+.in-group .drawer-search {
+  margin: 0;
+  padding: 6px 10px;
+}
+.in-group .drawer-panel {
+  height: auto;
+  background: var(--theme-canvas);
+  backdrop-filter: none;
+}
+.group-directory .drawer-friend-item {
+  height: 52px;
+  padding-inline: 10px;
+}
+.group-directory .friend-sub {
+  display: block;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.group-directory .active .friend-name {
+  color: var(--theme-brand-accent);
+  font-weight: 600;
+}
+.locate-group {
+  flex: none;
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  background: var(--theme-surface-soft);
+  border: 1px solid var(--theme-border-subtle);
+  border-radius: 7px;
+  color: var(--theme-text-secondary);
+  cursor: pointer;
+}
+.locate-group:focus-visible {
+  outline: 2px solid var(--theme-focus);
+}
+.locate-group:hover {
+  background: var(--theme-brand-soft);
+  color: var(--theme-brand-accent);
+}
+.group-directory .friend-name {
+  display: block;
+}
+.group-directory svg {
+  flex-shrink: 0;
+}
 /* ===== 分组选择器 ===== */
 .drawer-group-select {
   display: flex;
@@ -1716,56 +1793,6 @@ defineExpose({ toggleDrawer })
   font-size: 12px;
 }
 
-.group-members-loading {
-  min-height: 128px;
-  padding-inline: 14px;
-  text-align: center;
-}
-
-.group-pick-empty {
-  display: flex;
-  min-height: 176px;
-  padding: 24px 20px;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  color: var(--theme-text-muted);
-  text-align: center;
-}
-
-.group-pick-empty strong {
-  color: var(--theme-text-primary);
-  font-size: 13px;
-  font-weight: 650;
-}
-
-.group-pick-empty > span:last-child {
-  max-width: 260px;
-  font-size: 11px;
-  line-height: 1.55;
-}
-
-.group-pick-icon {
-  display: inline-flex;
-  width: 42px;
-  height: 42px;
-  margin-bottom: 2px;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--theme-material-border);
-  border-radius: 14px;
-  color: var(--theme-brand-accent);
-  background:
-    linear-gradient(145deg, var(--theme-material-highlight), transparent 55%),
-    var(--theme-material-thin);
-  box-shadow:
-    inset 0 1px var(--theme-material-highlight),
-    var(--theme-shadow-sm);
-  -webkit-backdrop-filter: blur(var(--theme-material-blur));
-  backdrop-filter: blur(var(--theme-material-blur));
-}
-
 .drawer-loading .el-icon {
   color: var(--theme-brand-accent);
 }
@@ -2024,44 +2051,6 @@ defineExpose({ toggleDrawer })
   cursor: progress;
 }
 
-.qq-group-chevron {
-  flex-shrink: 0;
-  color: var(--theme-border-strong);
-}
-
-.drawer-friend-item:hover .qq-group-chevron {
-  color: var(--theme-brand-accent);
-}
-
-.group-load-more {
-  width: calc(100% - 8px);
-  min-height: 34px;
-  margin: 6px 4px 2px;
-  border: 1px solid var(--theme-info-border);
-  border-radius: 7px;
-  color: var(--theme-info-text);
-  background: var(--theme-info-soft);
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
-  transition:
-    color var(--ds-dur-fast) var(--ds-ease-soft),
-    background-color var(--ds-dur-fast) var(--ds-ease-soft),
-    border-color var(--ds-dur-fast) var(--ds-ease-soft);
-}
-
-.group-load-more span {
-  margin-left: 5px;
-  color: var(--theme-text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.group-load-more:hover {
-  border-color: var(--theme-info);
-  color: var(--theme-text-primary);
-  background: color-mix(in srgb, var(--theme-info-soft) 80%, var(--theme-info) 20%);
-}
-
 .drawer-error {
   display: flex;
   align-items: center;
@@ -2097,7 +2086,6 @@ defineExpose({ toggleDrawer })
   .drawer-panel,
   .sub-tab,
   .drawer-friend-item,
-  .group-load-more,
   .score-heart,
   .score-value {
     animation: none !important;
@@ -2130,14 +2118,6 @@ defineExpose({ toggleDrawer })
   height: 28px;
   line-height: 28px;
   padding: 0 12px;
-}
-
-.friend-group-popper .group-option-label {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .friend-group-popper .el-select-dropdown__item.is-hovering {

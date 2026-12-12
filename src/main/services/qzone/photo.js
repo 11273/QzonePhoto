@@ -20,6 +20,8 @@ import {
   feeds2_html_today_lastyear,
   get_fav_list,
   get_msgb,
+  get_share_list,
+  get_share_comments,
   get_blog_list,
   get_blog_detail,
   get_blog_comments
@@ -238,6 +240,14 @@ export class QzonePhotoService {
   // 「留言板」列表
   async getMessageBoard({ hostUin, start, num }, { uin, p_skey }) {
     return await get_msgb(uin, p_skey, hostUin, { start, num })
+  }
+
+  async getShareList(payload, { uin, p_skey }) {
+    return get_share_list(uin, p_skey, payload)
+  }
+
+  async getShareComments(payload, { uin, p_skey }) {
+    return get_share_comments(uin, p_skey, payload)
   }
 
   async getBlogList({ hostUin, pos, num }, { uin, p_skey }) {

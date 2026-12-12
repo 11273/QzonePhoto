@@ -622,7 +622,9 @@
                       ? '加载评论…'
                       : commentsByTid[commentKey(feed)]?.open
                         ? commentsByTid[commentKey(feed)]?.expanded
-                          ? '收起评论'
+                          ? feed.isShare && !visibleComments(feed).length
+                            ? '暂无评论'
+                            : '收起评论'
                           : '继续加载评论'
                         : `查看全部评论${feed.cmtCount ? `（${feed.cmtCount}）` : ''}`
                   }}
@@ -694,6 +696,7 @@
 import { resolveVideoDownloadSource } from '@shared/video-download-source.mjs'
 import { ref, reactive, computed, inject, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { parseSharePage } from '@renderer/utils/spaceShares'
 import { Loading, Hide, Picture, VideoPlay } from '@element-plus/icons-vue'
 import LoadingState from '@renderer/components/LoadingState/index.vue'
 import EmptyState from '@renderer/components/EmptyState/index.vue'
@@ -719,6 +722,7 @@ import {
   History,
   Clock3,
   Bookmark,
+  Share2,
   Home,
   MessagesSquare,
   Newspaper,
@@ -978,6 +982,17 @@ const createSources = ({
           },
           { skipAuthCheck: true }
         )
+    },
+    {
+      key: 'share',
+      label: '我的分享',
+      icon: Share2,
+      countKey: null,
+      emptyTitle: '还没有分享',
+      emptyDesc: '你在 QQ 空间分享的网页、日志和其他内容会显示在这里',
+      initialPager: () => ({ page: 1 }),
+      load: async ({ page = 1 }) =>
+        parseSharePage(await read('getShareList', { page }), page, hostUin, avatarUrl)
     },
     {
       key: 'blog',
@@ -3127,18 +3142,42 @@ const visibleComments = (feed) => {
 }
 
 const canExpandMore = (feed) =>
-  feed?.commentsFetchable !== false && canExpandFeedComments(feed, commentsByTid[commentKey(feed)])
+  feed?.commentsFetchable !== false &&
+  (feed.isShare || canExpandFeedComments(feed, commentsByTid[commentKey(feed)]))
 
 const isShuoshuoFeed = (feed) => Number(feed.appid) === 311 && /^[\w-]+$/.test(String(feed.tid))
 const shouldLoadComments = (feed) =>
   feed?.commentsFetchable !== false &&
-  (isShuoshuoFeed(feed) || Number(feed.cmtCount) > 0 || (feed.inlineComments || []).length > 0)
+  (feed.isShare ||
+    isShuoshuoFeed(feed) ||
+    Number(feed.cmtCount) > 0 ||
+    (feed.inlineComments || []).length > 0)
 
 const feedResponseError = (result, fallback) => {
   const error = new Error(result?.message || fallback)
   if (result?.code !== undefined) error.code = result.code
   return error
 }
+
+// 分享列表中的评论数是固定占位值，按需请求独立的评论接口。
+const loadShareComments = (feed, initial, auth, onPage, beforePage = () => {}) =>
+  collectAllComments({
+    initial,
+    onPage,
+    pageSize: 5,
+    requestPage: async (start, num) => {
+      await beforePage()
+      const res = await window.QzoneAPI.getShareComments({ shareId: feed.tid, start, num }, auth)
+      if (Number(res?.code) !== 0 || !Array.isArray(res.comments))
+        throw feedResponseError(res, '分享评论暂不可读取')
+      feed.cmtCount = Math.max(
+        feed.cmtCount || 0,
+        Number(res.total) || 0,
+        start + res.comments.length
+      )
+      return { ...res, comments: normalizeShuoshuoComments(res.comments) }
+    }
+  })
 
 const loadShuoshuoComments = async (feed, initial, authOption, onPage, beforePage = () => {}) => {
   return collectAllComments({
@@ -3249,7 +3288,11 @@ const expandMoreComments = async (feed) => {
           ? { skipAuthCheck: true }
           : undefined
       let result
-      if (isShuoshuoFeed(feed)) {
+      if (feed.isShare) {
+        result = await loadShareComments(feed, comments, authOption, (items) => {
+          if (loadSeq === requestSeq.value) slot.comments = items
+        })
+      } else if (isShuoshuoFeed(feed)) {
         let usedHtmlFallback = false
         try {
           result = await loadShuoshuoComments(feed, comments, authOption, (items) => {
@@ -3594,6 +3637,7 @@ const archiveSpaceContent = async ({ scope, keys, limits = {}, contentOptions })
             if (source.kind === 'messageBoard') return normalizeMessageBoard(raw, meta)
             if (source.kind === 'blog')
               return normalizeBlogRecord(raw, { hostUin, name: ownerName, avatarUrl, formatTime })
+            if (source.key === 'share') return raw
             if (source.key === 'fav') return normalizeFav(raw)
             if (source.kind === 'shuoshuo')
               return normalizeShuoshuo(raw, {
@@ -3742,6 +3786,7 @@ const archiveSpaceContent = async ({ scope, keys, limits = {}, contentOptions })
             background: true
           }
           const postId = feed.archivePostId || feed.tid
+          if (feed.isShare) return loadShareComments(feed, initial, auth, onPage, beforePage)
           if (feed.isBlog) {
             let contentComplete = true
             const result = await collectAllComments({
@@ -4172,6 +4217,10 @@ const loadPage = async ({ reset = false } = {}) => {
         nextOffset: pager.value.pos,
         total: blogTotal.value
       })
+    } else if (source.key === 'share') {
+      appendUniqueFeeds(res.feeds)
+      pager.value = res.pager || pager.value
+      hasMore.value = res.hasMore
     } else if (source.key === 'fav') {
       // 收藏：fav_list 结构不同，单独 normalize
       const favList = res.favList || []
@@ -4527,7 +4576,7 @@ defineExpose({ refresh: handleRefresh })
 .fm-source {
   position: relative;
   display: inline-flex;
-  flex: 1 0 82px;
+  flex: 1 0 78px;
   align-items: center;
   justify-content: center;
   gap: 5px;

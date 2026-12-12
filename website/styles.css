@@ -3190,6 +3190,43 @@ body.has-scrolled .site-header {
   line-height: 1.02;
   letter-spacing: -0.07em;
 }
+.feature-index {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+  margin-top: 20px;
+}
+.feature-index a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: var(--brand-dark);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 6px;
+}
+.feature-index a:hover,
+.feature-index a:focus-visible {
+  text-decoration-color: currentColor;
+}
+@media (max-width: 620px) {
+  .feature-index {
+    display: grid;
+    grid-template-columns: repeat(3, max-content);
+    column-gap: clamp(10px, 4vw, 24px);
+    justify-items: start;
+  }
+}
+@media (max-width: 350px) {
+  .feature-index {
+    grid-template-columns: repeat(2, max-content);
+  }
+}
+.capability-grid article h2:first-child {
+  margin-top: 0;
+}
 .feature-story {
   gap: clamp(100px, 13vw, 172px);
   padding-top: 112px;

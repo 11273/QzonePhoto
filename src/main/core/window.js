@@ -157,7 +157,7 @@ export class WindowManager {
         .fromPartition(QZONE_PARTITION)
         .clearStorageData({ storages: ['cookies'] })
         .catch((error) => {
-          if (is.dev) console.warn('[WindowManager] 清理 QQ 空间 cookie 失败:', error)
+          if (is.dev) console.warn('[WindowManager] 清理 QQ 空间 cookie 失败:', error?.code)
         })
       return
     }
@@ -216,7 +216,7 @@ export class WindowManager {
             })
             .catch((error) => {
               if (is.dev) {
-                console.warn(`[WindowManager] 写入 QQ 空间 cookie ${cookie.name} 失败:`, error)
+                console.warn(`[WindowManager] 写入 QQ 空间 cookie 失败:`, error?.code)
               }
             })
         )
@@ -294,15 +294,11 @@ export class WindowManager {
       }
     }
 
-    // 保留渲染进程关键错误。页面资源均来自本地，不应因为网络或抓包代理而加载失败；
-    // 一旦出现问题，日志会给出真实原因，避免只留下空白窗口。
     win.webContents.on(
       'did-fail-load',
-      (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+      (_event, errorCode, errorDescription, _validatedURL, isMainFrame) => {
         if (!isMainFrame) return
-        logger.error(
-          `[WindowManager] 主界面加载失败 (${errorCode}): ${errorDescription} (${validatedURL || 'unknown'})`
-        )
+        logger.error(`[WindowManager] 主界面加载失败 (${errorCode}): ${errorDescription}`)
         if (errorCode !== -3) {
           void showStartupFailure('主界面组件未能载入，请重新加载。')
         }
@@ -417,7 +413,7 @@ export class WindowManager {
           }
         }
       } catch (e) {
-        console.error('URL 解析失败:', details.url, e)
+        console.warn('URL 解析失败', e?.code)
       }
       details.requestHeaders.Referer = referer
       details.requestHeaders.Origin = origin

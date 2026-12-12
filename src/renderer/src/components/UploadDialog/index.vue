@@ -302,8 +302,7 @@
                     :append-to-body="true"
                     :z-index="9999"
                     preview-teleported
-                    @load="onImageLoad(file)"
-                    @error="(event) => handleImageError(event, file)"
+                    @error="handleImageError(file)"
                   >
                     <template #error>
                       <div class="image-error">
@@ -1059,9 +1058,7 @@ const stopLocalVideoPreview = (event) => {
 }
 
 // 改进的图片加载错误处理
-const handleImageError = (event, file) => {
-  console.warn('缩略图加载失败:', file.name, event.target.src)
-  // 可以设置一个默认图标或隐藏图片
+const handleImageError = (file) => {
   if (file) {
     file.previewError = true
   }
@@ -1072,7 +1069,7 @@ const handleVideoError = async (event, file) => {
   const video = event?.target
   const failedUrl = video?.currentSrc || video?.src || file?.preview
   if (!file?.path || !failedUrl || videoPreviewRetryUrls.get(file) === failedUrl) {
-    console.warn('视频预览加载失败:', file?.name, failedUrl)
+    console.warn('视频预览加载失败')
     if (file) file.previewError = true
     return
   }
@@ -1091,7 +1088,7 @@ const handleVideoError = async (event, file) => {
       video.load()
     }
   } catch (error) {
-    console.warn('刷新视频预览地址失败:', file.name, error)
+    console.warn('刷新视频预览地址失败:', error?.code)
     file.previewError = true
   }
 }
@@ -1275,7 +1272,7 @@ const generatePreviewsForCurrentPage = async () => {
           file.previewError = true
         }
       } catch (error) {
-        console.error('生成图片预览失败:', file.name, error)
+        console.error('生成图片预览失败:', error?.code)
         file.previewLoading = false
         file.previewError = true
       }
@@ -1295,7 +1292,7 @@ const generatePreviewsForCurrentPage = async () => {
           file.previewError = true
         }
       } catch (error) {
-        console.error('生成视频预览失败:', file.name, error)
+        console.error('生成视频预览失败:', error?.code)
         file.previewLoading = false
         file.previewError = true
       }
@@ -1518,11 +1515,6 @@ const selectTargetAlbum = () => {
   albumPickerVisible.value = !albumPickerVisible.value
 }
 
-// 图片加载调试方法
-const onImageLoad = () => {
-  // console.log('图片加载成功:', file.name)
-}
-
 // 重试单个文件上传
 const retryUpload = async (file) => {
   if (!effectiveAlbumId.value) {
@@ -1706,7 +1698,6 @@ const checkAndHandlePendingTasks = async () => {
       localFiles.value.length > 0 &&
       sessionAlbumId.value === effectiveAlbumId.value
     ) {
-      // console.log(`[UploadDialog] 恢复本地会话: ${currentSessionId.value} (相册: ${effectiveAlbumId.value})`)
       sessionMode.value = 'continue'
 
       // 重新加载预览图（关闭时预览图可能丢失）
@@ -1744,7 +1735,6 @@ const checkAndHandlePendingTasks = async () => {
       sessionAlbumId.value = effectiveAlbumId.value // 记录会话关联的相册ID
       uploadLocked.value = false // 重置锁定状态
       localFiles.value = [] // 清空本地文件列表
-      // console.log(`[UploadDialog] 开始新会话: ${currentSessionId.value} (相册: ${effectiveAlbumId.value})`)
     }
   } catch (error) {
     console.error('[UploadDialog] 检查未完成任务失败:', error)
@@ -1793,7 +1783,7 @@ const reloadLocalFilePreviews = async () => {
         }
       }
     } catch (error) {
-      console.error(`[UploadDialog] 重新加载预览失败: ${file.name}`, error)
+      console.error(`[UploadDialog] 重新加载预览失败:`, error?.code)
       if (localFiles.value[i]) {
         localFiles.value[i].previewLoading = false
         localFiles.value[i].previewError = true
@@ -1865,7 +1855,7 @@ const loadPendingTasksToLocal = async (pendingTasks) => {
           }
         }
       } catch (error) {
-        console.error(`[UploadDialog] 加载预览失败: ${file.name}`, error)
+        console.error(`[UploadDialog] 加载预览失败:`, error?.code)
         if (localFiles.value[i]) {
           localFiles.value[i].previewLoading = false
           localFiles.value[i].previewError = true
@@ -1977,14 +1967,13 @@ const loadAlbumFailedTasks = async () => {
               if (previewResponse?.dataUrl) {
                 failedFile.preview = previewResponse.dataUrl
                 failedFile.previewLoading = false
-                // console.log('失败任务预览生成成功:', task.filename)
               } else {
-                console.warn('失败任务预览生成失败，无dataUrl:', task.filename)
+                console.warn('失败任务预览生成失败，无dataUrl')
                 failedFile.previewLoading = false
                 failedFile.previewError = true
               }
             } catch (error) {
-              console.warn('生成失败任务预览失败:', task.filename, error)
+              console.warn('生成失败任务预览失败:', error?.code)
               // 如果预览生成失败，标记预览错误避免显示调试信息
               failedFile.previewLoading = false
               failedFile.previewError = true
@@ -2000,12 +1989,12 @@ const loadAlbumFailedTasks = async () => {
                 failedFile.preview = previewResponse.dataUrl
                 failedFile.previewLoading = false
               } else {
-                console.warn('失败任务视频预览生成失败，无dataUrl:', task.filename)
+                console.warn('失败任务视频预览生成失败，无dataUrl')
                 failedFile.previewLoading = false
                 failedFile.previewError = true
               }
             } catch (error) {
-              console.warn('生成失败任务视频预览失败:', task.filename, error)
+              console.warn('生成失败任务视频预览失败:', error?.code)
               failedFile.previewLoading = false
               failedFile.previewError = true
               failedFile.preview = null
@@ -2085,16 +2074,15 @@ const handleDetailedStatusUpdate = (status) => {
                   if (previewResponse?.dataUrl) {
                     failedFile.preview = previewResponse.dataUrl
                     failedFile.previewLoading = false
-                    // console.log('动态失败任务预览生成成功:', failedTask.filename)
                   } else {
-                    console.warn('动态失败任务预览生成失败，无dataUrl:', failedTask.filename)
+                    console.warn('动态失败任务预览生成失败，无dataUrl')
                     failedFile.previewLoading = false
                     failedFile.previewError = true
                     failedFile.preview = null
                   }
                 })
                 .catch((error) => {
-                  console.warn('动态失败任务预览生成失败:', failedTask.filename, error)
+                  console.warn('动态失败任务预览生成失败:', error?.code)
                   failedFile.previewLoading = false
                   failedFile.previewError = true
                   failedFile.preview = null
@@ -2107,14 +2095,14 @@ const handleDetailedStatusUpdate = (status) => {
                     failedFile.preview = previewResponse.dataUrl
                     failedFile.previewLoading = false
                   } else {
-                    console.warn('动态失败任务视频预览生成失败，无dataUrl:', failedTask.filename)
+                    console.warn('动态失败任务视频预览生成失败，无dataUrl')
                     failedFile.previewLoading = false
                     failedFile.previewError = true
                     failedFile.preview = null
                   }
                 })
                 .catch((error) => {
-                  console.warn('动态失败任务视频预览生成失败:', failedTask.filename, error)
+                  console.warn('动态失败任务视频预览生成失败:', error?.code)
                   failedFile.previewLoading = false
                   failedFile.previewError = true
                   failedFile.preview = null

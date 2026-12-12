@@ -113,6 +113,8 @@ try {
     // 获取「留言板」列表
     getMessageBoard: (data, meta) => callReadable(IPC_PHOTO.GET_MESSAGE_BOARD, data, meta),
     // 获取「日志」摘要列表
+    getShareList: (data, meta) => callReadable(IPC_PHOTO.GET_SHARE_LIST, data, meta),
+    getShareComments: (data, meta) => callReadable(IPC_PHOTO.GET_SHARE_COMMENTS, data, meta),
     getBlogList: (data, meta) => callReadable(IPC_PHOTO.GET_BLOG_LIST, data, meta),
     getBlogDetail: (data, meta) => callReadable(IPC_PHOTO.GET_BLOG_DETAIL, data, meta),
     getBlogComments: (data, meta) => callReadable(IPC_PHOTO.GET_BLOG_COMMENTS, data, meta),
@@ -122,7 +124,8 @@ try {
     getQQFriends: (data, meta) => callReadable(IPC_FRIEND.GET_QQ_FRIENDS, data, meta),
     // 获取当前账号可见的 QQ 群
     getQQGroups: (data, meta) => callReadable(IPC_FRIEND.GET_QQ_GROUPS, data, meta),
-    // 获取指定 QQ 群成员
+    getGroupPage: (data, { background = false } = {}) =>
+      callReadable(IPC_FRIEND.GET_GROUP_PAGE, data, { skipAuthCheck: true, background }),
     getQQGroupMembers: (data, meta) => callReadable(IPC_FRIEND.GET_QQ_GROUP_MEMBERS, data, meta),
     // 获取好友个人名片（真实姓名、亲密度、星座等）
     getPersonalCard: (data, meta) => callReadable(IPC_USER.PERSONAL_CARD, data, meta),

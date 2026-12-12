@@ -24,6 +24,7 @@ export const archiveImageUrl = (value) => {
     if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.port)
       return ''
     if (
+      url.hostname !== 'qq.ugcimg.cn' &&
       !['qq.com', 'qpic.cn', 'gtimg.cn', 'qlogo.cn'].some(
         (host) => url.hostname === host || url.hostname.endsWith(`.${host}`)
       )
@@ -185,9 +186,12 @@ export const normalizeFeedArchive = (input = {}, now = new Date()) => {
               picture.pre
             ]
         const assetId = addAsset(sources, 'photo')
+        const caption = text(picture.caption)
+        if (caption) addEmoji(caption)
         return {
           video,
           assetId,
+          ...(caption ? { caption } : {}),
           ...(video ? { videoAssetId: addAsset(videoSources(picture), 'video') } : {}),
           width: dimension(picture.width),
           height: dimension(picture.height),
@@ -328,17 +332,24 @@ export const normalizeFeedArchive = (input = {}, now = new Date()) => {
   }
   feeds.sort((left, right) => right.publishedAt - left.publishedAt)
   const ownerName = text(input.ownerName || feeds[0]?.author || '我的空间')
-  const ownerUin = String(input.ownerUin || input.feeds[0]?.uin || '').replace(/^o/, '')
+  const groupId = /^\d{5,12}$/.test(input.groupId) ? String(input.groupId) : ''
+  const ownerUin = groupId
+    ? ''
+    : String(input.ownerUin || input.feeds[0]?.uin || '').replace(/^o/, '')
   const owner = {
     name: ownerName,
+    ...(groupId ? { groupId } : {}),
     uin: /^\d{5,20}$/.test(ownerUin) ? ownerUin : '',
     description: text(input.ownerDescription),
     fields: (Array.isArray(input.ownerFields) ? input.ownerFields : [])
       .slice(0, 30)
       .map((item) => ({ label: text(item.label), value: text(item.value) }))
       .filter((item) => item.label && item.value),
-    avatarAssetId:
-      addAsset([input.ownerAvatar, avatarUrl(ownerUin)], 'avatar') || feeds[0]?.avatarAssetId || ''
+    avatarAssetId: groupId
+      ? addAsset([input.ownerAvatar], 'avatar')
+      : addAsset([input.ownerAvatar, avatarUrl(ownerUin)], 'avatar') ||
+        feeds[0]?.avatarAssetId ||
+        ''
   }
   addEmoji(ownerName)
   addEmoji(owner.description)
@@ -467,6 +478,7 @@ export const buildFeedArchiveFiles = (snapshot, saved = {}, { finished = true } 
   )
   const mapMedia = (media) => ({
     video: media.video,
+    ...(media.caption ? { caption: media.caption } : {}),
     file: localAsset(media.assetId),
     ...(media.video ? { videoFile: localAsset(media.videoAssetId) } : {}),
     width: dimension(assets.get(media.assetId)?.width || media.width),
@@ -495,7 +507,9 @@ export const buildFeedArchiveFiles = (snapshot, saved = {}, { finished = true } 
             timeZone: 'Asia/Shanghai',
             year: 'numeric'
           })
-        : '时间未知',
+        : feed.section === 'groupMembers'
+          ? '群成员'
+          : '时间未知',
       time: feed.publishedAt ? formatDate(feed.publishedAt) : feed.timeText || '时间未知',
       media: feed.media.map(mapMedia),
       comments: localComments(feed.comments),
@@ -529,9 +543,12 @@ export const buildFeedArchiveFiles = (snapshot, saved = {}, { finished = true } 
   const owner = {
     name: snapshot.owner?.name || snapshot.ownerName || records[0]?.author || '',
     uin: snapshot.owner?.uin || '',
+    ...(snapshot.owner?.groupId ? { groupId: snapshot.owner.groupId } : {}),
     description: snapshot.owner?.description || '',
     fields: snapshot.owner?.fields || [],
-    avatar: localAsset(snapshot.owner?.avatarAssetId) || records[0]?.avatar || ''
+    avatar: snapshot.owner?.groupId
+      ? localAsset(snapshot.owner.avatarAssetId)
+      : localAsset(snapshot.owner?.avatarAssetId) || records[0]?.avatar || ''
   }
   const uniqueWarnings = [...new Set(warnings)]
   const data = {

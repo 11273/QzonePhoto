@@ -5,11 +5,18 @@ const sections = new Set([
   'blog',
   'messageBoard',
   'fav',
+  'share',
   'aboutMe',
   'special',
   'lastYear',
   'scheduled',
-  'friend'
+  'friend',
+  'groupAlbums',
+  'groupAlbum',
+  'groupFeeds',
+  'groupRelated',
+  'groupFiles',
+  'groupMembers'
 ])
 
 // Only fixed option names reach analytics; never include a record, account or local path.

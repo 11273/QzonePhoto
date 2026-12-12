@@ -613,10 +613,8 @@ const stopLocalVideoPreview = (event) => {
   video.currentTime = 0
 }
 
-const handleImageError = (event) => {
-  // 图片加载失败时的处理
-  console.warn('缩略图加载失败:', event.target.src)
-  // 可以设置一个默认图标或隐藏图片
+const handleImageError = () => {
+  console.warn('缩略图加载失败')
 }
 
 const refreshVideoPreview = async (task) => {
@@ -652,7 +650,7 @@ const handleVideoPreviewError = async (event, task) => {
       video.load()
     }
   } catch (error) {
-    console.warn('刷新视频预览地址失败:', task.filename, error)
+    console.warn('刷新视频预览地址失败:', error?.code)
     handleImageError(event)
   }
 }
@@ -831,7 +829,7 @@ const loadTaskPreviews = async (tasks) => {
           }
         })
         .catch((error) => {
-          console.warn('生成图片预览失败:', task.filename, error)
+          console.warn('生成图片预览失败:', error?.code)
         })
       previewPromises.push(promise)
     }
@@ -850,7 +848,7 @@ const loadTaskPreviews = async (tasks) => {
             }
           })
           .catch((error) => {
-            console.warn('生成视频预览失败:', task.filename, error)
+            console.warn('生成视频预览失败:', error?.code)
           })
         previewPromises.push(promise)
       }

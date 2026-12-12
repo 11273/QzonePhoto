@@ -59,6 +59,8 @@ export const IPC_PHOTO = {
   /** 「留言板」列表（get_msgb） */
   GET_MESSAGE_BOARD: 'photo:getMessageBoard',
   /** 日志摘要列表（blognew/get_abs） */
+  GET_SHARE_LIST: 'photo:getShareList',
+  GET_SHARE_COMMENTS: 'photo:getShareComments',
   GET_BLOG_LIST: 'photo:getBlogList',
   /** 只读日志正文与评论 */
   GET_BLOG_DETAIL: 'photo:getBlogDetail',
@@ -90,6 +92,7 @@ export const IPC_FRIEND = {
   GET_QQ_FRIENDS: 'friend:getQQFriends',
   /** 获取当前账号可见的 QQ 群 */
   GET_QQ_GROUPS: 'friend:getQQGroups',
+  GET_GROUP_PAGE: 'friend:getGroupPage',
   /** 获取指定 QQ 群成员 */
   GET_QQ_GROUP_MEMBERS: 'friend:getQQGroupMembers'
 }

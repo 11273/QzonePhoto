@@ -1,5 +1,5 @@
 <template>
-  <div class="space-sidebar w-72 flex flex-col h-full">
+  <div class="space-sidebar w-72 flex flex-col h-full" :class="{ 'browsing-groups': groupSection }">
     <!-- 好友模式：好友信息栏 -->
     <transition name="context-switch" mode="out-in">
       <div v-if="viewMode === 'friend' && currentFriend" key="friend" class="user-section">
@@ -370,8 +370,8 @@
         type="button"
         role="tab"
         class="nav-tab"
-        :class="{ active: currentModule === tab.key }"
-        :aria-selected="currentModule === tab.key"
+        :class="{ active: !groupSection && currentModule === tab.key }"
+        :aria-selected="!groupSection && currentModule === tab.key"
         :tabindex="currentModule === tab.key ? 0 : -1"
         @click="handleModuleSelect(tab.key)"
         @keydown="handleModuleKeydown($event, tabIndex)"
@@ -384,6 +384,7 @@
     <!-- 下载全部相册功能区 -->
     <div
       v-if="currentModule === 'album' && albumLoadState.status === ALBUM_LOAD_STATUS.READY"
+      v-show="!groupSection"
       class="download-all-section"
     >
       <div class="download-all-card">
@@ -427,7 +428,7 @@
     </div>
 
     <!-- 二级内容区 - 根据模块动态切换 -->
-    <div class="flex-1 overflow-hidden menu-container">
+    <div v-show="!groupSection" class="flex-1 overflow-hidden menu-container">
       <el-scrollbar class="h-full" :tabindex="-1">
         <div
           v-if="currentModule === 'album' && albumLoadState.status === ALBUM_LOAD_STATUS.READY"
@@ -1270,6 +1271,7 @@
 
     <!-- 好友抽屉 -->
     <FriendDrawer
+      ref="groupDrawer"
       :active-friend="currentFriend"
       @enter-friend="(f) => emit('enter-friend', f)"
       @exit-friend="emit('exit-friend')"
@@ -1358,7 +1360,10 @@ const handleMenuSelect = (index) => {
 }
 
 // 处理模块切换
+const groupDrawer = ref(null)
+const groupSection = inject('groupSection', ref(''))
 const handleModuleSelect = (module) => {
+  if (groupSection.value) groupDrawer.value?.closeDrawer()
   if (currentModule.value === module) return
   currentModule.value = module
   emit('module-changed', module, module === 'photo' ? selectedPhotoType.value : undefined)
@@ -1993,7 +1998,7 @@ const startDownloadAll = async () => {
       try {
         // 检查全局取消标志 - 如果当前相册被单独取消，跳过该相册
         if (downloadStore.isGloballyCancelled(album.id)) {
-          console.log(`[warn] 相册 ${album.name} 被用户取消，跳过处理`)
+          console.log(`[warn] 相册被用户取消，跳过处理`)
           break
         }
 
@@ -2016,7 +2021,7 @@ const startDownloadAll = async () => {
           try {
             // 检查全局取消标志 - 如果当前相册被单独取消，跳过该相册
             if (downloadStore.isGloballyCancelled(album.id)) {
-              console.log(`[warn] 相册 ${album.name} 被用户取消，跳过处理`)
+              console.log(`[warn] 相册被用户取消，跳过处理`)
               break
             }
 
@@ -2033,7 +2038,7 @@ const startDownloadAll = async () => {
 
             // 权限不足或接口错误，跳过该相册
             if (albumDetail?.code !== undefined && albumDetail.code !== 0) {
-              console.warn(`[warn] 相册 ${album.name} 无法访问 (code: ${albumDetail.code})`)
+              console.warn(`[warn] 相册无法访问 (code: ${albumDetail.code})`)
               break
             }
 
@@ -2054,7 +2059,7 @@ const startDownloadAll = async () => {
             const hasMore = responseHasMore
 
             if (nextPageStart <= pageStart && hasMore) {
-              console.warn(`[warn] 相册 ${album.name} 下载游标未推进，停止处理`, {
+              console.warn(`[warn] 相册下载游标未推进，停止处理`, {
                 pageStart,
                 nextPageStart
               })
@@ -2112,7 +2117,7 @@ const startDownloadAll = async () => {
 
         // 检查是否被单独取消
         if (downloadStore.isGloballyCancelled(album.id)) {
-          console.log(`[warn] 相册 ${album.name} 被用户单独取消`)
+          console.log(`[warn] 相册被用户单独取消`)
           downloadStore.clearGlobalCancelFlag(album.id)
           // 不计入失败，继续处理下一个相册
           processedAlbumCount++
@@ -2123,10 +2128,10 @@ const startDownloadAll = async () => {
           // 重置状态，让任务系统接管
           downloadStore.resetAlbumState(album.id)
           successCount++
-          console.log(`[ok] 成功添加相册: ${album.name} (${addedPhotosCount}个任务)`)
+          console.log(`[ok] 成功添加相册 (${addedPhotosCount}个任务)`)
         } else {
           // 可能为空、无权限，或所选日期没有匹配内容；最终由批次汇总统一说明。
-          console.warn(`[warn] 相册 ${album.name} 没有创建下载任务，跳过`)
+          console.warn(`[warn] 相册没有创建下载任务，跳过`)
           downloadStore.resetAlbumState(album.id)
         }
 
@@ -2138,7 +2143,7 @@ const startDownloadAll = async () => {
         await new Promise((resolve) => setTimeout(resolve, 200))
       } catch (error) {
         if (downloadCancelled.value) break
-        console.error(`[error] 下载相册 ${album.name} 失败:`, error)
+        console.error(`[error] 下载相册失败:`, error?.code)
         downloadStore.resetAlbumState(album.id)
         downloadStore.errorAlbumDownload(album.id, error.message)
         // 清理该相册的全局取消标志
@@ -2536,13 +2541,6 @@ const fetchPhotoData = async () => {
         const totalInClass = category.totalInClass || 0
         const categoryName = category.className || category.name || `分类${category.classId}`
 
-        // 如果该分类还有更多数据，逐页加载
-        if ((category.albumList?.length || 0) < totalInClass) {
-          console.log(
-            `[Left] 加载分类 ${categoryName}: ${category.albumList?.length || 0}/${totalInClass}`
-          )
-        }
-
         while ((category.albumList?.length || 0) < totalInClass) {
           const currentLoaded = category.albumList?.length || 0
           const nextPageStart = category.nextPageStart || currentLoaded
@@ -2564,7 +2562,7 @@ const fetchPhotoData = async () => {
             )
 
             if (!categoryRes || Number(categoryRes.code) !== 0 || !categoryRes.data) {
-              console.warn(`[Left] 分类 ${categoryName} 加载失败`)
+              console.warn(`[Left] 分类加载失败`)
               markAlbumPartialFailure(categoryRes || new Error('QQ 空间没有返回相册分页数据'))
               break
             }
@@ -2626,7 +2624,7 @@ const fetchPhotoData = async () => {
 
             await new Promise((resolve) => setTimeout(resolve, 100))
           } catch (error) {
-            console.error(`[Left] 加载分类 ${categoryName} 失败:`, error)
+            console.error(`[Left] 加载分类失败:`, error?.code)
             markAlbumPartialFailure(error)
             break
           }
@@ -2940,7 +2938,6 @@ const debouncedRefreshAlbum = () => {
       // 检查是否需要刷新当前相册
       const currentAlbumId = String(clickItem.value?.id || '').trim()
       if (currentAlbumId && pendingRefreshAlbums.has(currentAlbumId)) {
-        console.log(`[Left] 刷新相册: ${clickItem.value.name}`)
         refreshAlbumCallback()
       }
       // 清空待刷新列表
@@ -3374,6 +3371,7 @@ const formatRelativeTime = (sec) => {
 }
 
 defineExpose({
+  closeGroup: () => groupDrawer.value?.closeDrawer(),
   selectAlbumById,
   findAlbumById,
   retryPhotoData,
@@ -3393,6 +3391,11 @@ defineExpose({
   transition:
     background-color var(--theme-duration) var(--theme-ease),
     border-color var(--theme-duration) var(--theme-ease);
+}
+
+.browsing-groups > .user-section,
+.browsing-groups > .main-navigation-tabs {
+  display: none;
 }
 
 /* 用户信息卡片 */

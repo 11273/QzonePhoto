@@ -15,7 +15,13 @@ src/renderer/components.d.ts
 logs/security/.security-key
 logs/security/*.key
 
-# Claude Code 工作区临时文件（截图、抓包等）
+# 本地临时文件
 .claude-tmp/
 .claude/scheduled_tasks.lock
 /.test/
+
+# 本地文档及诊断记录
+/docs/
+*.har
+*.pcap
+*.pcapng

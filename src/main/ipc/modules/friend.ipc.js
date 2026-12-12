@@ -17,6 +17,8 @@ export function createFriendHandlers(service) {
     [IPC_FRIEND.GET_QQ_GROUPS]: async (_, { payload, headers }) => {
       return friendService.getQQGroups(payload, headers)
     },
+    [IPC_FRIEND.GET_GROUP_PAGE]: (_, { payload, headers }) =>
+      friendService.getGroupPage(payload, headers),
     [IPC_FRIEND.GET_QQ_GROUP_MEMBERS]: async (_, { payload, headers }) => {
       return friendService.getQQGroupMembers(payload, headers)
     }

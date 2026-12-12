@@ -2,7 +2,7 @@
   <div class="top-bar" :class="{ collapsed: isCollapsed }">
     <!-- 上传弹窗 - 相册上下文模式（好友空间不显示） -->
     <UploadDialog
-      v-if="!isFriendContext"
+      v-if="!readOnlyAlbum"
       :visible="showUpload"
       :album-id="currentAlbum?.id"
       :album-name="currentAlbum?.name"
@@ -39,7 +39,24 @@
             >
               <span class="album-meta-item album-meta-count">{{ currentAlbum.total }} 张照片</span>
 
-              <span class="album-meta-group album-meta-privacy">
+              <span v-if="groupMode" class="album-meta-group">
+                <span class="album-meta-divider" aria-hidden="true">·</span>
+                <template v-if="currentAlbum.creator">
+                  创建人
+                  <GroupIdentity
+                    class="album-creator"
+                    :uin="currentAlbum.creator"
+                    :name="currentAlbum.creatorName"
+                    :size="20"
+                    @enter="emit('enter-friend', $event)"
+                  />
+                </template>
+                <template v-else>群相册</template>
+                <span v-if="currentAlbum.createdAt"
+                  >{{ formatCompactDate(currentAlbum.createdAt) }} 创建</span
+                >
+              </span>
+              <span v-else class="album-meta-group album-meta-privacy">
                 <span class="album-meta-divider" aria-hidden="true">·</span>
                 <el-popover
                   v-model:visible="privPopoverVisible"
@@ -184,14 +201,14 @@
                 <span class="album-meta-item">{{ albumActivityMeta }}</span>
               </span>
 
-              <span class="album-meta-group album-meta-comments">
+              <span v-if="!groupMode" class="album-meta-group album-meta-comments">
                 <span class="album-meta-divider" aria-hidden="true">·</span>
                 <span class="album-meta-item">{{ Number(currentAlbum.comment || 0) }} 条评论</span>
               </span>
 
               <!-- 访客（本人相册按需拉取，明确区分加载、0 条和失败） -->
               <span
-                v-if="!isFriendContext"
+                v-if="!readOnlyAlbum"
                 class="album-meta-group album-meta-visitors"
                 role="status"
                 aria-live="polite"
@@ -271,6 +288,12 @@
                   <span v-if="visitorStatus === 'error'" class="visitor-retry">重试</span>
                 </button>
               </span>
+              <span
+                v-if="groupMode && currentAlbum.desc"
+                class="group-description"
+                :title="currentAlbum.desc"
+                >{{ currentAlbum.desc }}</span
+              >
             </div>
           </transition>
         </div>
@@ -315,7 +338,7 @@
       <div class="right-action-buttons">
         <!-- 上传照片按钮（好友空间不显示） -->
         <AppActionButton
-          v-if="!isFriendContext"
+          v-if="!readOnlyAlbum"
           class="album-primary-action"
           variant="neutral"
           ui-size="large"
@@ -381,6 +404,7 @@
 </template>
 
 <script setup>
+import GroupIdentity from './group-identity.vue'
 import { computed, ref, inject, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import {
   Loading,
@@ -408,6 +432,7 @@ import { QZONE_UTILS, QZONE_CONFIG } from '@shared/const'
 import { classifyContentLoadFailure } from '@shared/content-load-state'
 
 const props = defineProps({
+  groupMode: Boolean,
   dialogMode: {
     type: Boolean,
     default: false
@@ -419,12 +444,14 @@ const privacyStore = usePrivacyStore()
 const userStore = useUserStore()
 
 const hostUinOverride = inject('hostUinOverride', null)
+const emit = defineEmits(['enter-friend'])
+const currentAlbum = inject('currentAlbum', ref(null))
 const isFriendContext = computed(() => !!hostUinOverride?.value)
+const readOnlyAlbum = computed(() => isFriendContext.value || props.groupMode)
 const effectiveHostUin = computed(() => resolveQzoneHostUin(hostUinOverride?.value, userStore))
 const formatCompactDate = (value) =>
   formatDateWithYear(value).replace('年', '.').replace('月', '.').replace('日', '')
 
-const currentAlbum = inject('currentAlbum', ref(null))
 const leftRef = inject('leftRef', ref(null))
 // 给上传弹窗提供完整相册列表用于切换上传目标
 const availableAlbums = computed(() => {
@@ -573,7 +600,7 @@ const visitorFailureState = ref(null)
 let visitorRequestId = 0
 
 const fetchVisitors = async () => {
-  if (isFriendContext.value) return
+  if (readOnlyAlbum.value) return
   const albumId = currentAlbum.value?.id
   if (!albumId) return
   const requestId = ++visitorRequestId
@@ -614,7 +641,7 @@ const visitorStateAriaLabel = computed(() =>
 )
 
 watch(
-  [() => currentAlbum.value?.id, () => isFriendContext.value],
+  [() => currentAlbum.value?.id, () => readOnlyAlbum.value],
   ([id, isFriend]) => {
     visitorRequestId += 1
     visitorTotal.value = 0
@@ -918,6 +945,16 @@ const refreshAlbum = async () => {
   gap: 8px;
 }
 
+.group-description {
+  flex: 1 0 140px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.album-meta-group .album-creator {
+  max-width: 146px;
+  color: var(--theme-text-secondary);
+}
 .album-meta-divider {
   color: var(--theme-border-strong);
   user-select: none;

@@ -29,38 +29,24 @@ export class QzoneAuthService {
   }
 
   async _getLocalUnis() {
-    // logger.info('[getLocalUnis] 开始获取本地 UIN 列表')
-
     try {
-      // Step 1: 获取 pt_local_token、olu
       const xloginRes = await localXlogin()
       const pt_local_token = xloginRes?.pt_local_token
 
       if (!pt_local_token) {
-        console.error('[getLocalUnis] 获取 pt_local_token 失败:', xloginRes)
+        console.warn('[登录] 本机登录暂不可用')
         return
       }
 
-      // console.log('[getLocalUnis] 获取 pt_local_token:', pt_local_token)
-
-      // Step 2: 获取原始 JS 字符串
       const { data: ptGetUinsRes, cookie } = await pt_get_uins(pt_local_token, xloginRes.olu)
 
       if (!ptGetUinsRes || typeof ptGetUinsRes !== 'string') {
-        console.error('[getLocalUnis] 获取 pt_get_uins 响应失败:', ptGetUinsRes)
+        console.warn('[登录] 账号列表不可用')
         return
       }
 
-      // console.log('[getLocalUnis] 原始响应长度:', ptGetUinsRes.length)
-
-      // Step 3: 提取 JSON 数据
       const jsonData = extractJson(ptGetUinsRes)
 
-      // if (jsonData) {
-      //   console.log(`[getLocalUnis] 成功提取 ${jsonData.length} 条 UIN 数据`, jsonData)
-      // }
-
-      // Step 4: 获取头像
       // 并发获取所有头像
       const results = await Promise.all(
         jsonData.map(async (user) => {
@@ -78,26 +64,21 @@ export class QzoneAuthService {
           }
         })
       )
-      // console.log(`[getLocalUnis] 接口完成`, results)
       return results
     } catch (err) {
-      console.error('[getLocalUnis] 异常捕获:', err)
+      console.warn('[登录] 读取本机账号失败', err?.code)
     }
   }
 
   async localLogin(preload) {
     const { pt_local_token, uin } = preload.userInfo
     const ptGetStRes = await pt_get_st(uin, pt_local_token)
-    // console.log('pt_get_st:', ptGetStRes)
     const { data, cookie } = ptGetStRes
 
     const jsonData = extractJson(data)
     const { clientkey } = cookie
 
-    // console.log('pt_get_st:', jsonData)
-
     const jumpRes = await jump(uin, jsonData.keyindex, clientkey)
-    // console.log('jumpRes:', jumpRes)
     return jumpRes
   }
 
@@ -136,7 +117,7 @@ export class QzoneAuthService {
 
       return { p_skey, uin, cookies }
     } catch (error) {
-      console.error('Error fetching login info:', error)
+      console.warn('[登录] 获取登录信息失败', error?.code)
       throw error
     }
   }

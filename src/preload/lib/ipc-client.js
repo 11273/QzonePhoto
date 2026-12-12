@@ -92,7 +92,7 @@ export const ipcClient = {
         // 使用防抖机制，避免同时多个请求触发多次登出
         if (!getLoggingOutStatus()) {
           setLoggingOut(true)
-          logger.warn(`[IPC] ${channel} 检测到认证过期:`, authCheckResult.message)
+          logger.warn(`[IPC] ${channel} 检测到认证过期`)
           // 触发认证过期回调（通知 renderer）
           triggerAuthExpiredCallback(authCheckResult.message)
         }
@@ -114,9 +114,7 @@ export const ipcClient = {
       // Passive checks still reject so callers preserve stale state and back off.
       // Only an explicitly initiated action should surface an error to the UI.
       if (!background) {
-        logger.error(
-          `[IPC] ${channel} 调用失败 [${error?.code ?? 'IPC_ERROR'}]: ${error?.message || '请求处理失败'}`
-        )
+        logger.error(`[IPC] ${channel} 调用失败 [${error?.code ?? 'IPC_ERROR'}]`)
       }
       throw toBridgeError(error)
     }
@@ -126,7 +124,7 @@ export const ipcClient = {
     logger.debug(`[IPC] 注册监听 ${channel} 通道`)
 
     const wrappedCallback = (event, ...args) => {
-      logger.debug(`[IPC] 收到 ${channel} 事件:`, args)
+      logger.debug(`[IPC] 收到 ${channel} 事件`)
       callback(...args)
     }
 
@@ -143,7 +141,7 @@ export const ipcClient = {
     logger.debug(`[IPC] 注册一次性监听 ${channel} 通道`)
 
     const wrappedCallback = (event, ...args) => {
-      logger.debug(`[IPC] 收到 ${channel} 事件 (一次性):`, args)
+      logger.debug(`[IPC] 收到 ${channel} 事件 (一次性)`)
       callback(...args)
     }
 

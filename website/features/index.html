@@ -6,7 +6,7 @@
     <title>企鹅相册 · QzonePhoto｜QQ空间相册下载与说说、日志、留言板备份</title>
     <meta
       name="description"
-      content="了解企鹅相册 · QzonePhoto 的 QQ 空间相册、照片与视频下载，以及说说正文、日志全文、留言板 HTML 离线归档功能。支持按需保存评论、回复和点赞名单。"
+      content="了解企鹅相册 · QzonePhoto 的 QQ 空间相册、群相册、照片与视频下载，以及说说正文、日志全文、留言板 HTML 离线归档功能。支持按需保存评论、回复和点赞名单。"
     />
     <meta
       name="robots"
@@ -23,7 +23,7 @@
     <meta property="og:title" content="企鹅相册 · QzonePhoto 功能介绍" />
     <meta
       property="og:description"
-      content="QQ 空间相册、照片、视频下载，说说、日志和留言板 HTML 离线归档。"
+      content="QQ 空间相册、群相册、照片、视频下载，说说、日志和留言板 HTML 离线归档。"
     />
     <meta property="og:url" content="https://qzonephoto.getgit.one/features/" />
     <meta
@@ -43,7 +43,7 @@
       name="twitter:image"
       content="https://qzonephoto.getgit.one/assets/screenshots/photos.png"
     />
-    <link rel="stylesheet" href="../styles.css?v=20261212-festival" />
+    <link rel="stylesheet" href="../styles.css?v=20261212-groups" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -118,7 +118,15 @@
         <div class="reveal">
           <p class="eyebrow">功能概览</p>
           <h1>把空间里的内容，<br />好好整理到电脑上。</h1>
-          <p>把相册、动态、好友空间、上传和下载放在一个桌面应用里，少来回切换，找起来更轻松。</p>
+          <p>从自己的原图到群相册里的合照，选好要保存的内容，就能带回本地。</p>
+          <nav class="feature-index" aria-label="功能一览">
+            <a href="#albums">相册下载</a>
+            <a href="#media">照片与视频</a>
+            <a href="#feeds">动态与离线备份</a>
+            <a href="#groups">QQ 群</a>
+            <a href="#friends">好友空间</a>
+            <a href="#download-manager">上传与下载</a>
+          </nav>
         </div>
       </section>
 
@@ -203,7 +211,7 @@
           <div>
             <p class="eyebrow">动态</p>
             <h2>动态浏览与离线归档</h2>
-            <p>说说正文、日志全文和留言板保存为 HTML，文字、时间、图片、视频和表情可离线查看。</p>
+            <p>把说说、日志、留言板、收藏和分享保存为 HTML，用浏览器离线查看正文、图片和视频。</p>
             <ul class="check-list">
               <li>按栏目选择内容，或保存当前已加载的记录</li>
               <li>评论、回复和点赞名单按需保存</li>
@@ -277,24 +285,35 @@
       <section class="section reveal">
         <div class="section-head">
           <p class="eyebrow">更多功能</p>
-          <h2>更多细节能力</h2>
+          <h2>好友空间和 QQ 群</h2>
         </div>
         <div class="capability-grid">
-          <article>
-            <strong>好友空间</strong><span>搜索、进入、返回和刷新都顺着日常使用习惯安排。</span>
+          <article id="groups">
+            <h2>群相册和群动态</h2>
+            <p>点左下角「群」，按群名或群号查找。选图或整册下载，查看群动态、与我相关和回收站。</p>
           </article>
           <article>
-            <strong>展示保护</strong
-            ><span>需要演示或截图时，媒体、头像、昵称、正文和评论都可遮罩。</span>
+            <h2>群文件和成员</h2>
+            <p>
+              按文件名或上传人查找，查看文件大小和更新时间。群成员和群文件目录可导出为
+              HTML，不含文件本身。
+            </p>
+          </article>
+          <article id="friends">
+            <h2>好友空间</h2>
+            <p>按分组查找好友，浏览可见相册和动态，查看亲密度、相册访客，备份联系人名单。</p>
           </article>
           <article>
-            <strong>问题反馈</strong><span>遇到打不开、白屏或内容不显示时，可按提示提交反馈。</span>
+            <h2>隐私模式</h2>
+            <p>截图或演示前，点右上角的眼睛图标，遮住照片、头像、昵称、正文和评论。</p>
           </article>
           <article>
-            <strong>版本更新</strong><span>发现新版本时会给出提示，按提示下载即可。</span>
+            <h2>节日主题</h2>
+            <p>国庆、圣诞、元旦和春节主题按日期自动启用，桌面端和官网同步换装。</p>
           </article>
           <article>
-            <strong>节日主题</strong><span>国庆、元旦与春节按时间启用，并与官网保持一致。</span>
+            <h2>更新与反馈</h2>
+            <p>在应用内检查更新、查看下载进度。遇到问题可以从标题栏提交反馈。</p>
           </article>
         </div>
       </section>
