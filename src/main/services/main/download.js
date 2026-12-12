@@ -602,10 +602,13 @@ export class DownloadService {
       error: 0,
       cancelled: 0
     }
+    const savedQuality = { original: 0, standard: 0, preview: 0 }
     tasks.forEach((task) => {
       if (Object.hasOwn(statuses, task.status)) statuses[task.status] += 1
+      if (task.status === 'completed' && Object.hasOwn(savedQuality, task.download_quality))
+        savedQuality[task.download_quality]++
     })
-    return { ...record, task_count: tasks.length, statuses }
+    return { ...record, task_count: tasks.length, statuses, savedQuality }
   }
 
   getDownloadBatches(limit = 30) {

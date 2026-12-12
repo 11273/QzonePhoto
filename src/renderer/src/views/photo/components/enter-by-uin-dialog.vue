@@ -177,6 +177,13 @@
             <span class="detail-key">生日</span>
             <span class="detail-val">
               {{ birthdayText }}
+              <el-button
+                v-if="cardInfo.birthmonth && cardInfo.birthday"
+                text
+                size="small"
+                @click="toggleBirthday"
+                >{{ reminders[inputUin.trim()] ? '取消提醒' : '生日提醒' }}</el-button
+              >
               <span v-if="ageText" class="muted">（{{ ageText }}）</span>
             </span>
           </div>
@@ -229,6 +236,13 @@
           <el-icon><Monitor /></el-icon>
           网页打开
         </el-button>
+        <el-button
+          v-if="cardInfo && inputUin.trim() !== resolveSelfQzoneUin(userStore)"
+          text
+          class="footer-link"
+          @click="memories = true"
+          >共同回忆</el-button
+        >
         <div class="footer-spacer"></div>
         <el-button size="default" @click="handleClose">取消</el-button>
         <el-button
@@ -244,9 +258,12 @@
       </div>
     </template>
   </el-dialog>
+  <MemoryDialog v-if="memories" v-model="memories" :peer="inputUin.trim()" />
 </template>
 
 <script setup>
+import { useBirthdays } from '@renderer/utils/birthdayReminders'
+import MemoryDialog from './memory-dialog.vue'
 import { ref, computed, nextTick, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
@@ -270,9 +287,22 @@ import { ALBUM_LOAD_STATUS, resolveAlbumResponseState } from '@shared/album-load
 const props = defineProps({
   visible: { type: Boolean, default: false }
 })
-const emit = defineEmits(['update:visible', 'enter-friend'])
+const emit = defineEmits(['update:visible', 'enter-friend', 'birthday-change'])
 
 const userStore = useUserStore()
+const memories = ref(false)
+const {
+  reminders,
+  change,
+  refresh: refreshReminders
+} = useBirthdays(() => resolveSelfQzoneUin(userStore))
+const toggleBirthday = () => {
+  const id = inputUin.value.trim()
+  const enabled = !reminders.value[id]
+  if (!change(id, enabled ? cardInfo.value : null)) return ElMessage.error('未能保存提醒设置')
+  emit('birthday-change')
+  ElMessage.success(enabled ? '已开启生日提醒，未来七天内的生日会显示在好友列表' : '已关闭生日提醒')
+}
 
 const inputRef = ref()
 const inputUin = ref('')
@@ -385,11 +415,17 @@ const hasDetails = computed(() => {
 watch(
   () => props.visible,
   (v) => {
-    if (v) nextTick(() => inputRef.value?.focus?.())
+    if (v) {
+      refreshReminders()
+      nextTick(() => inputRef.value?.focus?.())
+    } else memories.value = false
   }
 )
 
+let queryId = 0
 const onInputChange = (val) => {
+  queryId++
+  loading.value = false
   const digits = (val || '').replace(/\D/g, '')
   if (digits !== val) inputUin.value = digits
   errorMsg.value = ''
@@ -420,6 +456,7 @@ const handleQuery = async () => {
   diskUsedMB.value = null
 
   // 并行拉取：名片 + 相册列表（拿相册数 / 容量 + 用户存在性）
+  const request = ++queryId
   const [cardRes, albumRes] = await Promise.allSettled([
     window.QzoneAPI.getPersonalCard({ targetUin: uin }, { skipAuthCheck: true }),
     window.QzoneAPI.getPhotoList(
@@ -428,6 +465,7 @@ const handleQuery = async () => {
     )
   ])
 
+  if (request !== queryId || !props.visible) return
   // === 解析相册接口 ===
   // QZone 接口约定：code === 0 为成功；非 0 一般是用户不存在 / 未开通空间 / 拒绝访问
   let albumOk = false
@@ -565,7 +603,15 @@ const openWebSpace = async () => {
 const handleClose = () => emit('update:visible', false)
 const handleVisibleChange = (v) => emit('update:visible', v)
 
+watch(
+  () => resolveSelfQzoneUin(userStore),
+  () => {
+    memories.value = false
+    reset()
+  }
+)
 const reset = () => {
+  queryId++
   inputUin.value = ''
   loading.value = false
   errorMsg.value = ''

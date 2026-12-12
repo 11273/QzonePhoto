@@ -158,6 +158,14 @@
           </el-dropdown>
         </div>
 
+        <button
+          v-if="audit && !batchActive && friendStore.currentScope === CONTACT_SCOPE.FRIENDS"
+          type="button"
+          class="audit-summary"
+          @click="showAudit"
+        >
+          查看上次备份检查 · {{ audit.problems.length }} 项需留意
+        </button>
         <!-- 批量下载分组进度条（贴顶，跨整个面板宽度） -->
         <div
           v-if="batchActive && friendStore.currentScope === CONTACT_SCOPE.FRIENDS"
@@ -314,6 +322,24 @@
           </button>
         </div>
 
+        <div
+          v-if="friendStore.currentScope === CONTACT_SCOPE.FRIENDS && upcoming.length"
+          class="birthday-list"
+        >
+          <div v-for="entry in upcoming" :key="entry.uin">
+            <button type="button" @click="handleEnter(entry)">
+              {{ entry.name }} · {{ entry.label }}
+            </button>
+            <button
+              type="button"
+              title="取消生日提醒"
+              aria-label="取消生日提醒"
+              @click="changeBirthday(entry.uin, null)"
+            >
+              ×
+            </button>
+          </div>
+        </div>
         <!-- 好友列表 -->
         <div
           v-if="friendStore.currentScope !== CONTACT_SCOPE.GROUPS"
@@ -434,14 +460,68 @@
       </div>
     </transition>
 
+    <el-dialog
+      v-model="auditVisible"
+      width="min(530px,90vw)"
+      append-to-body
+      align-center
+      title="分组备份检查"
+    >
+      <div v-if="audit" class="audit">
+        <p>
+          {{ audit.cancelled ? '已停止 · ' : '' }}读取 {{ audit.read }} 项 · 已入队
+          {{ audit.queued }} 项 · {{ audit.problems.length }} 项需留意
+        </p>
+        <p v-if="audit.summary">
+          已保存 {{ audit.summary.statuses?.completed || 0 }} 项 · 下载失败
+          {{ audit.summary.statuses?.error || 0 }} 项 · 日期筛选跳过
+          {{ audit.summary.skipped || 0 }} 项
+        </p>
+        <p v-else-if="audit.queued">请到下载管理查看当前保存进度</p>
+        <p v-if="audit.summary?.savedQuality">
+          原图 {{ audit.summary.savedQuality.original }} 张 · 普通图
+          {{ audit.summary.savedQuality.standard }} 张 · 仅预览图
+          {{ audit.summary.savedQuality.preview }} 张
+        </p>
+        <p v-if="!audit.problems.length">本次读取未发现异常，文件状态以下载管理为准。</p>
+        <div class="audit-list">
+          <div v-for="(issue, i) in audit.problems" :key="i">
+            <span>{{ issue.friend }} · {{ issue.album }}</span>
+            <small>{{ issue.reason }}</small>
+            <el-button
+              v-if="issue.resume"
+              :disabled="batchActive"
+              size="small"
+              plain
+              @click="resumeRead(issue)"
+              >继续读取</el-button
+            >
+          </div>
+        </div>
+      </div>
+      <template #footer
+        ><el-button @click="showAudit">更新进度</el-button
+        ><el-button type="primary" @click="openAuditDownloads">下载管理</el-button></template
+      >
+    </el-dialog>
     <!-- 输入 QQ 号进入空间 -->
-    <EnterByUinDialog v-model:visible="enterByUinVisible" @enter-friend="handleEnterFromUin" />
+    <EnterByUinDialog
+      v-model:visible="enterByUinVisible"
+      @enter-friend="handleEnterFromUin"
+      @birthday-change="refreshBirthdays"
+    />
   </div>
 </template>
 
 <script setup>
+import {
+  classifyContentLoadFailure,
+  CONTENT_LOAD_STATUS,
+  CONTENT_LOAD_REASON
+} from '@shared/content-load-state'
+import { useBirthdays } from '@renderer/utils/birthdayReminders'
 import GroupIdentity from './group-identity.vue'
-import { ref, computed, inject, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, computed, inject, watch, nextTick, onMounted, onUnmounted, toRaw } from 'vue'
 import { ElMessage } from 'element-plus'
 import { ArrowLeft, Search, Loading } from '@element-plus/icons-vue'
 import {
@@ -539,6 +619,14 @@ watch([groupSection, () => friendStore.qqGroups], ([section, groups]) => {
   if (section && groups.length && !friendStore.selectedQQGroup) selectGroup(groups[0])
 })
 const isExpanded = ref(!!groupSection.value)
+const {
+  upcoming,
+  refresh: refreshBirthdays,
+  change: changeBirthday
+} = useBirthdays(() => resolveSelfQzoneUin(userStore))
+watch(isExpanded, (open) => {
+  if (open) refreshBirthdays()
+})
 const enterByUinVisible = ref(false)
 const backupStarting = ref(false)
 const contactListRef = ref(null)
@@ -674,9 +762,52 @@ const handleEnterFromUin = (friend) => {
 }
 
 // ===== 批量下载分组好友相册 =====
+const auditVisible = ref(false)
+const audit = ref(null)
+const openAuditDownloads = () => {
+  auditVisible.value = false
+  downloadStore.showManager()
+}
+const showAudit = async () => {
+  const report = audit.value
+  if (!report) return
+  auditVisible.value = true
+  try {
+    const list = await window.QzoneAPI.download.getBatches(100)
+    report.summary = list.find((b) => b.id === report.id) || null
+  } catch {
+    report.summary = null
+  }
+}
+function noteIssue(friend, album, reason, resume = null) {
+  audit.value?.problems.push({
+    friend: primaryName(friend) || '好友',
+    album: album?.name || '相册列表',
+    resume,
+    reason
+  })
+}
+function readFailure(error, partial = false) {
+  const state = classifyContentLoadFailure(error, { label: '相册', friendMode: true })
+  const reason =
+    state.reason === CONTENT_LOAD_REASON.ACCESS_VERIFICATION
+      ? '需要验证'
+      : state.status === CONTENT_LOAD_STATUS.FORBIDDEN
+        ? '当前不可访问'
+        : '未读完，请稍后重试'
+  return partial ? '已读取部分 · ' + reason : reason
+}
 const batchActive = ref(false)
 const batchCancelling = ref(false)
 const batchCancelled = ref(false)
+watch(
+  () => resolveSelfQzoneUin(userStore),
+  () => {
+    batchCancelled.value = true
+    audit.value = null
+    auditVisible.value = false
+  }
+)
 const batchProgress = ref({
   current: 0,
   total: 0,
@@ -711,6 +842,7 @@ const batchProgressPercent = computed(() => {
 
 const handleBatchDownload = async () => {
   if (!canBatchDownload.value || batchActive.value) return
+  const account = resolveSelfQzoneUin(userStore)
   const friends = batchScopeFriends.value.slice()
   if (!friends.length) return
 
@@ -718,8 +850,16 @@ const handleBatchDownload = async () => {
     label: `好友分组：${currentGroupName.value}`,
     sourceType: 'friend-albums'
   })
-  if (!downloadBatch) return
+  if (!downloadBatch || !account || resolveSelfQzoneUin(userStore) !== account) return
 
+  audit.value = {
+    id: downloadBatch.id,
+    read: 0,
+    queued: 0,
+    problems: [],
+    summary: null,
+    cancelled: false
+  }
   batchActive.value = true
   batchCancelling.value = false
   batchCancelled.value = false
@@ -746,7 +886,7 @@ const handleBatchDownload = async () => {
         batchProgress.value.addedAlbums += counts.added
         batchProgress.value.skippedAlbums += counts.skipped
       } catch (err) {
-        console.error('[FriendDrawer] 批量下载好友失败', err?.code)
+        noteIssue(friend, null, readFailure(err))
         batchProgress.value.failedFriends += 1
       }
       if (!batchCancelled.value) await new Promise((r) => setTimeout(r, 200))
@@ -754,6 +894,10 @@ const handleBatchDownload = async () => {
 
     const { addedAlbums, skippedAlbums, failedFriends } = batchProgress.value
     const batchSummary = await finishDownloadBatch(downloadBatch, batchCancelled.value)
+    if (audit.value) {
+      audit.value.summary = batchSummary
+      audit.value.cancelled = batchCancelled.value
+    }
     batchFinished = true
     if (batchCancelled.value) {
       ElMessage.warning(`已取消批量下载；${batchSummaryText(batchSummary)}`)
@@ -765,7 +909,7 @@ const handleBatchDownload = async () => {
     } else {
       ElMessage.warning(
         `批量下载结束：未加入任何相册` +
-          (skippedAlbums > 0 ? `（跳过 ${skippedAlbums} 个空/无权限相册）` : '') +
+          (skippedAlbums > 0 ? `（跳过 ${skippedAlbums} 本，详见备份检查）` : '') +
           (failedFriends > 0 ? `，${failedFriends} 位好友处理失败` : '')
       )
     }
@@ -780,6 +924,42 @@ const handleBatchDownload = async () => {
   }
 }
 
+const resumeRead = async (issue) => {
+  const report = audit.value
+  if (batchActive.value || !report || !issue.resume) return
+  const { friend, downloadBatch, album } = toRaw(issue.resume)
+  if (album && downloadStore.isAlbumFetching(album.id)) {
+    ElMessage.info('正在读取这个相册，请稍后重试')
+    return
+  }
+  batchActive.value = true
+  batchCancelled.value = false
+  batchCancelling.value = false
+  batchProgress.value = {
+    current: 1,
+    total: 1,
+    friendName: primaryName(friend),
+    addedAlbums: 0,
+    skippedAlbums: 0,
+    failedFriends: 0
+  }
+  report.problems = report.problems.filter((item) => item !== issue)
+  try {
+    const counts = await downloadFriendAllAlbums(friend, downloadBatch, issue.resume)
+    if (audit.value !== report) return
+    const summary = await finishDownloadBatch(downloadBatch, batchCancelled.value)
+    if (audit.value !== report) return
+    report.summary = summary
+    report.cancelled = batchCancelled.value
+    if (counts.added) ElMessage.success('已补充下载任务')
+  } catch (error) {
+    if (audit.value === report) noteIssue(friend, album, readFailure(error))
+  } finally {
+    batchActive.value = false
+    batchCancelling.value = false
+  }
+}
+
 const cancelBatchDownload = () => {
   if (!batchActive.value || batchCancelling.value) return
   batchCancelling.value = true
@@ -788,11 +968,12 @@ const cancelBatchDownload = () => {
 }
 
 // 拉取好友全部相册列表；以服务端总数/游标为终点，不设会截断大空间的固定页数。
-const fetchAllAlbumsForFriend = async (friendUin) => {
+const fetchAllAlbumsForFriend = async (friend, downloadBatch, resume) => {
+  const friendUin = friend.uin
   const collected = []
-  const seen = new Set()
+  const seen = resume?.seen || new Set()
   const pageNum = 100
-  let pageStart = 0
+  let pageStart = resume?.pageStart || 0
 
   while (!batchCancelled.value) {
     if (batchCancelled.value) break
@@ -805,7 +986,8 @@ const fetchAllAlbumsForFriend = async (friendUin) => {
           ),
         { attempts: 3, delayMs: 400 }
       )
-      if (res?.code !== undefined && res.code !== 0) break
+      if (batchCancelled.value) break
+      if (!res?.data || (res.code !== undefined && res.code !== 0)) throw res || new Error()
       const data = res?.data || {}
       let albums = []
       if (Array.isArray(data.albumListModeSort) && data.albumListModeSort.length) {
@@ -814,8 +996,15 @@ const fetchAllAlbumsForFriend = async (friendUin) => {
         albums = data.albumListModeClass.flatMap((c) => c.albumList || [])
       } else if (Array.isArray(data.albumList)) {
         albums = data.albumList
+      } else if (
+        !Array.isArray(data.albumListModeClass) &&
+        !Array.isArray(data.albumListModeSort) &&
+        Number(data.albumsInUser) !== 0
+      ) {
+        throw new Error()
       }
 
+      const previousSize = seen.size
       for (const a of albums) {
         if (a?.id && !seen.has(a.id)) {
           seen.add(a.id)
@@ -837,11 +1026,23 @@ const fetchAllAlbumsForFriend = async (friendUin) => {
         nextOffset: nextPageStart,
         total
       })
-      if (!hasMore) break
+      if (!hasMore) {
+        if (total > seen.size) noteIssue(friend, null, '部分相册未返回')
+        else if (!seen.size) noteIssue(friend, null, '暂无可见相册')
+        break
+      }
+      if (previousSize === seen.size || nextPageStart <= pageStart) throw new Error()
       pageStart = nextPageStart
       await new Promise((r) => setTimeout(r, 80))
     } catch (err) {
-      console.error('[FriendDrawer] 拉取好友相册列表失败', err?.code)
+      const retry = classifyContentLoadFailure(err, { label: '相册', friendMode: true }).retryable
+      if (!batchCancelled.value)
+        noteIssue(
+          friend,
+          null,
+          readFailure(err, seen.size > 0),
+          retry ? { friend, downloadBatch, seen, pageStart } : null
+        )
       break
     }
   }
@@ -849,26 +1050,37 @@ const fetchAllAlbumsForFriend = async (friendUin) => {
 }
 
 // 流式获取好友某相册照片并加入下载队列
-const downloadFriendAllAlbums = async (friend, downloadBatch = null) => {
+const downloadFriendAllAlbums = async (friend, downloadBatch = null, resume = null) => {
   let added = 0
   let skipped = 0
 
-  const albums = await fetchAllAlbumsForFriend(friend.uin)
+  const albums = resume?.album
+    ? [resume.album]
+    : await fetchAllAlbumsForFriend(friend, downloadBatch, resume)
   if (!albums.length) return { added, skipped }
 
   for (const album of albums) {
     if (batchCancelled.value) break
-    if (downloadStore.isAlbumDownloading(album.id) || downloadStore.isAlbumFetching(album.id)) {
+    if (
+      (!resume?.album && downloadStore.isAlbumDownloading(album.id)) ||
+      downloadStore.isAlbumFetching(album.id)
+    ) {
+      noteIssue(friend, album, '已有进行中的任务')
       skipped++
       continue
     }
 
     downloadStore.startAlbumFetch(album.id, album.total || 0)
     let addedPhotos = 0
-    let pageStart = 0
+    let readCount = resume?.readCount || 0
+    const previousCount = readCount
+    let incomplete = false
+    const seenPhotos = resume?.seenPhotos || new Set()
+    let pageStart = resume?.album ? resume.pageStart : 0
     const batchSize = 100
 
     while (!batchCancelled.value) {
+      let reading = true
       try {
         const detail = await retryPageRequest(
           () =>
@@ -878,20 +1090,34 @@ const downloadFriendAllAlbums = async (friend, downloadBatch = null) => {
             ),
           { attempts: 3, delayMs: 400 }
         )
-        if (detail?.code !== undefined && detail.code !== 0) break
+        if (batchCancelled.value) break
+        if (!detail?.data || (detail.code !== undefined && detail.code !== 0))
+          throw detail || new Error()
 
         const photoData = detail?.data || {}
-        const photoList = Array.isArray(photoData.photoList) ? photoData.photoList : []
+        if (!Array.isArray(photoData.photoList) && Number(photoData.totalInAlbum) !== 0)
+          throw new Error()
+        reading = false
+        const rawPhotos = photoData.photoList || []
+        const photoList = rawPhotos.filter((p) => {
+          const key = p.lloc || p.id || p.picKey
+          if (!key) return true
+          if (seenPhotos.has(key)) return false
+          seenPhotos.add(key)
+          return true
+        })
+        readCount += photoList.length
+        if (audit.value) audit.value.read += photoList.length
         const nextPageStartValue = Number(photoData.nextPageStart)
         const nextPageStart =
           Number.isFinite(nextPageStartValue) && nextPageStartValue >= pageStart
             ? nextPageStartValue
-            : pageStart + batchSize
-        const totalPhotos = Number(album.total)
+            : pageStart + rawPhotos.length
+        const totalPhotos = Number(photoData.totalInAlbum ?? album.total)
         const hasMore = shouldContinuePagination({
           serverHasMore: photoData.hasMore,
           cursorMoved: nextPageStart > pageStart,
-          itemCount: photoList.length,
+          itemCount: rawPhotos.length,
           pageSize: batchSize,
           nextOffset: nextPageStart,
           total: totalPhotos
@@ -912,6 +1138,7 @@ const downloadFriendAllAlbums = async (friend, downloadBatch = null) => {
             batch: downloadBatch
           })
           addedPhotos += batchTaskIds(result).length
+          if (audit.value) audit.value.queued += batchTaskIds(result).length
         }
 
         const processedCount =
@@ -920,17 +1147,40 @@ const downloadFriendAllAlbums = async (friend, downloadBatch = null) => {
             : nextPageStart
         downloadStore.updateFetchProgress(album.id, processedCount)
 
-        if (!hasMore) break
+        if (!hasMore) {
+          if (totalPhotos > readCount || photoData.hasMore === true)
+            noteIssue(friend, album, '已读取 ' + readCount + ' 项，可能仍有内容未返回')
+          break
+        }
+        if (!photoList.length || nextPageStart <= pageStart) throw new Error()
         pageStart = nextPageStart
         await new Promise((r) => setTimeout(r, 100))
       } catch (err) {
-        console.error('[FriendDrawer] 拉取相册照片失败', err?.code)
+        incomplete = true
+        const retry =
+          reading && classifyContentLoadFailure(err, { label: '相册', friendMode: true }).retryable
+        if (!batchCancelled.value)
+          noteIssue(
+            friend,
+            album,
+            readFailure(err, readCount > 0),
+            retry ? { friend, album, downloadBatch, pageStart, seenPhotos, readCount } : null
+          )
         break
       }
     }
 
     downloadStore.setAlbumFetching(album.id, false)
     downloadStore.resetAlbumState(album.id)
+    if (!incomplete && !batchCancelled.value && !addedPhotos) {
+      if (readCount > previousCount)
+        noteIssue(
+          friend,
+          album,
+          downloadBatch?.dateRange ? '所选日期内未加入任务' : '未加入下载任务'
+        )
+      else if (!readCount && !Number(album.total)) noteIssue(friend, album, '暂无可见照片')
+    }
     if (addedPhotos > 0) added++
     else skipped++
     await new Promise((r) => setTimeout(r, 150))
@@ -2103,6 +2353,57 @@ defineExpose({ toggleDrawer, closeDrawer })
   .drawer-friend-item:hover {
     transform: none !important;
   }
+}
+
+.birthday-list {
+  max-height: 94px;
+  overflow: auto;
+  padding: 0 10px;
+}
+.birthday-list div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.birthday-list button {
+  font-size: 12px;
+  padding: 6px;
+  color: var(--ds-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.audit-summary {
+  margin: 4px 9px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--ds-bg-2);
+  color: var(--ds-text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+.audit-list {
+  max-height: 45vh;
+  overflow: auto;
+}
+.audit-list > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--ds-border-light);
+  overflow-wrap: anywhere;
+}
+.audit-list small {
+  color: var(--ds-text-secondary);
+  flex: none;
+  max-width: 50%;
+}
+.audit p {
+  margin-bottom: 12px;
 }
 </style>
 
