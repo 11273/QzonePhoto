@@ -2,7 +2,16 @@
   <div class="photo-module">
     <ModuleHeader :title="isFriendPhotos || isFriendContext ? '好友照片' : '我的照片'">
       <template #actions>
-        <template v-if="!isFriendContext && !isFriendPhotos">
+        <AppActionButton
+          v-if="!isSelectionMode"
+          variant="ghost"
+          ui-size="compact"
+          :aria-pressed="calendar"
+          @click="calendar = !calendar"
+        >
+          {{ calendar ? '时间线' : '日历' }}
+        </AppActionButton>
+        <template v-if="!calendar && !isFriendContext && !isFriendPhotos">
           <AppActionButton
             v-if="!isSelectionMode"
             variant="ghost"
@@ -63,6 +72,20 @@
       </button>
     </nav>
 
+    <div v-if="calendar" class="photo-calendar-controls">
+      <select v-model="calendarShot" aria-label="日历时间依据">
+        <option :value="false">上传时间</option>
+        <option :value="true">拍摄时间</option>
+      </select>
+      <select v-model="calendarMonth" aria-label="日历月份">
+        <option value="">全部月份</option>
+        <option v-for="month in calendarMonths" :key="month" :value="month">
+          {{ month === 'unknown' ? '时间未知' : month }}
+        </option>
+      </select>
+      <span>已加载的影像 · {{ calendarCount }} 项</span>
+    </div>
+
     <!-- 动态时间线内容 -->
     <div class="module-content">
       <el-scrollbar
@@ -90,6 +113,41 @@
               重新加载
             </el-button>
           </EmptyState>
+
+          <div v-else-if="calendar" class="photo-calendar">
+            <section v-for="[day, items] in calendarDays" :key="day">
+              <h3>
+                {{ day || '时间未知' }} <small>{{ items.length }} 项</small>
+              </h3>
+              <div class="calendar-grid">
+                <button
+                  v-for="({ feed, media }, i) in items"
+                  :key="feed.id + ':' + i"
+                  type="button"
+                  :class="{ masked: privacyStore.privacyMode }"
+                  :aria-label="(day || '时间未知') + ' 第 ' + (i + 1) + ' 项'"
+                  @click="previewCalendar(items, i, $event)"
+                >
+                  <img
+                    v-if="!isVideoMedia(media) || mediaPreviewCover(media)"
+                    :src="isVideoMedia(media) ? mediaPreviewCover(media) : media.thumb || media.url"
+                    alt=""
+                    loading="lazy"
+                  />
+                  <span v-if="isVideoMedia(media)">视频</span>
+                </button>
+              </div>
+            </section>
+            <p v-if="!calendarCount && !loadingMore">已加载内容中没有匹配的影像</p>
+            <LoadingState v-if="loadingMore" text="正在整理更多影像…" />
+            <ContentPartialNotice
+              v-else-if="loadFailureState"
+              :state="loadFailureState"
+              title="仅显示已读取的影像"
+              @retry="loadMoreFeeds"
+            />
+            <div v-else-if="hasMore" ref="loadMoreTrigger" class="load-more-trigger"></div>
+          </div>
 
           <!-- ========== 好友照片：网格卡片布局 ========== -->
           <div v-else-if="isFriendPhotos" class="friend-photos-grid">
@@ -747,6 +805,7 @@ import {
 } from '@lucide/vue'
 import { ElMessage, ElMessageBox, ElLoading } from 'element-plus'
 import { ElDialog, ElButton } from 'element-plus'
+import { photoDay, photoTimestamp } from '@shared/album-filters.mjs'
 import MediaPreview from '@renderer/components/MediaPreview/index.vue'
 import HoverVideoPreview from '@renderer/components/HoverVideoPreview/index.vue'
 import { useUserStore } from '@renderer/store/user.store'
@@ -939,6 +998,70 @@ const detectFeedMedia = (feed) => {
   return 'photo'
 }
 
+const calendar = ref(false)
+const calendarShot = ref(false)
+const calendarMonth = ref('')
+const calendarData = computed(() => {
+  const filters = !isFriendPhotos.value && leftRef?.value?.photoFilters
+  const months = new Set()
+  const years = new Set()
+  const days = new Map()
+  const groups = []
+  let count = 0
+  for (const feed of feeds.value) {
+    const visible = []
+    for (const media of feed.media || []) {
+      const day = photoDay(photoTimestamp(media, calendarShot.value))
+      const year = day ? Number(day.slice(0, 4)) : 0
+      if (year) years.add(year)
+      if (filters?.year && filters.year !== 'all' && year !== filters.year) continue
+      if (
+        filters?.media &&
+        filters.media !== 'all' &&
+        filters.media !== (isVideoMedia(media) ? 'video' : 'photo')
+      )
+        continue
+      const month = day.slice(0, 7) || 'unknown'
+      months.add(month)
+      if (calendarMonth.value && month !== calendarMonth.value) continue
+      if (!days.has(day)) days.set(day, [])
+      days.get(day).push({ media, feed })
+      visible.push(media)
+      count++
+    }
+    if (visible.length) groups.push({ ...feed, media: visible })
+  }
+  return {
+    months: [...months].sort().reverse(),
+    years,
+    days: [...days].sort(([a], [b]) => b.localeCompare(a)),
+    count,
+    groups
+  }
+})
+const calendarDays = computed(() => calendarData.value.days)
+const calendarMonths = computed(() => calendarData.value.months)
+const calendarCount = computed(() => calendarData.value.count)
+watch([calendar, calendarShot], () => {
+  if (leftRef?.value?.photoFilters) leftRef.value.photoFilters.year = 'all'
+  calendarMonth.value = ''
+  updateLeftPhotoStats()
+})
+watch(
+  [
+    calendar,
+    calendarShot,
+    calendarMonth,
+    () => leftRef?.value?.photoFilters?.year,
+    () => leftRef?.value?.photoFilters?.media
+  ],
+  () => {
+    timelineScrollbarRef.value?.setScrollTop(0)
+  }
+)
+watch([() => leftRef?.value?.photoFilters?.year, () => leftRef?.value?.photoFilters?.media], () => {
+  calendarMonth.value = ''
+})
 // 应用 sidebar 筛选（仅 my-photos 时生效）
 const filteredFeeds = computed(() => {
   if (isFriendPhotos.value) return feeds.value
@@ -1019,7 +1142,9 @@ const getDownloadableMedia = (feed) => {
 }
 
 const downloadableFeeds = computed(() => {
-  return filteredFeeds.value.filter((feed) => getDownloadableMedia(feed).length > 0)
+  return (calendar.value ? calendarData.value.groups : filteredFeeds.value).filter(
+    (feed) => getDownloadableMedia(feed).length > 0
+  )
 })
 
 const downloadableMediaCount = computed(() => {
@@ -1095,11 +1220,11 @@ const updateLeftPhotoStats = () => {
     feedsCount: feeds.value.length,
     commentSum,
     likeSum,
-    years: [...yearsSet].sort((a, b) => b - a)
+    years: [...(calendar.value ? calendarData.value.years : yearsSet)].sort((a, b) => b - a)
   })
 }
 
-watch(feeds, updateLeftPhotoStats, { deep: false })
+watch(() => feeds.value.length, updateLeftPhotoStats)
 watch(() => props.photoType, updateLeftPhotoStats)
 
 // 滚动加载相关
@@ -1734,7 +1859,15 @@ const stopMediaHoverPreview = (feed, index) => {
 }
 
 // 预览媒体（图片/视频）—— 统一走 MediaPreview，图视频混合切换
-const previewMedia = async (media, index, feed = null, event = null) => {
+const previewCalendar = (items, index, event) =>
+  previewMedia(
+    items.map((item) => item.media),
+    index,
+    null,
+    event,
+    items
+  )
+const previewMedia = async (media, index, feed = null, event = null, origins = null) => {
   if (!media || !Array.isArray(media) || media.length === 0) return
   clearHoverPreviewTimer()
   hoverPreviewKey.value = ''
@@ -1743,25 +1876,28 @@ const previewMedia = async (media, index, feed = null, event = null) => {
   previewSourceRect.value = rect
     ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
     : null
-  previewItems.value = media.map((m) => ({
-    type: isVideoMedia(m) ? 'video' : 'image',
-    src: isVideoMedia(m) ? '' : m.bigUrl || m.url,
-    thumb: isVideoMedia(m) ? mediaPreviewCover(m) : m.thumb || m.url,
-    title: m.title || '',
-    details: buildMediaDetailRows(m, {
-      type: isVideoMedia(m) ? '视频' : '照片',
-      albumName: feed?.albumName || feed?.albumTitle || '',
-      author: feed?.owner?.name || feed?.owner?.nick || '',
-      publishedAt: feed?.time || feed?.date || '',
-      description: m.desc || feed?.text || '',
-      commentCount: feed?.commentCount || 0,
-      likeCount: feed?.likeCount || 0,
-      viewCount: feed?.visitorCount || 0
-    }),
-    needsResolve: isVideoMedia(m),
-    _media: m,
-    _feed: feed
-  }))
+  previewItems.value = media.map((m, i) => {
+    const origin = origins?.[i]?.feed || feed
+    return {
+      type: isVideoMedia(m) ? 'video' : 'image',
+      src: isVideoMedia(m) ? '' : m.bigUrl || m.url,
+      thumb: isVideoMedia(m) ? mediaPreviewCover(m) : m.thumb || m.url,
+      title: m.title || '',
+      details: buildMediaDetailRows(m, {
+        type: isVideoMedia(m) ? '视频' : '照片',
+        albumName: origin?.albumName || origin?.albumTitle || '',
+        author: origin?.owner?.name || origin?.owner?.nick || '',
+        publishedAt: origin?.time || origin?.date || '',
+        description: m.desc || origin?.text || '',
+        commentCount: origin?.commentCount || 0,
+        likeCount: origin?.likeCount || 0,
+        viewCount: origin?.visitorCount || 0
+      }),
+      needsResolve: isVideoMedia(m),
+      _media: m,
+      _feed: origin
+    }
+  })
   previewIndex.value = Math.max(0, index)
   previewVisible.value = true
 }
@@ -2317,6 +2453,7 @@ const loadMoreFeeds = async () => {
 
 // 处理刷新按钮点击
 const handleRefresh = async () => {
+  if (calendar.value) calendarMonth.value = ''
   if (loading.value) {
     return // 如果正在加载，不执行刷新
   }
@@ -2500,6 +2637,7 @@ const debouncedSetupObserver = () => {
 }
 
 const resetFeedsAndLoad = () => {
+  calendarMonth.value = ''
   // 切换照片来源或好友 host 时，旧分页结果必须作废，避免把上一个人的数据拼进来。
   currentLoadId++
   hoverPreviewRequestId += 1
@@ -2571,6 +2709,79 @@ onUnmounted(() => {
   background: color-mix(in srgb, var(--theme-canvas) 82%, transparent);
 }
 
+.photo-calendar-controls {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 22px;
+  font-size: 12px;
+  color: var(--theme-text-secondary);
+  border-bottom: 1px solid var(--theme-border-subtle);
+  select {
+    background: var(--ds-bg-2);
+    color: inherit;
+    border: 1px solid var(--ds-border-light);
+    padding: 5px 10px;
+    border-radius: 7px;
+    cursor: pointer;
+  }
+  span {
+    margin-left: auto;
+  }
+}
+.photo-calendar {
+  color: var(--theme-text-secondary);
+  h3 {
+    margin: 4px 0 12px;
+    font-size: 14px;
+    color: var(--theme-text-primary);
+  }
+  section {
+    margin-bottom: 20px;
+  }
+  small {
+    font-weight: 400;
+    color: var(--theme-text-secondary);
+    margin-left: 6px;
+  }
+}
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(106px, 1fr));
+  gap: 6px;
+  button {
+    position: relative;
+    aspect-ratio: 1;
+    padding: 0;
+    overflow: hidden;
+    background: var(--ds-bg-2);
+    border: 0;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  button:hover {
+    outline: 2px solid var(--theme-brand-accent);
+  }
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .masked img {
+    filter: blur(var(--qz-privacy-media-blur));
+  }
+  span {
+    position: absolute;
+    bottom: 6px;
+    right: 6px;
+    color: var(--theme-text-inverse);
+    background: var(--theme-backdrop);
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-size: 11px;
+  }
+}
 .photo-source-tabs {
   display: flex;
   flex: 0 0 auto;
