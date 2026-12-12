@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import {
@@ -218,10 +219,36 @@ test('Spring fortunes draw without replacement, including across deck boundaries
     assert.equal(new Set(wishes).size, wishes.length)
     assert.ok(wishes.some((wish) => [...wish].length === 4))
     const letters = wishes.filter((wish) => wish.includes('\n'))
-    assert.ok(letters.length >= 20)
-    assert.ok(letters.every((wish) => wish.split('\n').every((line) => [...line].length <= 14)))
+    assert.equal(letters.length * 3, wishes.length * 2)
+    for (const wish of wishes) {
+      const lines = wish.split('\n')
+      assert.ok(lines.length <= 2)
+      assert.ok(
+        lines.every((line) => line.length > 0 && [...line].length <= 9),
+        wish
+      )
+    }
     assert.notEqual(wishes[0], previous)
     previous = wishes.at(-1)
+  }
+})
+
+test('Spring wish lettering ships locally with the character set used to build it', () => {
+  const assets = new URL('../website/assets/holiday/', import.meta.url)
+  const { fortuneLettering, icons } = JSON.parse(
+    readFileSync(new URL('spring-festival-sources.json', assets), 'utf8')
+  )
+  const sha256 = (data) => createHash('sha256').update(data).digest('hex')
+  const characters = [...new Set(SPRING_WISHES.join('').replaceAll('\n', ''))].sort().join('')
+  assert.equal(
+    sha256(characters),
+    fortuneLettering.characterSetSha256,
+    'rebuild the wish font subset'
+  )
+  const font = readFileSync(new URL('spring-wishes/brush.woff2', assets))
+  assert.equal(sha256(font), fortuneLettering.localSha256)
+  for (const icon of icons) {
+    assert.equal(sha256(readFileSync(new URL(icon.file, assets))), icon.localSha256, icon.file)
   }
 })
 
@@ -237,7 +264,7 @@ test('each surprise arrives after three to five launches', () => {
   }
   for (let round = 0; round < 80; round++) {
     const three = [draw(), draw(), draw()]
-    assert.equal(three.filter((wish) => wish.includes('\n')).length, 1)
+    assert.equal(three.filter((wish) => wish.includes('\n')).length, 2)
     let count = 1
     while (!shouldWish() && count <= 5) count++
     assert.ok(count >= 3 && count <= 5)

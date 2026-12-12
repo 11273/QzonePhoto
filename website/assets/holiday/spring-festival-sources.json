@@ -9,9 +9,10 @@
     "license": "SIL Open Font License 1.1",
     "licenseFile": "website/assets/holiday/spring-wishes/OFL.txt",
     "localFile": "website/assets/holiday/spring-wishes/brush.woff2",
-    "processing": "Local WOFF2 subset renamed Qzone Spring Brush. Includes all 191 characters and punctuation in the 72 wishes.",
+    "characterSetSha256": "02b54935f30dbfe4900518d02c680972b15a30c623da9d1c2557cfe861b21b82",
+    "processing": "Local WOFF2 subset renamed Qzone Spring Brush. Includes all 327 characters and punctuation in the 96 wishes.",
     "originalSha256": "6d2546bb189c732a8ca29af9e22457b152387d158aa459e4ac2ce1e51788b7fb",
-    "localSha256": "ee98e711f878e4043603f5fdf4fa2fbe62ea352a4c669d3e66d78d8edc22d919"
+    "localSha256": "e5e9f96707865c123abba47b92666a75ea944c01ff9d099dd21aeb08268efbf0"
   },
   "icons": [
     {

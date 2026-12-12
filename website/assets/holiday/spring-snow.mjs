@@ -82,6 +82,74 @@ export function createSnowMounds(place, seed) {
   }
 }
 
+// 雪沿随卡片滚走，碎雪留在碰撞位置。按现有雪段落下，空隙处不产生雪粒。
+function scatterSnow(button, pieces, edge) {
+  const bounds = button.getBoundingClientRect()
+  const spray = document.createElement('div')
+  spray.className = 'spring-snow-spill'
+  spray.setAttribute('aria-hidden', 'true')
+  spray.style.top = edge + 'px'
+  spray.style.left = bounds.left + 'px'
+  spray.style.width = bounds.width + 'px'
+  for (const piece of pieces) {
+    const count = piece.height > 7 ? 3 : 2
+    for (let i = 0; i < count; i++) {
+      const chip = document.createElement('span')
+      const x = piece.start + piece.width * ((i + rand(0.15, 0.85)) / count)
+      const size = i === 0 ? Math.min(9, piece.height * 0.72) : rand(1.6, 3.6)
+      chip.style.left = x * 100 + '%'
+      chip.style.height = size + 'px'
+      chip.style.width = (i === 0 ? size * rand(1.6, 2.8) : size) + 'px'
+      if (i === 0) chip.style.setProperty('--mound-mask', 'var(--spring-' + piece.shape + ')')
+      chip.style.setProperty('--drift', Math.round(rand(-18, 18)) + 'px')
+      chip.style.setProperty('--drop', Math.round(rand(23, 57)) + 'px')
+      chip.style.setProperty('--turn', Math.round(rand(-125, 125)) + 'deg')
+      chip.style.animationDuration = Math.round(rand(410, 680)) + 'ms'
+      chip.style.animationDelay = Math.round(rand(0, 75)) + 'ms'
+      spray.append(chip)
+    }
+  }
+  document.body.append(spray)
+  return spray
+}
+
+export function watchSnowEdge(button, place, signal, onHit, onReturn) {
+  const onPage = place === 'product' || place === 'download'
+  const header = onPage && document.querySelector('.site-header')
+  const pane = button.closest('.el-scrollbar__wrap')
+  if (!pane && !header) return
+  const scrollTop = () => (pane ? pane.scrollTop : window.scrollY)
+  let previous = scrollTop()
+  let frame
+  let cleared = false
+  function update() {
+    frame = undefined
+    const current = scrollTop()
+    const travel = current - previous
+    previous = current
+    if (!button.isConnected || !travel) return
+    if (cleared ? travel > 0 : travel < 0) return
+    const edge = pane ? pane.getBoundingClientRect().top : header.getBoundingClientRect().bottom
+    const bounds = button.getBoundingClientRect()
+    if (cleared && (current <= 0 || bounds.top >= edge)) {
+      cleared = false
+      onReturn()
+    } else if (!cleared && bounds.top <= edge && bounds.bottom + travel > edge) {
+      // 滚轮可能在一帧内越过整张卡片，只在雪沿经过边界时测量实际雪峰。
+      cleared = onHit(edge)
+    }
+  }
+  const target = pane || window
+  target.addEventListener(
+    'scroll',
+    () => {
+      frame ??= requestAnimationFrame(update)
+    },
+    { passive: true, signal }
+  )
+  signal.addEventListener('abort', () => cancelAnimationFrame(frame), { once: true })
+}
+
 export function mountSnowCap(button, place, seed = Math.floor(Math.random() * formations.length)) {
   const nextMound = createSnowMounds(place, seed)
   const labels = {
@@ -97,11 +165,15 @@ export function mountSnowCap(button, place, seed = Math.floor(Math.random() * fo
     button.title = label
   }
   let regrowth
+  let spill
+  let spillTimer
+  let snowPieces
   let brushed = false
   let ledgeWidth = 0
   function settle() {
     brushed = false
     const { life, delay, pieces } = nextMound(ledgeWidth)
+    snowPieces = pieces
     const pile = document.createElement('span')
     pile.className = 'spring-snow-mound'
     pile.setAttribute('aria-hidden', 'true')
@@ -127,6 +199,28 @@ export function mountSnowCap(button, place, seed = Math.floor(Math.random() * fo
   }
   function finished(event) {
     if (event.target.classList.contains('spring-snow-mound')) settle()
+  }
+  function removeSpill() {
+    clearTimeout(spillTimer)
+    spill?.remove()
+    spill = null
+  }
+  function knockOff(edge) {
+    const pile = button.firstElementChild
+    if (document.hidden || brushed || !pile || !snowPieces.length || !button.offsetWidth) {
+      return false
+    }
+    const touching = [...pile.children].some((piece) => piece.getBoundingClientRect().top <= edge)
+    if (!touching || Number(getComputedStyle(pile).opacity) < 0.1) return false
+    removeSpill()
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      spill = scatterSnow(button, snowPieces, edge)
+      spillTimer = setTimeout(removeSpill, 800)
+    }
+    brushed = true
+    pile.remove()
+    recordHolidayAction('snow_scroll')
+    return true
   }
   function brush(event) {
     event.stopPropagation()
@@ -157,6 +251,9 @@ export function mountSnowCap(button, place, seed = Math.floor(Math.random() * fo
   const pause = () => button.classList.toggle('snow-paused', document.hidden)
   const listeners = new AbortController()
   const opts = { signal: listeners.signal }
+  watchSnowEdge(button, place, listeners.signal, knockOff, () => {
+    regrowth = setTimeout(settle, rand(350, 700))
+  })
   if (labels[place]) button.addEventListener('click', brush, opts)
   button.addEventListener('animationend', finished, opts)
   document.addEventListener('visibilitychange', pause, opts)
@@ -173,5 +270,6 @@ export function mountSnowCap(button, place, seed = Math.floor(Math.random() * fo
     observer.disconnect()
     listeners.abort()
     clearTimeout(regrowth)
+    removeSpill()
   }
 }

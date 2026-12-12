@@ -1,7 +1,10 @@
-.spring-snow-cap {
+.spring-snow-cap,
+.spring-snow-spill {
   --spring-snowcap: url('./spring-festival-snowcap.svg');
   --spring-snowbank: url('./spring-festival-snowbank.svg');
   --spring-snowdrift: url('./spring-festival-snowdrift.svg');
+}
+.spring-snow-cap {
   --snow-rim: 11px;
   position: absolute;
   z-index: 2;
@@ -150,6 +153,38 @@ button.spring-snow-cap--star {
   animation: spring-brushed-grain var(--grain-life) ease-in both;
   pointer-events: none;
 }
+.spring-snow-spill {
+  position: fixed;
+  z-index: 4;
+  height: 72px;
+  contain: strict;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1px rgb(83 48 41 / 28%));
+}
+.spring-snow-spill > span {
+  position: absolute;
+  top: 0;
+  border-radius: 50%;
+  background: var(--spring-snow-surface);
+  mask-image: var(--mound-mask, none);
+  /* 碎块只取雪峰的一部分，落下时不再带一整排融雪滴。 */
+  mask-size: 155% 170%;
+  mask-position: center 12%;
+  animation: spring-snow-fall ease-in both;
+}
+@keyframes spring-snow-fall {
+  from {
+    opacity: 0.96;
+    transform: translate(-50%, -30%) rotate(calc(var(--turn) * 0.16));
+  }
+  35% {
+    opacity: 0.88;
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--drift), var(--drop)) rotate(var(--turn)) scale(0.48);
+  }
+}
 @keyframes spring-brushed-grain {
   from {
     opacity: 0.94;
@@ -173,12 +208,14 @@ button.spring-snow-cap--star {
   .spring-snow-piece.has-melt::after {
     animation: none;
   }
-  .spring-snow-grain {
+  .spring-snow-grain,
+  .spring-snow-spill {
     display: none;
   }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .spring-snow-cap {
+  .spring-snow-cap,
+  .spring-snow-spill {
     display: none;
   }
 }

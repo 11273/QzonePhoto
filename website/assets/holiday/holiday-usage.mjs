@@ -5,6 +5,7 @@ const actions = new Set([
   'wish_draw',
   'wish_bonus',
   'snow_brush',
+  'snow_scroll',
   'download',
   'download_nav',
   'upload',

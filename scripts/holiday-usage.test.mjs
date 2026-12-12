@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import { mountHolidayUsage, recordHolidayAction } from '../website/assets/holiday/holiday-usage.mjs'
 import { watchSpringWelcome } from '../website/assets/holiday/spring-celebration.mjs'
+import { watchSnowEdge } from '../website/assets/holiday/spring-snow.mjs'
 
 test('only visible campaigns count, and leaving a page preserves each manual click', (t) => {
   const doc = Object.assign(new EventTarget(), { documentElement: { dataset: {} }, hidden: false })
@@ -55,6 +56,57 @@ test('each snow mask resolves relative to the shared stylesheet that paints the 
     const url = css.match(new RegExp('--spring-' + shape + ": url\\('([^']+)'\\)"))?.[1]
     assert.ok(url && existsSync(new URL(url, sheet)), shape)
   }
+})
+
+test('a slow scroll or a wheel jump clears an edge once until the card returns', (t) => {
+  const controller = new AbortController()
+  const pane = Object.assign(new EventTarget(), {
+    scrollTop: 0,
+    getBoundingClientRect: () => ({ top: 134 })
+  })
+  const cap = {
+    isConnected: true,
+    closest: () => pane,
+    getBoundingClientRect: () => ({ top: 140 - pane.scrollTop, bottom: 163 - pane.scrollTop })
+  }
+  let frame
+  globalThis.requestAnimationFrame = (fn) => {
+    frame = fn
+    return 1
+  }
+  globalThis.cancelAnimationFrame = () => {
+    frame = undefined
+  }
+  t.after(() => {
+    controller.abort()
+    delete globalThis.requestAnimationFrame
+    delete globalThis.cancelAnimationFrame
+  })
+  const events = []
+  watchSnowEdge(
+    cap,
+    'feed',
+    controller.signal,
+    (edge) => {
+      if (pane.scrollTop < 10) return false // 雪峰还没有碰到栏沿
+      events.push(edge)
+      return true
+    },
+    () => events.push('return')
+  )
+  function scroll(top) {
+    pane.scrollTop = top
+    pane.dispatchEvent(new Event('scroll'))
+    frame?.()
+    frame = undefined
+  }
+  for (const top of [1, 6, 9]) scroll(top)
+  assert.deepEqual(events, [])
+  for (const top of [10, 15, 110, 22, 0, 365, 380]) scroll(top)
+  assert.deepEqual(events, [134, 'return', 134])
+  controller.abort()
+  scroll(0)
+  assert.equal(events.length, 3)
 })
 
 function welcomeFixture(t) {
