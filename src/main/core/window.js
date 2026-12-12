@@ -525,7 +525,25 @@ export class WindowManager {
       await this._writeQzoneCookies(ses, cookieValues)
     }
 
-    await qzoneWindow.loadURL(targetUrl)
+    const recycle =
+      authUin && targetUrl === 'https://user.qzone.qq.com/' + authUin + '/photo#album-recycle'
+    await qzoneWindow.loadURL(recycle ? targetUrl.split('#')[0] : targetUrl)
+    if (recycle && !qzoneWindow.isDestroyed()) {
+      // 回收站依赖相册页的窗口上下文。只导航到官网入口，验证交由本人操作。
+      await qzoneWindow.webContents
+        .executeJavaScript(
+          `(() => {
+        if (location.origin !== 'https://user.qzone.qq.com') return
+        let attempts = 0
+        const timer = setInterval(() => {
+          if (++attempts >= 40) clearInterval(timer)
+          const link = document.getElementById('tphoto')?.contentDocument?.querySelector('a.js-nav-recyclebin')
+          if (link) { clearInterval(timer); link.click() }
+        }, 250)
+      })()`
+        )
+        .catch(() => {})
+    }
 
     if (is.dev) {
       qzoneWindow.webContents.openDevTools()

@@ -16,3 +16,35 @@ export function groupFileType(file) {
   if (/\.(zip|rar|7z|tar|gz|bz2|xz)$/i.test(file.name)) return '压缩包'
   return '其他'
 }
+
+export async function walkGroupFiles({ read, active, onPage }) {
+  const pending = [{ id: '/', path: '全部文件' }]
+  const visited = new Set(['/'])
+  for (const folder of pending) {
+    let start = 0
+    const seen = new Set()
+    while (active()) {
+      const page = await read(folder.id, start)
+      if (!active()) return
+      if (!Array.isArray(page?.items)) throw new Error('目录未读完，请重试')
+      const files = []
+      let fresh = 0
+      for (const item of page.items) {
+        if (!item.id || seen.has(item.id)) continue
+        seen.add(item.id)
+        fresh++
+        if (!item.folder) files.push({ ...item, path: folder.path })
+        else if (!visited.has(item.id)) {
+          visited.add(item.id)
+          pending.push({ id: item.id, path: folder.path + ' / ' + item.name })
+        }
+      }
+      onPage(files)
+      if (!page.hasMore) break
+      if (!fresh || !Number.isSafeInteger(page.next) || page.next <= start)
+        throw new Error('目录未读完，请重新搜索')
+      start = page.next
+    }
+    if (!active()) return
+  }
+}

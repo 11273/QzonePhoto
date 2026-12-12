@@ -7,6 +7,48 @@
       @enter-friend="emit('enter-friend', $event)"
     />
 
+    <div v-if="currentAlbum && filterOpen" class="album-filters">
+      <select v-if="groupAlbum" v-model="uploadOwner" aria-label="按上传人筛选">
+        <option value="">全部上传人</option>
+        <option :value="groupAccount">我上传的</option>
+        <option v-for="[id, name] in uploaders" :key="id" :value="id">{{ name }}</option>
+      </select>
+      <select
+        v-if="groupAlbum && (uploadBatchId || availableBatches.size)"
+        v-model="uploadBatchId"
+        aria-label="上传批次"
+      >
+        <option value="">全部批次</option>
+        <option
+          v-if="groupAlbum.filterBatch && !availableBatches.has(groupAlbum.filterBatch)"
+          :value="groupAlbum.filterBatch"
+        >
+          这次上传
+        </option>
+        <option v-for="[id, label] in availableBatches" :key="id" :value="id">{{ label }}</option>
+      </select>
+      <select v-if="!groupAlbum" v-model="byShot" aria-label="时间依据" @change="albumDate = ''">
+        <option :value="false">上传时间</option>
+        <option :value="true">拍摄时间</option>
+      </select>
+      <select v-model="albumDate" aria-label="按年月筛选">
+        <option value="">全部日期</option>
+        <option v-if="groupAlbum?.filterDay" :value="groupAlbum.filterDay">
+          {{ groupAlbum.filterDay }}
+        </option>
+        <option v-for="d in albumMonths" :key="d" :value="d">
+          {{ d === 'unknown' ? '时间未知' : d }}
+        </option>
+      </select>
+      <span
+        >{{ photoList.length }} 项{{
+          hasMore
+            ? ' · ' + ((filterActive || byShot) && !photoPartialState ? '整理中' : '已加载')
+            : ''
+        }}</span
+      >
+      <button type="button" @click="resetAlbumFilters">清除</button>
+    </div>
     <!-- 照片网格区域 -->
     <div ref="photoContainerRef" class="photo-container">
       <LoadingState v-if="loading" text="正在加载照片..." />
@@ -33,6 +75,13 @@
             @click="emit('retry-albums')"
           >
             重新加载
+          </el-button>
+          <el-button
+            v-if="!isFriendContext && !groupAlbum && !props.dialogMode"
+            plain
+            @click="topRef?.openRecycle()"
+          >
+            相册回收站
           </el-button>
         </EmptyState>
       </template>
@@ -67,6 +116,11 @@
         "
       />
       <el-scrollbar v-else ref="scrollbarRef" class="h-full" @scroll="handleScroll">
+        <EmptyState
+          v-if="filterActive && !photoList.length && !hasMore && !photoPartialState"
+          title="没有匹配的照片"
+          :description="groupAlbum ? '可切换上传人或清除筛选' : '请更换日期或清除筛选'"
+        />
         <!-- 按日期分组的照片 -->
         <div ref="photoTimelineRef" class="photo-timeline" @pointerdown="handleMarqueePointerDown">
           <SpringGridSnow
@@ -399,6 +453,7 @@
 </template>
 
 <script setup>
+import { photoDay, photoTimestamp, matchesPhoto } from '@shared/album-filters.mjs'
 import GroupIdentity from './group-identity.vue'
 import { createGroupPhotoReader } from '@shared/group-space'
 import { resolveVideoDownloadSource } from '@shared/video-download-source.mjs'
@@ -515,7 +570,97 @@ const syncCurrentAlbumTotal = (value) => {
     currentAlbum.value.total = parsed
   }
 }
-const photoList = ref([])
+const hasMore = ref(true)
+const albumRows = ref([])
+const uploadOwner = ref('')
+const uploadBatchId = ref(props.groupAlbum?.filterBatch || '')
+const albumDate = ref(props.groupAlbum?.filterDay || '')
+const byShot = ref(false)
+const filterOpen = ref(!!(uploadBatchId.value || albumDate.value))
+const filterActive = computed(() =>
+  Boolean(uploadOwner.value || uploadBatchId.value || albumDate.value)
+)
+const resetAlbumFilters = () => {
+  uploadOwner.value = ''
+  uploadBatchId.value = ''
+  albumDate.value = ''
+  byShot.value = false
+}
+provide('toggleAlbumFilter', () => {
+  filterOpen.value = !filterOpen.value
+  if (!filterOpen.value) resetAlbumFilters()
+})
+const uploaders = computed(() => {
+  const map = new Map()
+  for (const p of albumRows.value)
+    if (p.owner && p.owner !== groupAccount && !map.has(p.owner))
+      map.set(p.owner, (!privacyStore.privacyMode && p.ownername) || '成员 ' + (map.size + 1))
+  return map
+})
+const availableBatches = computed(() => {
+  const map = new Map()
+  for (const p of albumRows.value) {
+    if (!p.batchId || p.batchId === '0' || map.has(p.batchId)) continue
+    map.set(
+      p.batchId,
+      (p.batchId === props.groupAlbum?.filterBatch ? '这次上传' : '批次 ' + (map.size + 1)) +
+        ' · ' +
+        (photoDay(photoTimestamp(p)) || '时间未知')
+    )
+  }
+  return map
+})
+const albumMonths = computed(() => {
+  const months = new Set()
+  for (const p of albumRows.value) {
+    const day = photoDay(photoTimestamp(p, byShot.value))
+    months.add(day ? day.slice(0, 7) : 'unknown')
+    if (day) months.add(day.slice(0, 4))
+  }
+  return [...months].sort().reverse()
+})
+const photoList = computed(() => {
+  const options = {
+    owner: uploadOwner.value,
+    batch: uploadBatchId.value,
+    date: albumDate.value,
+    shot: byShot.value
+  }
+  const photos = filterActive.value
+    ? albumRows.value.filter((p) => matchesPhoto(p, options))
+    : albumRows.value
+  if (byShot.value)
+    return [...photos].sort((a, b) => photoTimestamp(b, true) - photoTimestamp(a, true))
+  return photos
+})
+provide('photoFilterActive', filterActive)
+watch([albumDate, byShot, uploadOwner, uploadBatchId], () => {
+  selectedPhotos.value.clear()
+  scrollbarRef.value?.setScrollTop(0)
+})
+watch(
+  () => currentAlbum.value?.id,
+  (id, old) => {
+    if (old && id !== old) {
+      resetAlbumFilters()
+      filterOpen.value = false
+    }
+  }
+)
+watch(
+  [
+    () => filterActive.value || byShot.value,
+    loading,
+    isScrollLoading,
+    hasMore,
+    photoPartialState,
+    () => albumRows.value.length
+  ],
+  ([active, busy, scrolling, more, partial, count]) => {
+    if (active && !busy && !scrolling && more && !partial && count) void loadMorePhotos()
+  },
+  { flush: 'post' }
+)
 
 // 选择状态
 const selectedPhotos = ref(new Set())
@@ -555,7 +700,7 @@ const photoSize = ref('mini')
 const currentPageStart = ref(0)
 const pageSize = ref(100)
 const total = ref(0)
-const hasMore = ref(true)
+
 const pageGuard = createPaginationGuard({ cooldownMs: 1500, maxFailures: 3 })
 
 // 媒体预览（图片+视频混合）
@@ -952,12 +1097,21 @@ const addDownloadTask = async (albumData) => {
   }
 }
 
+let albumVersion = 0
+function beginAlbumRead() {
+  isScrollLoading.value = false
+  loadingMore.value = false
+  pageGuard.reset()
+  return ++albumVersion
+}
+
 // 无限滚动加载更多照片
 const loadMorePhotos = async () => {
-  if (isScrollLoading.value || !currentAlbum.value || !hasMore.value) {
+  if (loading.value || isScrollLoading.value || !currentAlbum.value || !hasMore.value) {
     return
   }
 
+  const version = albumVersion
   const requestedPageSize = pageSize.value
   const pageStart = currentPageStart.value
   const pageKey = `${currentAlbum.value.id}:${pageStart}:${requestedPageSize}`
@@ -968,6 +1122,7 @@ const loadMorePhotos = async () => {
 
   try {
     const result = await fetchPhotosByTopicId(currentAlbum.value.id, pageStart, requestedPageSize)
+    if (version !== albumVersion) return
 
     if (result.success) {
       if (result.restrictionMessage) photoRestrictionMessage.value = result.restrictionMessage
@@ -989,7 +1144,7 @@ const loadMorePhotos = async () => {
       currentPageStart.value = result.nextPageStart
 
       // 过滤重复照片（根据 lloc 或组合键）
-      const existingKeys = new Set(photoList.value.map(photoSelectionKey))
+      const existingKeys = new Set(albumRows.value.map(photoSelectionKey))
 
       const newPhotos = result.photos.filter((photo) => {
         const key = photoSelectionKey(photo)
@@ -997,7 +1152,7 @@ const loadMorePhotos = async () => {
       })
 
       if (newPhotos.length > 0) {
-        photoList.value.push(...newPhotos)
+        albumRows.value.push(...newPhotos)
       }
 
       // 更新总数
@@ -1027,6 +1182,7 @@ const loadMorePhotos = async () => {
       })
     }
   } catch (error) {
+    if (version !== albumVersion) return
     console.error('加载更多照片失败:', error)
     const failureState = classifyContentLoadFailure(error, {
       label: '照片',
@@ -1045,11 +1201,12 @@ const loadMorePhotos = async () => {
       hasMore.value = false
     }
   } finally {
-    loadingMore.value = false
-    // 简单延迟解锁
-    setTimeout(() => {
-      isScrollLoading.value = false
-    }, 300)
+    if (version === albumVersion) {
+      loadingMore.value = false
+      setTimeout(() => {
+        if (version === albumVersion) isScrollLoading.value = false
+      }, 300)
+    }
   }
 }
 
@@ -1123,9 +1280,11 @@ const handleScroll = () => {
 
 // 监听当前相册变化
 watch(currentAlbum, async (newAlbum) => {
+  const version = beginAlbumRead()
   stopPhotoHoverPreview()
   if (!newAlbum) {
-    photoList.value = []
+    loading.value = false
+    albumRows.value = []
     photoLoadState.value = null
     photoPartialState.value = null
     total.value = 0
@@ -1143,7 +1302,7 @@ watch(currentAlbum, async (newAlbum) => {
 
   // 重置状态
   loading.value = true
-  photoList.value = []
+  albumRows.value = []
   photoLoadState.value = null
   photoPartialState.value = null
   photoRestrictionMessage.value = ''
@@ -1168,12 +1327,13 @@ watch(currentAlbum, async (newAlbum) => {
 
   try {
     const result = await fetchPhotosByTopicId(newAlbum.id, 0, pageSize.value)
+    if (version !== albumVersion) return
 
     if (result.success) {
       photoLoadState.value = null
       photoRestrictionMessage.value = result.restrictionMessage
       skippedPhotoCount.value = result.skippedCount
-      photoList.value = result.photos
+      albumRows.value = result.photos
       total.value = result.total
       syncCurrentAlbumTotal(total.value)
       currentPageStart.value = result.nextPageStart
@@ -1186,13 +1346,15 @@ watch(currentAlbum, async (newAlbum) => {
         albumAccessToken.value = null
         accessDialogData.value.error = '回答错误，请重试'
         const answered = await promptAlbumAccess(currentAlbum.value)
+        if (version !== albumVersion) return
         if (answered) {
           const retry = await fetchPhotosByTopicId(newAlbum.id, 0, pageSize.value)
+          if (version !== albumVersion) return
           if (retry.success) {
             photoLoadState.value = null
             photoRestrictionMessage.value = retry.restrictionMessage
             skippedPhotoCount.value = retry.skippedCount
-            photoList.value = retry.photos
+            albumRows.value = retry.photos
             total.value = retry.total
             syncCurrentAlbumTotal(total.value)
             currentPageStart.value = retry.nextPageStart
@@ -1221,6 +1383,7 @@ watch(currentAlbum, async (newAlbum) => {
       }
     }
   } catch (error) {
+    if (version !== albumVersion) return
     console.error('加载相册照片失败:', error)
 
     hasMore.value = false
@@ -1230,17 +1393,25 @@ watch(currentAlbum, async (newAlbum) => {
       friendMode: isFriendContext.value
     })
   } finally {
-    loading.value = false
-
-    // 确保在加载完成后设置观察器
-    nextTick(() => {
-      setupIntersectionObserver()
-    })
+    if (version === albumVersion) {
+      loading.value = false
+      nextTick(() => {
+        if (version === albumVersion) setupIntersectionObserver()
+      })
+    }
   }
 })
 
 // 下载当前相册所有照片
 const downloadCurrentAlbum = async () => {
+  if (filterActive.value) {
+    if (hasMore.value || photoPartialState.value) {
+      ElMessage.info('筛选尚未完成，可勾选已显示的照片下载')
+      return
+    }
+    selectedPhotos.value = new Set(photoList.value.map(photoSelectionKey))
+    return downloadSelected()
+  }
   if (!currentAlbum.value) {
     ElMessage.warning('请先选择相册')
     return
@@ -1498,9 +1669,9 @@ const refreshCurrentAlbum = async () => {
     observer = null
   }
 
-  // 重置状态
+  const version = beginAlbumRead()
   loading.value = true
-  photoList.value = []
+  albumRows.value = []
   photoLoadState.value = null
   photoPartialState.value = null
   photoRestrictionMessage.value = ''
@@ -1511,12 +1682,13 @@ const refreshCurrentAlbum = async () => {
 
   try {
     const result = await fetchPhotosByTopicId(currentAlbum.value.id, 0, pageSize.value)
+    if (version !== albumVersion) return
 
     if (result.success) {
       photoLoadState.value = null
       photoRestrictionMessage.value = result.restrictionMessage
       skippedPhotoCount.value = result.skippedCount
-      photoList.value = result.photos
+      albumRows.value = result.photos
       total.value = result.total
       // currentAlbum 与左侧相册列表共享同一个响应式对象。同步服务端最新总数，
       // 避免上传完成后照片网格已刷新，但标题和侧栏仍显示旧数量。
@@ -1535,6 +1707,7 @@ const refreshCurrentAlbum = async () => {
       )
     }
   } catch (error) {
+    if (version !== albumVersion) return
     console.error('刷新相册失败:', error)
 
     hasMore.value = false
@@ -1544,12 +1717,12 @@ const refreshCurrentAlbum = async () => {
       friendMode: isFriendContext.value
     })
   } finally {
-    loading.value = false
-
-    // 确保在加载完成后设置观察器
-    nextTick(() => {
-      setupIntersectionObserver()
-    })
+    if (version === albumVersion) {
+      loading.value = false
+      nextTick(() => {
+        if (version === albumVersion) setupIntersectionObserver()
+      })
+    }
   }
 }
 
@@ -1763,7 +1936,7 @@ const selectAlbum = async (album, forceRefresh = false) => {
   if (!album) {
     // 清空当前相册（切换好友时触发）
     currentAlbum.value = null
-    photoList.value = []
+    albumRows.value = []
     selectedPhotos.value = new Set()
     albumAccessToken.value = null
     total.value = 0
@@ -1799,7 +1972,7 @@ const selectAlbum = async (album, forceRefresh = false) => {
   currentAlbum.value = album
   selectedPhotos.value = new Set()
   // 重置分页状态
-  photoList.value = []
+  albumRows.value = []
   total.value = 0
   currentPageStart.value = 0
   hasMore.value = true
@@ -1884,10 +2057,7 @@ const photoGroups = computed(() => {
   const groups = new Map()
 
   photoList.value.forEach((photo) => {
-    const time = photo.modifytime || photo.uploadtime || photo.uploadTime
-    const date = new Date(
-      typeof time === 'string' && !/^\d+$/.test(time) ? time : Number(time) * 1000
-    )
+    const date = new Date(photoTimestamp(photo, byShot.value))
     const dated = Number.isFinite(date.getTime()) && date.getTime() > 0
     const dateKey = dated ? date.toDateString() : 'unknown'
 
@@ -2550,6 +2720,7 @@ onMounted(() => {
 
 // 组件销毁时清理
 onUnmounted(() => {
+  albumVersion++
   handleMarqueePointerEnd()
   window.removeEventListener('blur', handlePhotoPreviewWindowBlur)
   document.removeEventListener('visibilitychange', handlePhotoPreviewVisibility)
@@ -3546,5 +3717,34 @@ onUnmounted(() => {
       background: var(--theme-brand-hover);
     }
   }
+}
+
+.album-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: none;
+  padding: 7px 20px;
+  border-bottom: 1px solid var(--ds-border-light);
+  font-size: 12px;
+  color: var(--ds-text-secondary);
+}
+.album-filters select,
+.album-filters button {
+  max-width: 180px;
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--ds-border-light);
+  border-radius: 8px;
+  padding: 5px 9px;
+  background: var(--ds-bg-2);
+  cursor: pointer;
+}
+.album-filters button {
+  margin-left: auto;
+}
+.album-filters button:hover {
+  color: var(--ds-text-primary);
 }
 </style>

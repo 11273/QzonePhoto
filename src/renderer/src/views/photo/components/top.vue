@@ -20,6 +20,21 @@
 
             <!-- 相册刷新按钮 -->
             <div v-if="!props.dialogMode" class="title-right">
+              <AppActionButton
+                v-if="toggleAlbumFilter"
+                ui-size="compact"
+                variant="ghost"
+                @click="toggleAlbumFilter"
+                >{{ photoFilterActive ? '已筛选' : '筛选' }}</AppActionButton
+              >
+              <AppActionButton
+                v-if="!readOnlyAlbum"
+                ui-size="compact"
+                variant="ghost"
+                title="打开 QQ 空间相册回收站"
+                @click="openRecycle"
+                >回收站</AppActionButton
+              >
               <AppRefreshButton
                 class="album-refresh-action"
                 :loading="refreshLoading"
@@ -361,7 +376,7 @@
           @click="downloadAllPhotos"
         >
           <el-icon><Download /></el-icon>
-          下载相册
+          {{ photoFilterActive ? '下载筛选结果' : '下载相册' }}
         </AppActionButton>
 
         <!-- 获取照片状态时的取消按钮 -->
@@ -404,6 +419,16 @@
 </template>
 
 <script setup>
+import { ElMessage } from 'element-plus'
+const openRecycle = async () => {
+  try {
+    await window.QzoneAPI.shell.openExternal(
+      'https://user.qzone.qq.com/' + effectiveHostUin.value + '/photo#album-recycle'
+    )
+  } catch {
+    ElMessage.error('未能打开相册回收站')
+  }
+}
 import GroupIdentity from './group-identity.vue'
 import { computed, ref, inject, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import {
@@ -469,6 +494,8 @@ const selectAllCallback = inject('selectAllCallback', null)
 const downloadAllCallback = inject('downloadAllCallback', null)
 const cancelDownloadCallback = inject('cancelDownloadCallback', null)
 const refreshAlbumCallback = inject('refreshAlbumCallback', null)
+const toggleAlbumFilter = inject('toggleAlbumFilter', null)
+const photoFilterActive = inject('photoFilterActive', ref(false))
 const allPhotos = inject('photoList', ref([]))
 const selectedPhotos = inject('selectedPhotos', ref(new Set()))
 const photoSize = inject('photoSize', ref('medium'))
@@ -721,6 +748,7 @@ const handleUploadDialogClose = async (shouldRefresh) => {
 // 提供隐私模式状态和收缩控制给其他组件
 defineExpose({
   privacyMode: privacyStore.privacyMode,
+  openRecycle,
   setCollapsed
 })
 

@@ -95,9 +95,37 @@
           {{ label }}
         </button>
       </div>
+      <div v-if="group && !members && section !== 'files'" class="album-path collection-filter">
+        <el-input
+          v-model="collectionQuery"
+          :prefix-icon="Search"
+          size="small"
+          clearable
+          :placeholder="recycling ? '查找名称或成员' : '搜索已加载的' + title"
+          aria-label="筛选已加载的群内容"
+          @input="resetScroll"
+        />
+        <select v-if="section === 'deletions'" v-model="deletionKind" aria-label="删除类型">
+          <option value="">全部类型</option>
+          <option>相册</option>
+          <option>影像</option>
+        </select>
+        <input
+          v-if="section === 'deletions'"
+          v-model="deletionDay"
+          type="date"
+          aria-label="删除日期"
+        />
+        <button v-if="section === 'feeds'" :aria-pressed="mine" type="button" @click="toggleMine">
+          我上传的
+        </button>
+        <small v-if="collectionQuery || mine || deletionDay || deletionKind"
+          >{{ shown.length }} 项匹配</small
+        >
+      </div>
       <div v-if="section === 'files' && group" class="album-path file-controls">
         <button
-          v-if="folders.length"
+          v-if="folders.length && allFiles === null"
           type="button"
           title="返回"
           aria-label="返回上一级"
@@ -105,7 +133,8 @@
         >
           <ChevronLeft :size="15" aria-hidden="true" />
         </button>
-        <nav class="directory-label" aria-label="文件路径" :title="folderPath">
+        <strong v-if="allFiles !== null" class="directory-label">全群文件</strong>
+        <nav v-else class="directory-label" aria-label="文件路径" :title="folderPath">
           <template v-for="(folder, i) in folders" :key="folder.id">
             <button
               v-if="i === 0 || i === folders.length - 1"
@@ -130,6 +159,7 @@
         </el-select>
         <el-select
           v-model="sort"
+          :disabled="allFiles !== null"
           class="file-sort"
           size="small"
           aria-label="当前目录排序方式"
@@ -148,19 +178,32 @@
           size="small"
           :prefix-icon="Search"
           clearable
-          aria-label="搜索文件名或上传人，按回车搜索整个当前目录"
-          placeholder="文件名或上传人…"
+          :aria-label="
+            allFiles !== null ? '在全群文件中查找' : '搜索文件名或上传人，按回车搜索整个当前目录'
+          "
+          :placeholder="allFiles !== null ? '路径、文件名或上传人…' : '文件名或上传人…'"
           @input="onFileInput"
           @keydown.enter.prevent="searchDirectory"
         />
         <button
-          v-if="filtering && hasMore"
+          v-if="filtering && hasMore && allFiles === null"
           type="button"
           :disabled="loading && !scanning"
           @click="searchDirectory"
         >
           {{ scanning ? '停止搜索' : '搜索此目录' }}
         </button>
+        <button
+          type="button"
+          :disabled="loading || (scanning && allFiles === null)"
+          @click="toggleGlobal"
+        >
+          {{ allFiles !== null ? '返回目录' : '搜索全群' }}
+        </button>
+      </div>
+      <div v-if="allFiles !== null" class="global-status" role="status">
+        {{ globalStatus }} · 已查 {{ allFiles.length }} 个文件
+        <button v-if="scanning" type="button" @click="stopSearch">停止</button>
       </div>
       <div v-if="members && group" class="album-path">
         <span>点击成员查看空间</span>
@@ -228,11 +271,14 @@
             </button>
           </div>
         </template>
-        <template v-else-if="!items.length">
+        <template v-else-if="section !== 'files' && items.length && !shown.length"
+          ><EmptyState title="已加载的内容中没有匹配项" size="small" :icon="Search"
+        /></template>
+        <template v-else-if="!items.length && allFiles === null">
           <EmptyState v-if="!error" :title="emptyTitle" :icon="emptyIcon" />
         </template>
         <ul v-else-if="section === 'deletions'" class="deletions">
-          <li v-for="item in items" :key="item.id">
+          <li v-for="item in shown" :key="item.id">
             <GroupIdentity :uin="item.uin" :name="item.name" :size="28" @enter="enterMember" />
             <span
               >删除了{{ item.kind }}<strong v-if="item.title">「{{ item.title }}」</strong></span
@@ -243,7 +289,7 @@
           </li>
         </ul>
         <div v-else-if="section === 'recyclePhotos'" class="album-grid recycle-grid">
-          <div v-for="item in items" :key="item.id" class="album-tile">
+          <div v-for="item in shown" :key="item.id" class="album-tile">
             <button
               class="album-cover"
               type="button"
@@ -281,7 +327,7 @@
           </div>
         </div>
         <div v-else-if="section === 'albums' || section === 'recycleAlbums'" class="album-grid">
-          <div v-for="(item, i) in items" :key="item.id" class="album-tile">
+          <div v-for="(item, i) in shown" :key="item.id" class="album-tile">
             <SeasonalSnowCap v-if="spring && !i" place="feed" />
             <component
               :is="recycling ? 'div' : 'button'"
@@ -318,13 +364,13 @@
         </div>
         <div v-else-if="section === 'files'" class="files">
           <EmptyState
-            v-if="items.length && !visibleFiles.length && !error"
+            v-if="(items.length || allFiles !== null) && !visibleFiles.length && !error"
             size="small"
             :icon="Search"
             :title="
               scanning
-                ? '正在搜索此目录…'
-                : hasMore
+                ? '正在搜索…'
+                : hasMore && allFiles === null
                   ? '已加载的文件中没有匹配项'
                   : '没有匹配的文件或文件夹'
             "
@@ -350,7 +396,11 @@
             <span>大小</span>
             <span class="file-downloads">下载次数</span>
           </div>
-          <div v-for="item in documents" :key="item.id" class="file-row">
+          <div
+            v-for="item in documents"
+            :key="JSON.stringify([item.path, item.id])"
+            class="file-row"
+          >
             <button
               type="button"
               class="open-file"
@@ -363,6 +413,9 @@
                 <component :is="fileIcon(item)" class="file-symbol" :size="18" aria-hidden="true" />
                 <span class="file-detail">
                   <strong>{{ item.name }}</strong>
+                  <small v-if="item.path" :title="item.path" class="result-path">{{
+                    item.path
+                  }}</small>
                   <small v-if="item.owner || item.time" class="compact-meta">{{
                     [item.owner, item.time && formatDateWithYear(item.time)]
                       .filter(Boolean)
@@ -386,7 +439,7 @@
           </div>
         </div>
         <div v-else class="posts">
-          <article v-for="(post, i) in items" :key="post.id" class="post">
+          <article v-for="(post, i) in shown" :key="post.id" class="post">
             <SeasonalSnowCap v-if="spring && !i" place="feed" />
             <div class="post-title">
               <GroupIdentity
@@ -421,8 +474,30 @@
                 }}</span>
                 <ChevronRight :size="13" aria-hidden="true" />
               </button>
+              <button
+                v-if="post.albumId && section === 'feeds' && (uploadBatch(post) || post.time)"
+                class="post-album"
+                type="button"
+                @click="
+                  openAlbum(
+                    {
+                      id: post.albumId,
+                      name: post.albumName,
+                      total: post.total,
+                      filterBatch: uploadBatch(post),
+                      filterDay: uploadBatch(post) ? '' : photoDay(post.time * 1000)
+                    },
+                    $event
+                  )
+                "
+              >
+                {{ uploadBatch(post) ? '查看这次上传' : '查看当天照片' }}
+              </button>
             </div>
             <p v-if="post.text">{{ post.text }}</p>
+            <small v-if="post.photos.length && post.count > post.photos.length"
+              >预览 {{ post.photos.length }} 项，共 {{ post.count }} 项</small
+            >
             <div
               v-if="post.photos.length"
               class="post-images"
@@ -539,7 +614,7 @@
     <GroupFileDialog
       v-if="selectedFile && group"
       :file="selectedFile"
-      :path="group.name + ' / ' + folderPath"
+      :path="group.name + ' / ' + (selectedFile.path || folderPath)"
       @enter="enterMember"
       @close="selectedFile = null"
     />
@@ -554,6 +629,8 @@
 </template>
 
 <script setup>
+import { walkGroupFiles } from '@shared/group-file.mjs'
+import { uploadBatch, photoDay } from '@shared/album-filters.mjs'
 import { computed, inject, nextTick, onBeforeUnmount, provide, ref, shallowRef, watch } from 'vue'
 import {
   AtSign,
@@ -633,13 +710,48 @@ const fileQuery = ref('')
 const sort = ref('default')
 const scanning = ref(false)
 const filtering = computed(() => !!fileQuery.value.trim() || fileType.value !== fileTypes[0])
+const collectionQuery = ref('')
+const deletionKind = ref('')
+const deletionDay = ref('')
+const mine = ref(false)
+const toggleMine = () => {
+  mine.value = !mine.value
+  resetScroll()
+}
+const shown = computed(() =>
+  items.value.filter((entry) => {
+    if (mine.value && entry.uin !== resolveSelfQzoneUin(user)) return false
+    if (deletionKind.value && entry.kind !== deletionKind.value) return false
+    if (deletionDay.value && photoDay(entry.time * 1000) !== deletionDay.value) return false
+    const term = collectionQuery.value.trim().toLowerCase()
+    return (
+      !term ||
+      [
+        entry.author,
+        entry.name,
+        entry.title,
+        entry.text,
+        entry.desc,
+        entry.albumName,
+        entry.ownername,
+        entry.creatorName
+      ].some((field) => field?.toLowerCase().includes(term))
+    )
+  })
+)
+const allFiles = shallowRef(null)
+const globalStatus = ref('')
 const visibleFiles = computed(() => {
-  if (!filtering.value) return items.value
+  const files = allFiles.value ?? items.value
+  if (!filtering.value) return files
   const term = fileQuery.value.trim().toLowerCase()
-  return items.value.filter((item) => {
+  return files.filter((item) => {
     if (fileType.value !== fileTypes[0] && groupFileType(item) !== fileType.value) return false
     return (
-      !term || item.name.toLowerCase().includes(term) || item.owner?.toLowerCase().includes(term)
+      !term ||
+      item.path?.toLowerCase().includes(term) ||
+      item.name.toLowerCase().includes(term) ||
+      item.owner?.toLowerCase().includes(term)
     )
   })
 })
@@ -657,6 +769,7 @@ const summary = computed(() => {
   if (!group.value) return ''
   if (members.value)
     return friends.groupMembersLoading ? '' : friends.filteredQQGroupMembers.length + ' 位成员'
+  if (allFiles.value !== null) return visibleFiles.value.length + ' 个文件'
   if (!items.value.length) return ''
   if (props.section === 'files') {
     const count = (hasMore.value || error.value ? '已加载 ' : '共 ') + items.value.length + ' 项'
@@ -722,10 +835,47 @@ const load = async () => {
 // 只在显式搜索时顺序翻页，保留已读记录；不调用范围不确定的跨群搜索接口。
 let searchId = 0
 const stopSearch = () => {
+  if (scanning.value && allFiles.value !== null) globalStatus.value = '已停止，仅显示已查文件'
   searchId++
   scanning.value = false
 }
+const toggleGlobal = async () => {
+  stopSearch()
+  resetScroll()
+  if (allFiles.value !== null) {
+    allFiles.value = null
+    return
+  }
+  const id = searchId
+  const groupId = group.value.id
+  const active = () => id === searchId && group.value?.id === groupId
+  allFiles.value = []
+  globalStatus.value = '正在搜索全群'
+  scanning.value = true
+  try {
+    await walkGroupFiles({
+      active,
+      read: async (folderId, start) => {
+        const response = await window.QzoneAPI.getGroupPage(
+          { groupId, section: 'files', folderId, start, sort: sort.value },
+          { background: true }
+        )
+        if (response.code) throw new Error()
+        return response.data
+      },
+      onPage: (files) => {
+        allFiles.value = allFiles.value.concat(files)
+      }
+    })
+    if (active()) globalStatus.value = '全群搜索完成'
+  } catch {
+    if (active()) globalStatus.value = '部分目录未读完，请返回目录重试'
+  } finally {
+    if (active()) scanning.value = false
+  }
+}
 const searchDirectory = async (event) => {
+  if (allFiles.value !== null) return
   if (event?.isComposing) return
   if (scanning.value) return stopSearch()
   if (!filtering.value || !hasMore.value || loading.value) return
@@ -739,7 +889,7 @@ const searchDirectory = async (event) => {
   if (id === searchId) scanning.value = false
 }
 const onFileInput = () => {
-  stopSearch()
+  if (allFiles.value === null) stopSearch()
   resetScroll()
 }
 const resetScroll = () => {
@@ -747,7 +897,8 @@ const resetScroll = () => {
 }
 const loadTrigger = ref(null)
 const canContinue = computed(() => {
-  if (album.value || !group.value || scanning.value || error.value) return false
+  if (allFiles.value !== null || album.value || !group.value || scanning.value || error.value)
+    return false
   if (members.value) return !friends.groupError && friends.hasMoreQQGroupMembers
   return hasMore.value
 })
@@ -828,6 +979,7 @@ const fetchFileStats = async () => {
 }
 const reload = (force = false, preserveQuery = false) => {
   stopSearch()
+  allFiles.value = null
   generation++
   if (!preserveQuery) {
     fileQuery.value = ''
@@ -878,6 +1030,12 @@ const restore = async (page) => {
 watch(
   [() => props.section, () => group.value?.id],
   ([key, id], [previous, oldId]) => {
+    stopSearch()
+    allFiles.value = null
+    collectionQuery.value = ''
+    deletionKind.value = ''
+    deletionDay.value = ''
+    mine.value = false
     if (id !== oldId) {
       pages.clear()
       fileStats.value = null
@@ -906,6 +1064,7 @@ watch(
 onBeforeUnmount(() => {
   statsVersion++
   stopSearch()
+  allFiles.value = null
   generation++
 })
 // 返回上一级时沿用已加载的页和滚动位置，避免大目录从第一项重新翻页。
@@ -923,6 +1082,7 @@ const changeFolder = async (folder, index = folders.value.length - 1) => {
     reload()
     return
   }
+  allFiles.value = null
   const parent = folders.value[index]
   if (!parent) return
   folders.value = folders.value.slice(0, index)
@@ -960,7 +1120,7 @@ const closeAlbum = async () => {
   returnFocus?.focus({ preventScroll: true })
 }
 const previewRecycled = (item) => {
-  const photos = items.value.filter((entry) => entry.url)
+  const photos = shown.value.filter((entry) => entry.url)
   preview.value = {
     visible: true,
     index: photos.indexOf(item),
@@ -1623,5 +1783,39 @@ footer {
 .file-stats progress::-webkit-progress-value {
   background: var(--theme-brand-accent);
   border-radius: inherit;
+}
+
+.collection-filter .el-input {
+  width: min(46%, 260px);
+}
+.collection-filter select,
+.collection-filter input[type='date'],
+.global-status button {
+  color: var(--ds-text-secondary);
+  background: var(--ds-bg-2);
+  border: 1px solid var(--ds-border-light);
+  border-radius: 7px;
+  padding: 4px 9px;
+  font: inherit;
+}
+.collection-filter button[aria-pressed='true'] {
+  color: var(--ds-primary);
+  background: var(--ds-bg-2);
+}
+.result-path {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ds-text-secondary);
+}
+.global-status {
+  font-size: 12px;
+  padding: 6px 22px;
+  color: var(--ds-text-secondary);
+}
+.global-status button {
+  margin-inline-start: 8px;
+  cursor: pointer;
 }
 </style>
