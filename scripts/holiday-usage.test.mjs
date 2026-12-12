@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import { mountHolidayUsage, recordHolidayAction } from '../website/assets/holiday/holiday-usage.mjs'
+import { watchSpringWelcome } from '../website/assets/holiday/spring-celebration.mjs'
 
 test('only visible campaigns count, and leaving a page preserves each manual click', (t) => {
   const doc = Object.assign(new EventTarget(), { documentElement: { dataset: {} }, hidden: false })
@@ -54,4 +55,112 @@ test('each snow mask resolves relative to the shared stylesheet that paints the 
     const url = css.match(new RegExp('--spring-' + shape + ": url\\('([^']+)'\\)"))?.[1]
     assert.ok(url && existsSync(new URL(url, sheet)), shape)
   }
+})
+
+function welcomeFixture(t) {
+  const root = { dataset: { holidayCampaign: 'spring-festival-2027' } }
+  const doc = Object.assign(new EventTarget(), { documentElement: root, hidden: false })
+  const storage = new Map()
+  const queued = []
+  const observers = new Set()
+  const preference = { matches: false }
+  const globals = {
+    document: doc,
+    window: { matchMedia: () => preference },
+    localStorage: {
+      getItem: (key) => storage.get(key),
+      setItem: (key, value) => storage.set(key, value)
+    },
+    navigator: {
+      locks: {
+        request(key, claim) {
+          queued.push({ key, claim })
+        }
+      }
+    },
+    MutationObserver: class {
+      constructor(callback) {
+        this.notify = callback
+      }
+      observe() {
+        observers.add(this.notify)
+      }
+      disconnect() {
+        observers.delete(this.notify)
+      }
+    }
+  }
+  for (const [name, value] of Object.entries(globals)) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, name)
+    Object.defineProperty(globalThis, name, { configurable: true, value })
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, name, original)
+      else delete globalThis[name]
+    })
+  }
+  return {
+    doc,
+    storage,
+    queued,
+    preference,
+    mount(play) {
+      const controller = new AbortController()
+      watchSpringWelcome({ isConnected: true }, controller.signal, play)
+      t.after(() => controller.abort())
+      return controller
+    },
+    grantLocks() {
+      for (const { claim } of queued.splice(0)) claim()
+    },
+    setCampaign(id) {
+      root.dataset.holidayCampaign = id
+      for (const notify of observers) notify()
+    }
+  }
+}
+
+test('concurrent first opens share a lock and reopening does not replay the welcome', (t) => {
+  const view = welcomeFixture(t)
+  const played = []
+  view.mount(() => played.push('first'))
+  view.mount(() => played.push('second'))
+  const key = 'qzonephoto:welcome-fireworks:spring-festival-2027'
+  assert.deepEqual(
+    view.queued.map((request) => request.key),
+    [key, key]
+  )
+  view.grantLocks()
+  view.mount(() => played.push('reopened'))
+  view.grantLocks()
+  assert.equal(view.storage.get(key), '1')
+  assert.deepEqual(played, ['first'])
+
+  view.setCampaign('spring-festival-2028')
+  view.grantLocks()
+  assert.deepEqual(played, ['first', 'first'])
+})
+
+test('hidden, unmounted, preview and reduced-motion pages leave the welcome unclaimed', (t) => {
+  const view = welcomeFixture(t)
+  let shows = 0
+  const play = () => shows++
+  view.doc.hidden = true
+  const first = view.mount(play)
+  assert.equal(view.queued.length, 0)
+  view.doc.hidden = false
+  view.doc.dispatchEvent(new Event('visibilitychange'))
+  first.abort()
+  view.grantLocks()
+  view.mount(play)
+  view.setCampaign('console-preview')
+  view.grantLocks()
+  view.preference.matches = true
+  view.setCampaign('spring-festival-2027')
+  view.grantLocks()
+  assert.equal(view.storage.size, 0)
+  assert.equal(shows, 0)
+  view.preference.matches = false
+  view.mount(play)
+  view.grantLocks()
+  assert.equal(shows, 1)
 })

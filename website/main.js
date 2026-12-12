@@ -30,7 +30,9 @@
     engagementTracked: false
   }
 
+  let holidayTrackerReady = false
   document.addEventListener('qzone-website-holiday', ({ detail }) => {
+    holidayTrackerReady = true
     track('website_holiday_usage', detail.properties, false, { unload: detail.unload })
   })
   if (pageName() === 'not-found') return
@@ -100,7 +102,12 @@
       toggle.setAttribute('aria-expanded', String(open))
       toggle.setAttribute('aria-label', open ? '关闭导航' : '打开导航')
     })
-    nav.addEventListener('click', closeNavigation)
+    nav.addEventListener('click', (event) => {
+      if (!holidayTrackerReady && event.target.closest('[data-holiday-action="download_nav"]')) {
+        trackEarlyHolidayDownload('download_nav')
+      }
+      closeNavigation()
+    })
     document.addEventListener('pointerdown', (event) => {
       if (!nav.classList.contains('open')) return
       if (nav.contains(event.target) || toggle.contains(event.target)) return
@@ -690,9 +697,18 @@
       .join(' · ')
   }
 
+  // Both download links work while the shared holiday interaction module is still loading.
+  function trackEarlyHolidayDownload(action) {
+    const campaign = document.documentElement.dataset.holidayCampaign
+    if (campaign && !document.hidden) {
+      track('website_holiday_usage', { campaign, action, count: 1 }, false, { unload: true })
+    }
+  }
+
   function trackDownloadIntent(asset, source, cta) {
     const info = core.assetInfo[asset] || {}
-    if (document.documentElement.dataset.holidayCampaign) {
+    if (!holidayTrackerReady) trackEarlyHolidayDownload('download')
+    else if (document.documentElement.dataset.holidayCampaign) {
       document.dispatchEvent(new CustomEvent('qzone-holiday-action', { detail: 'download' }))
     }
     track('website_download_clicked', {

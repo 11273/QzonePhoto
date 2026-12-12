@@ -74,6 +74,53 @@ function fortuneLettering(wish, life) {
   return note
 }
 
+// A visible instance claims one welcome per festival edition across the same storage origin.
+export function watchSpringWelcome(button, signal, play) {
+  let checkedCampaign
+  async function welcome() {
+    const campaign = document.documentElement.dataset.holidayCampaign
+    if (
+      document.hidden ||
+      checkedCampaign === campaign ||
+      !/^spring-festival-20\d{2}$/.test(campaign || '')
+    )
+      return
+    const key = 'qzonephoto:welcome-fireworks:' + campaign
+    const claim = () => {
+      if (
+        signal.aborted ||
+        document.hidden ||
+        !button.isConnected ||
+        document.documentElement.dataset.holidayCampaign !== campaign
+      )
+        return
+      checkedCampaign = campaign
+      if (
+        localStorage.getItem(key) ||
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      )
+        return
+      localStorage.setItem(key, '1')
+      play()
+    }
+    try {
+      if (navigator.locks) await navigator.locks.request(key, claim)
+      else claim()
+    } catch {
+      // A browser that cannot remember the welcome should keep it user-initiated.
+      checkedCampaign = campaign
+    }
+  }
+  document.addEventListener('visibilitychange', welcome, { signal })
+  const changes = new MutationObserver(welcome)
+  changes.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-holiday-campaign']
+  })
+  signal.addEventListener('abort', () => changes.disconnect(), { once: true })
+  void welcome()
+}
+
 // The website and Electron mount exactly the same seal. Each show owns its DOM and expiry.
 export function mountSpringCelebration(button, status) {
   const draw = createSpringWishDraw()
@@ -125,41 +172,6 @@ export function mountSpringCelebration(button, status) {
   }
 
   const press = createPressGesture({ click: () => lightFireworks(), hold: () => drawFortune() })
-  let checkedCampaign
-  async function welcome() {
-    const campaign = document.documentElement.dataset.holidayCampaign
-    if (
-      document.hidden ||
-      checkedCampaign === campaign ||
-      !/^spring-festival-20\d{2}$/.test(campaign || '')
-    )
-      return
-    const key = 'qzonephoto:welcome-fireworks:' + campaign
-    const claim = () => {
-      if (
-        listeners.signal.aborted ||
-        document.hidden ||
-        !button.isConnected ||
-        document.documentElement.dataset.holidayCampaign !== campaign
-      )
-        return
-      checkedCampaign = campaign
-      if (
-        localStorage.getItem(key) ||
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      )
-        return
-      localStorage.setItem(key, '1')
-      lightFireworks(true)
-    }
-    try {
-      if (navigator.locks) await navigator.locks.request(key, claim)
-      else claim()
-    } catch {
-      // A browser that cannot remember the welcome should keep it user-initiated.
-      checkedCampaign = campaign
-    }
-  }
   function dismiss() {
     press.abort()
     for (const show of shows.keys()) removeShow(show)
@@ -200,20 +212,13 @@ export function mountSpringCelebration(button, status) {
     'visibilitychange',
     () => {
       if (document.hidden) dismiss()
-      else void welcome()
     },
     opts
   )
-  const changes = new MutationObserver(welcome)
-  changes.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ['data-holiday-campaign']
-  })
-  void welcome()
+  watchSpringWelcome(button, listeners.signal, () => lightFireworks(true))
   return {
     dismiss,
     destroy() {
-      changes.disconnect()
       listeners.abort()
       dismiss()
     }
