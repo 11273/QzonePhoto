@@ -113,7 +113,15 @@
 
         <template v-else-if="activeSource.kind === 'messageBoard'">
           <div class="fm-message-list">
-            <article v-for="message in filteredFeeds" :key="message.tid" class="mb-card">
+            <article
+              v-for="(message, messageIndex) in filteredFeeds"
+              :key="message.tid"
+              class="mb-card"
+            >
+              <SeasonalSnowCap
+                v-if="activeThemeId === 'spring-festival-dark' && messageIndex === 0"
+                place="feed"
+              />
               <button
                 type="button"
                 class="mb-avatar-link"
@@ -236,11 +244,8 @@
               }"
             >
               <SeasonalSnowCap
-                v-if="
-                  activeThemeId === 'spring-festival-dark' &&
-                  activeKey === 'home' &&
-                  feedIndex === 0
-                "
+                v-if="activeThemeId === 'spring-festival-dark' && feedIndex === 0"
+                :key="activeKey"
                 place="feed"
               />
               <header class="fc-header">

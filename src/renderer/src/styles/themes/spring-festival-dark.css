@@ -16,6 +16,7 @@
   --spring-etch: #c7a478;
   --spring-ice: #ccdee8;
   --spring-wish-ink: #ffe0a5;
+  --spring-wish-outline: #8e3931;
   --spring-spark-blue: #63adff;
   --spring-spark-gold: #edaf65;
   --spring-spark-peach: #ff857f;
@@ -157,6 +158,12 @@
   padding-top: 16px;
 }
 
+/* 资料卡的材质高光会给直接子项设置相对定位，雪沿必须独立于内容布局。 */
+.user-card > .spring-snow-cap--profile {
+  position: absolute;
+  z-index: 2;
+}
+
 :root[data-theme='spring-festival-dark'] .space-sidebar .user-section .user-card::after {
   content: none;
 }
@@ -186,12 +193,14 @@
   pointer-events: none;
 }
 
-/* 雪只停在身份卡、主页概览和首页第一张卡片，其余列表保持干净。 */
+/* 每个栏目只给最上方露出的卡片留出雪沿。 */
 :root[data-theme='spring-festival-dark'] .feeds-side .fd-cover {
   overflow: visible;
 }
 
-:root[data-theme='spring-festival-dark'] .feeds-module .fc-card:has(.spring-snow-cap) {
+:root[data-theme='spring-festival-dark']
+  .feeds-module
+  :is(.fc-card, .mb-card):has(.spring-snow-cap) {
   position: relative;
 }
 
@@ -364,6 +373,29 @@
   background: transparent;
 }
 
+/* 烟花和福签跟随实际的品牌栏，缩放、窄屏换行时也避开扫码与快捷登录。 */
+:root[data-theme='spring-festival-dark'] .login-intro {
+  anchor-name: --spring-brand;
+}
+:root[data-theme='spring-festival-dark']:has(.login) :is(.spring-firework-show, .spring-fortune) {
+  container-type: inline-size;
+  position-anchor: --spring-brand;
+  left: anchor(left);
+  width: anchor-size(width);
+  right: auto;
+}
+:root[data-theme='spring-festival-dark']:has(.login) .spring-fortune {
+  top: max(110px, 26%);
+  transform: translateY(-50%);
+}
+:root[data-theme='spring-festival-dark']:has(.login) .spring-wish-line {
+  font-size: min(1em, calc(92cqi / var(--line-length)));
+}
+
+:root[data-theme='spring-festival-dark']:has(.login) .spring-burst {
+  --diameter: min(var(--burst-size), 90cqi, 45vh);
+}
+
 /* 羊、年份和淡福印共用一个页脚角落，登录表单与品牌各自居中。 */
 :root[data-theme='spring-festival-dark'] .login::before {
   content: '';
@@ -467,6 +499,25 @@
 }
 
 @media (max-width: 760px) {
+  :root[data-theme='spring-festival-dark']:has(.login) .spring-firework-show {
+    top: anchor(top);
+    height: anchor-size(height);
+  }
+  :root[data-theme='spring-festival-dark']:has(.login) .spring-burst {
+    --diameter: 80px;
+    top: calc(50% - 40px);
+  }
+  :root[data-theme='spring-festival-dark']:has(.login) .spring-fortune {
+    top: anchor(center);
+    font-size: 26px;
+  }
+  :root[data-theme='spring-festival-dark']:has(.login) .spring-fortune::before,
+  :root[data-theme='spring-festival-dark']:has(.login) .spring-fortune::after {
+    content: none;
+  }
+  :root[data-theme='spring-festival-dark']:has(.spring-fortune) .login-brand-mark {
+    visibility: hidden;
+  }
   :root[data-theme='spring-festival-dark'] .login {
     --year-width: clamp(52px, 8.5vh, 82px);
     --year-left: 16px;

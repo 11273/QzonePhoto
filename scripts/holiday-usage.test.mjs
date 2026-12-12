@@ -4,6 +4,7 @@ import test from 'node:test'
 import { mountHolidayUsage, recordHolidayAction } from '../website/assets/holiday/holiday-usage.mjs'
 import { watchSpringWelcome } from '../website/assets/holiday/spring-celebration.mjs'
 import { watchSnowEdge } from '../website/assets/holiday/spring-snow.mjs'
+import { claimDesktopWelcome } from '../src/renderer/src/theme/spring-welcome.mjs'
 
 test('only visible campaigns count, and leaving a page preserves each manual click', (t) => {
   const doc = Object.assign(new EventTarget(), { documentElement: { dataset: {} }, hidden: false })
@@ -107,6 +108,45 @@ test('a slow scroll or a wheel jump clears an edge once until the card returns',
   controller.abort()
   scroll(0)
   assert.equal(events.length, 3)
+})
+
+test('desktop greets fresh installs once, then waits for one successful login per launch', (t) => {
+  const store = () => {
+    const data = new Map()
+    return { getItem: (key) => data.get(key), setItem: (key, value) => data.set(key, value) }
+  }
+  for (const name of ['localStorage', 'sessionStorage']) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, name)
+    Object.defineProperty(globalThis, name, { configurable: true, writable: true, value: store() })
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, name, original)
+      else delete globalThis[name]
+    })
+  }
+  const claim = (path, login = false) => claimDesktopWelcome('spring-festival-2027', path, login)
+  assert.equal(claimDesktopWelcome('console-preview', '/login'), undefined)
+  assert.equal(claim('/'), undefined)
+  assert.equal(claim('/login'), 'fireworks_auto')
+  assert.equal(claim('/login'), undefined)
+  assert.equal(claim('/index', true), undefined)
+  globalThis.sessionStorage = store()
+  assert.equal(claim('/login'), undefined)
+  assert.equal(claim('/index', true), 'fireworks_login')
+  assert.equal(claim('/login'), undefined)
+  assert.equal(claim('/index', true), undefined)
+  globalThis.sessionStorage = store()
+  assert.equal(claim('/index'), undefined)
+  assert.equal(claim('/login'), undefined)
+  assert.equal(claim('/index', true), 'fireworks_login')
+  assert.equal(claimDesktopWelcome('spring-festival-2028', '/index', false), undefined)
+  assert.equal(claimDesktopWelcome('spring-festival-2028', '/login', false), undefined)
+  assert.equal(claimDesktopWelcome('spring-festival-2028', '/index', true), 'fireworks_login')
+  globalThis.localStorage = {
+    getItem() {
+      throw new Error('unavailable')
+    }
+  }
+  assert.equal(claimDesktopWelcome('spring-festival-2029', '/login', false), undefined)
 })
 
 function welcomeFixture(t) {

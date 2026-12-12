@@ -32,6 +32,38 @@ export const SPRING_WISHES = Object.freeze([
   '一路平安',
   '常乐常安',
   '好梦成真',
+  '鹏程万里',
+  '学业有成',
+  '金榜题名',
+  '事业顺遂',
+  '步步高升',
+  '吉羊纳福',
+  '五福临门',
+  '福星高照',
+  '吉庆有余',
+  '万事如意',
+  '岁岁平安',
+  '前途光明',
+  '大展宏图',
+  '旗开得胜',
+  '梦想成真',
+  '财运亨通',
+  '八方来财',
+  '日进斗金',
+  '富贵吉祥',
+  '良缘天赐',
+  '两情相悦',
+  '甜甜蜜蜜',
+  '幸福相伴',
+  '家和事兴',
+  '阖家幸福',
+  '团团圆圆',
+  '和和美美',
+  '平安顺遂',
+  '身心康泰',
+  '笑口常开',
+  '喜乐常伴',
+  '好事连连',
   '祝你新年发财，\n开心又自在！',
   '工资涨一截，\n假期多几天！',
   '愿你口袋有钱，\n心里有底。',
@@ -126,8 +158,8 @@ export function createSpringWishDraw() {
   let order = []
   return (verseOnly = false) => {
     if (verseOnly) return verse()
-    // 每三签穿插一条短签。烟花赠签共用双句签池，避免连续抽到同一条。
-    if (!order.length) order = shuffled([short, verse, verse])
+    // 短签和双句等量穿插，烟花赠签共用双句签池。
+    if (!order.length) order = shuffled([short, short, verse, verse])
     return order.pop()()
   }
 }

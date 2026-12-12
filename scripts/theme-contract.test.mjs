@@ -210,6 +210,24 @@ test('snow alternates between scattered, broken and broad banks within the usabl
   assert.deepEqual(createSnowMounds('star', 0)(80).pieces, [])
 })
 
+test('photo snow stays inside the exposed covers and leaves their gaps and corners clear', () => {
+  const tiles = [
+    { left: 236, width: 108 },
+    { left: 350, width: 108 }
+  ]
+  const next = createSnowMounds('media', 0, tiles)
+  for (let i = 0; i < 50; i++) {
+    const { pieces } = next(820)
+    assert.ok(pieces.length >= 2)
+    for (const piece of pieces) {
+      const start = piece.start * 820
+      const end = (piece.start + piece.width) * 820
+      assert.ok(tiles.some(({ left, width }) => start >= left + 5.99 && end <= left + width - 5.99))
+      assert.ok(piece.height <= 9 && !piece.melt)
+    }
+  }
+})
+
 test('Spring fortunes draw without replacement, including across deck boundaries', () => {
   const draw = createSpringWishDraw()
   let previous
@@ -219,7 +237,7 @@ test('Spring fortunes draw without replacement, including across deck boundaries
     assert.equal(new Set(wishes).size, wishes.length)
     assert.ok(wishes.some((wish) => [...wish].length === 4))
     const letters = wishes.filter((wish) => wish.includes('\n'))
-    assert.equal(letters.length * 3, wishes.length * 2)
+    assert.equal(letters.length * 2, wishes.length)
     for (const wish of wishes) {
       const lines = wish.split('\n')
       assert.ok(lines.length <= 2)
@@ -263,8 +281,8 @@ test('each surprise arrives after three to five launches', () => {
     automatic.add(letter)
   }
   for (let round = 0; round < 80; round++) {
-    const three = [draw(), draw(), draw()]
-    assert.equal(three.filter((wish) => wish.includes('\n')).length, 2)
+    const four = [draw(), draw(), draw(), draw()]
+    assert.equal(four.filter((wish) => wish.includes('\n')).length, 2)
     let count = 1
     while (!shouldWish() && count <= 5) count++
     assert.ok(count >= 3 && count <= 5)

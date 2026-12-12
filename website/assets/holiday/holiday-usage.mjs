@@ -1,8 +1,10 @@
 // Count completed UI interactions, never animation frames or the contents of a card.
 const actions = new Set([
   'fireworks_auto',
+  'fireworks_login',
   'fireworks_click',
   'wish_draw',
+  'wish_auto',
   'wish_bonus',
   'snow_brush',
   'snow_scroll',

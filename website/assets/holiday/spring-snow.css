@@ -21,22 +21,22 @@
   pointer-events: none;
   cursor: pointer;
 }
-button.spring-snow-cap--profile {
-  left: 50%;
-  right: 7px;
-}
+button.spring-snow-cap--profile,
 button.spring-snow-cap--cover {
-  right: 22%;
-  left: 7px;
+  inset-inline: 6px;
 }
 .spring-snow-cap--download {
-  top: calc(3px - var(--snow-rim));
-  inset-inline: 10% 14%;
+  inset-inline: max(14px, 4%);
+  --snow-seat: 0.58;
   cursor: inherit;
-  filter: drop-shadow(0 1px 1px rgb(83 48 41 / 34%));
+  filter: drop-shadow(0 -0.5px 0.65px rgb(156 81 70 / 32%));
 }
-.spring-snow-cap--download .spring-snow-piece::before,
-.spring-snow-cap--download .spring-snow-piece.has-melt::after {
+.spring-snow-cap--media {
+  inset-inline: 0;
+}
+.spring-snow-cap:is(.spring-snow-cap--download, .spring-snow-cap--media) .spring-snow-piece::before,
+.spring-snow-cap:is(.spring-snow-cap--download, .spring-snow-cap--media)
+  .spring-snow-piece.has-melt::after {
   pointer-events: none;
 }
 button.spring-snow-cap:focus-visible {
@@ -62,9 +62,13 @@ button.spring-snow-cap:focus-visible {
   );
 }
 .spring-snow-piece {
+  --bank-height: var(--snow-depth);
   position: absolute;
-  top: calc(var(--snow-rim) - var(--snow-depth) * 0.63);
-  height: var(--snow-depth);
+  top: calc(var(--snow-rim) - var(--bank-height) * var(--snow-seat, 0.63));
+  height: var(--bank-height);
+}
+.spring-snow-cap--download .spring-snow-piece {
+  --bank-height: clamp(7px, var(--snow-depth) * 1.2, 15px);
 }
 .spring-snow-piece::before,
 .spring-snow-piece.has-melt::after {

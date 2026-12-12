@@ -1,7 +1,7 @@
 import { recordHolidayAction } from './holiday-usage.mjs'
 
 const shapes = ['snowcap', 'snowdrift', 'snowbank']
-const ledgeOffsets = { profile: 0, cover: 1, feed: 2, star: 0, product: 2, download: 1 }
+const ledgeOffsets = { profile: 0, cover: 1, feed: 2, star: 0, product: 2, download: 1, media: 0 }
 const formations = [
   { coverage: [0.18, 0.34], depth: [5, 10], spacing: 185 },
   { coverage: [0.44, 0.72], depth: [8, 15], spacing: 275 },
@@ -9,8 +9,8 @@ const formations = [
 ]
 const rand = (min, max) => min + Math.random() * (max - min)
 
-function divideLength(length, count) {
-  const weights = Array.from({ length: count }, () => rand(0.45, 1.55))
+function divideLength(length, count, gap = false) {
+  const weights = Array.from({ length: count }, () => (gap ? rand(0.08, 1) ** 2 : rand(0.45, 1.55)))
   const total = weights.reduce((sum, weight) => sum + weight, 0)
   return weights.map((weight) => (length * weight) / total)
 }
@@ -18,16 +18,17 @@ function divideLength(length, count) {
 // 位置按可积雪的边缘取比例，厚度和融雪滴按像素计算。
 function laySnow(ledgeWidth, formation) {
   const coverage = Math.min(1, rand(...formation.coverage))
-  const count = Math.min(4, Math.max(1, Math.round(ledgeWidth / formation.spacing)))
+  const density = (ledgeWidth / formation.spacing) * rand(0.58, 1.42)
+  const count = Math.min(4, Math.max(ledgeWidth > 600 && density ? 2 : 1, Math.round(density)))
   const banks = divideLength(coverage, count)
-  const gaps = divideLength(1 - coverage, count + 1)
+  const gaps = divideLength(1 - coverage, count + 1, true)
   const pieces = []
   let start = gaps[0]
   for (const [index, bank] of banks.entries()) {
     const sections = Math.max(1, Math.min(16, Math.round((ledgeWidth * bank) / 68)))
     const lengths = divideLength(bank, sections)
     const depth = rand(...formation.depth)
-    const crest = start + bank * rand(0.23, 0.77)
+    const crest = start + bank * rand(0.17, 0.83)
     let previous = 0
     for (const length of lengths) {
       // 同一段的雪堆略微重叠，两段之间留出裸露的卡边。
@@ -67,7 +68,23 @@ function laySnow(ledgeWidth, formation) {
   return pieces
 }
 
-export function createSnowMounds(place, seed) {
+// 同一行只监听一次滚动。每张露出的封面分别积雪，留出圆角和网格间隙。
+function layMediaSnow(tiles, width) {
+  return tiles.flatMap(({ left, width: tileWidth }) => {
+    const innerWidth = tileWidth - 12
+    if (innerWidth < 1) return []
+    const formation = formations[Math.floor(rand(0, formations.length))]
+    return laySnow(innerWidth, formation).map((piece) => ({
+      ...piece,
+      start: (left + 6 + piece.start * innerWidth) / width,
+      width: (piece.width * innerWidth) / width,
+      height: Math.min(piece.height, 9),
+      melt: null
+    }))
+  })
+}
+
+export function createSnowMounds(place, seed, tiles = []) {
   let mode = (seed + ledgeOffsets[place]) % formations.length
   let first = true
   return (ledgeWidth) => {
@@ -78,7 +95,10 @@ export function createSnowMounds(place, seed) {
     const life = rand(26, 49)
     const delay = first ? -life * rand(0.36, 0.65) : 0
     first = false
-    return { life, delay, pieces: place === 'star' ? [] : laySnow(ledgeWidth, formations[mode]) }
+    let pieces = []
+    if (place === 'media') pieces = layMediaSnow(tiles, ledgeWidth)
+    else if (place !== 'star') pieces = laySnow(ledgeWidth, formations[mode])
+    return { life, delay, pieces }
   }
 }
 
@@ -113,7 +133,7 @@ function scatterSnow(button, pieces, edge) {
   return spray
 }
 
-export function watchSnowEdge(button, place, signal, onHit, onReturn) {
+export function watchSnowEdge(button, place, signal, onHit, onReturn, headerHeight = 0) {
   const onPage = place === 'product' || place === 'download'
   const header = onPage && document.querySelector('.site-header')
   const pane = button.closest('.el-scrollbar__wrap')
@@ -129,7 +149,9 @@ export function watchSnowEdge(button, place, signal, onHit, onReturn) {
     previous = current
     if (!button.isConnected || !travel) return
     if (cleared ? travel > 0 : travel < 0) return
-    const edge = pane ? pane.getBoundingClientRect().top : header.getBoundingClientRect().bottom
+    const edge = pane
+      ? pane.getBoundingClientRect().top + headerHeight
+      : header.getBoundingClientRect().bottom
     const bounds = button.getBoundingClientRect()
     if (cleared && (current <= 0 || bounds.top >= edge)) {
       cleared = false
@@ -150,12 +172,13 @@ export function watchSnowEdge(button, place, signal, onHit, onReturn) {
   signal.addEventListener('abort', () => cancelAnimationFrame(frame), { once: true })
 }
 
-export function mountSnowCap(button, place, seed = Math.floor(Math.random() * formations.length)) {
-  const nextMound = createSnowMounds(place, seed)
+export function mountSnowCap(button, place, row) {
+  const seed = Math.floor(Math.random() * formations.length)
+  const nextMound = createSnowMounds(place, seed, row?.tiles)
   const labels = {
     profile: '资料卡',
     cover: '动态概览',
-    feed: '主页动态',
+    feed: '首张卡片',
     star: '五星',
     product: '预览图边缘'
   }
@@ -251,9 +274,16 @@ export function mountSnowCap(button, place, seed = Math.floor(Math.random() * fo
   const pause = () => button.classList.toggle('snow-paused', document.hidden)
   const listeners = new AbortController()
   const opts = { signal: listeners.signal }
-  watchSnowEdge(button, place, listeners.signal, knockOff, () => {
-    regrowth = setTimeout(settle, rand(350, 700))
-  })
+  watchSnowEdge(
+    button,
+    place,
+    listeners.signal,
+    knockOff,
+    () => {
+      regrowth = setTimeout(settle, rand(350, 700))
+    },
+    row?.headerHeight
+  )
   if (labels[place]) button.addEventListener('click', brush, opts)
   button.addEventListener('animationend', finished, opts)
   document.addEventListener('visibilitychange', pause, opts)

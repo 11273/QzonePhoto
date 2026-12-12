@@ -13,23 +13,45 @@
 </template>
 
 <script setup>
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { claimDesktopWelcome } from '@renderer/theme/spring-welcome.mjs'
 import { mountSpringCelebration } from '../../../../../website/assets/holiday/spring-celebration.mjs'
 import '../../../../../website/assets/holiday/spring-celebration.css'
 
 const button = ref(null)
 const status = ref(null)
-const route = useRoute()
+const router = useRouter()
 let celebration
-onMounted(() => {
-  celebration = mountSpringCelebration(button.value, status.value)
+let justLoggedIn = false
+function welcome() {
+  if (!celebration || document.hidden) return
+  const page = router.currentRoute.value.path
+  const campaign = document.documentElement.dataset.holidayCampaign
+  const action = claimDesktopWelcome(campaign, page, justLoggedIn)
+  justLoggedIn = false
+  if (action && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    celebration.welcome(action)
+  }
+}
+
+const stop = router.afterEach((to, from, failure) => {
+  if (failure) return
+  celebration?.dismiss()
+  justLoggedIn = from.path === '/login' && to.path === '/index'
+  welcome()
 })
-watch(
-  () => route.fullPath,
-  () => celebration?.dismiss()
-)
-onBeforeUnmount(() => celebration?.destroy())
+onMounted(() => {
+  celebration = mountSpringCelebration(button.value, status.value, { desktop: true })
+  document.addEventListener('visibilitychange', welcome)
+  void router.isReady().then(welcome)
+})
+onBeforeUnmount(() => {
+  stop()
+  document.removeEventListener('visibilitychange', welcome)
+  celebration?.destroy()
+  celebration = null
+})
 </script>
 
 <style scoped>

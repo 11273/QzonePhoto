@@ -64,6 +64,12 @@
       <el-scrollbar v-else ref="scrollbarRef" class="h-full" @scroll="handleScroll">
         <!-- 按日期分组的照片 -->
         <div ref="photoTimelineRef" class="photo-timeline" @pointerdown="handleMarqueePointerDown">
+          <SpringGridSnow
+            v-if="activeThemeId === 'spring-festival-dark'"
+            :count="photoList.length"
+            :size="photoSize"
+            grouped
+          />
           <div v-for="group in photoGroups" :key="group.date" class="date-group">
             <!-- 日期标题 -->
             <div class="date-header">
@@ -430,6 +436,7 @@ const emit = defineEmits(['retry-albums'])
 const userStore = useUserStore()
 const downloadStore = useDownloadStore()
 
+const activeThemeId = inject('activeThemeId', null)
 // 支持好友相册查看：通过 inject 接收外部 hostUin 覆盖
 const hostUinOverride = inject('hostUinOverride', null)
 const effectiveHostUin = computed(() => resolveQzoneHostUin(hostUinOverride?.value, userStore))

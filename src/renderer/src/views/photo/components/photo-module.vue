@@ -93,6 +93,7 @@
 
           <!-- ========== 好友照片：网格卡片布局 ========== -->
           <div v-else-if="isFriendPhotos" class="friend-photos-grid">
+            <SpringGridSnow v-if="activeThemeId === 'spring-festival-dark'" :count="feeds.length" />
             <div
               v-for="feed in feeds"
               :key="feed.id"
@@ -208,7 +209,7 @@
 
           <!-- ========== 我的照片：时间线布局 ========== -->
           <div v-else class="feeds-container tl-container">
-            <template v-for="group in groupedFeeds" :key="group.dateKey">
+            <template v-for="(group, groupIndex) in groupedFeeds" :key="group.dateKey">
               <!-- 日期分组标题 -->
               <div class="date-group-header tl-date-header">
                 <div class="date-line"></div>
@@ -230,6 +231,10 @@
                 }"
                 @click="isSelectionMode && toggleFeedSelection(feed)"
               >
+                <SeasonalSnowCap
+                  v-if="activeThemeId === 'spring-festival-dark' && !groupIndex && !feedIdx"
+                  place="feed"
+                />
                 <!-- 左侧时间线 -->
                 <div class="feed-timeline tl-dot-wrap">
                   <div class="timeline-dot tl-dot"></div>
@@ -839,6 +844,7 @@ const loadingMore = ref(false)
 const isScrollLoading = ref(false) // 防止重复加载
 const userStore = useUserStore()
 
+const activeThemeId = inject('activeThemeId', null)
 // 支持好友上下文
 const hostUinOverride = inject('hostUinOverride', null)
 const leftRef = inject('leftRef', null)

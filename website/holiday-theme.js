@@ -266,7 +266,7 @@
         cap.className = 'spring-snow-cap spring-snow-cap--download'
         cap.setAttribute('aria-hidden', 'true')
         download.append(cap)
-        decorations.push([cap, mountSnowCap(cap, 'download', Math.floor(Math.random() * 2))])
+        decorations.push([cap, mountSnowCap(cap, 'download')])
       }
       springSeal = {
         destroy() {

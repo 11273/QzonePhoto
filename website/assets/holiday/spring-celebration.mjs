@@ -122,7 +122,7 @@ export function watchSpringWelcome(button, signal, play) {
 }
 
 // The website and Electron mount exactly the same seal. Each show owns its DOM and expiry.
-export function mountSpringCelebration(button, status) {
+export function mountSpringCelebration(button, status, { desktop = false } = {}) {
   const draw = createSpringWishDraw()
   let surprise = createSpringWishInterval()
   const shows = new Map()
@@ -138,13 +138,13 @@ export function mountSpringCelebration(button, status) {
     status.textContent = ''
   }
 
-  function drawFortune(verseOnly = false) {
+  function drawFortune(action = 'wish_draw') {
     removeNote()
-    const wish = draw(verseOnly)
+    const wish = draw(action === 'wish_bonus')
     const life = wish.includes('\n') ? Math.max(6500, [...wish].length * 320) : 4000
     note = fortuneLettering(wish, life)
     document.body.append(note)
-    recordHolidayAction(verseOnly ? 'wish_bonus' : 'wish_draw')
+    recordHolidayAction(action)
     status.textContent = '新春福签，' + wish.replaceAll('\n', '')
     noteTimer = setTimeout(removeNote, life)
   }
@@ -156,7 +156,7 @@ export function mountSpringCelebration(button, status) {
     if (!shows.size && !note) status.textContent = ''
   }
 
-  function lightFireworks(automatic = false) {
+  function lightFireworks(action = 'fireworks_click') {
     if (shows.size >= MAX_SHOWS) removeShow(shows.keys().next().value)
     const bursts = createSpringFireworks()
     const show = fireworkShow(bursts)
@@ -166,8 +166,8 @@ export function mountSpringCelebration(button, status) {
       show,
       setTimeout(() => removeShow(show), life)
     )
-    recordHolidayAction(automatic ? 'fireworks_auto' : 'fireworks_click')
-    if (!automatic && surprise() && !note) drawFortune(true)
+    recordHolidayAction(action)
+    if (action === 'fireworks_click' && surprise() && !note) drawFortune('wish_bonus')
     else if (!note) status.textContent = '新春烟花绽放'
   }
 
@@ -215,8 +215,12 @@ export function mountSpringCelebration(button, status) {
     },
     opts
   )
-  watchSpringWelcome(button, listeners.signal, () => lightFireworks(true))
+  if (!desktop) watchSpringWelcome(button, listeners.signal, () => lightFireworks('fireworks_auto'))
   return {
+    welcome(action) {
+      lightFireworks(action)
+      drawFortune('wish_auto')
+    },
     dismiss,
     destroy() {
       listeners.abort()

@@ -46,6 +46,10 @@
 
           <!-- 视频列表 -->
           <div v-else class="video-list">
+            <SpringGridSnow
+              v-if="activeThemeId === 'spring-festival-dark'"
+              :count="displayVideos.length"
+            />
             <button
               v-for="video in displayVideos"
               :key="videoKey(video)"
@@ -359,6 +363,7 @@ import Hls from 'hls.js'
 const userStore = useUserStore()
 const privacyStore = usePrivacyStore()
 
+const activeThemeId = inject('activeThemeId', null)
 // 支持好友上下文
 const hostUinOverride = inject('hostUinOverride', null)
 const effectiveHostUin = computed(() => resolveQzoneHostUin(hostUinOverride?.value, userStore))

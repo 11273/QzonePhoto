@@ -23,11 +23,8 @@
     'KaiTi',
     serif;
   transform: translate(-50%, -50%);
-  -webkit-text-stroke: 1.6px var(--theme-canvas);
+  -webkit-text-stroke: 2.4px var(--spring-wish-outline, var(--theme-canvas));
   paint-order: stroke fill;
-  text-shadow:
-    0 2px 4px var(--theme-canvas),
-    0 2px 12px var(--theme-canvas);
   pointer-events: none;
   user-select: none;
   animation: spring-ink-lift 430ms ease-in calc(var(--wish-life) - 430ms) forwards;
@@ -56,17 +53,6 @@
   letter-spacing: normal;
   gap: 0.045em;
   white-space: nowrap;
-}
-/* 一层柔和的底色衬托两行字，避免与下面的照片、下载按钮重叠时看不清。 */
-.spring-wish-line:first-child::before {
-  content: '';
-  position: absolute;
-  inset: 0 -0.9em;
-  z-index: -1;
-  border-radius: 1.5em;
-  background: var(--theme-canvas);
-  opacity: 0.9;
-  filter: blur(min(0.5em, 28px));
 }
 .spring-wish-glyph {
   animation: spring-ink-open 520ms cubic-bezier(0.16, 0.75, 0.23, 1) var(--pause) both;

@@ -35,6 +35,10 @@ app.component(
   'SeasonalSnowCap',
   defineAsyncComponent(() => import('./components/SpringSnowCap.vue'))
 )
+app.component(
+  'SpringGridSnow',
+  defineAsyncComponent(() => import('./components/SpringGridSnow.vue'))
+)
 const pinia = createPinia()
 const activeThemeId = ref()
 app.provide('activeThemeId', activeThemeId)
