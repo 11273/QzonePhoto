@@ -24,6 +24,7 @@ test(
       plugins: [vue()],
       resolve: {
         alias: {
+          '/assets/holiday': path.join(root, 'website/assets/holiday'),
           '@renderer': path.join(root, 'src/renderer/src'),
           '@shared': path.join(root, 'src/shared')
         }

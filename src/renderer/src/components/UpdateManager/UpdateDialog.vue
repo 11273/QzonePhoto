@@ -52,7 +52,6 @@
             </div>
 
             <div class="header-copy">
-              <p v-if="updateState === 'available'" class="update-eyebrow">一点新变化，等你体验</p>
               <h2 id="update-dialog-title" class="update-title">{{ getTitle() }}</h2>
               <p v-if="versionLabel" class="update-version">
                 <template
@@ -110,28 +109,47 @@
                       tabindex="0"
                       aria-label="更新内容"
                     >
-                      <div class="notes-overview">
-                        <span>本次更新</span>
-                        <span v-if="updatePresentation.releaseNotes.itemCount"
-                          >{{ updatePresentation.releaseNotes.itemCount }} 项改进</span
-                        >
-                      </div>
                       <section
                         v-for="(section, index) in updatePresentation.releaseNotes.sections"
                         :key="index"
                         class="release-group"
                         :class="'group-' + sectionKind(section.title)"
                       >
-                        <h3>
-                          <span class="group-icon" aria-hidden="true">
-                            <Sparkles v-if="sectionKind(section.title) === 'feature'" :size="16" />
-                            <Wrench v-else-if="sectionKind(section.title) === 'fix'" :size="16" />
-                            <Zap v-else :size="16" />
-                          </span>
-                          {{ section.title }}
-                        </h3>
-                        <ul>
-                          <li v-for="(item, itemIndex) in section.items" :key="itemIndex">
+                        <div class="group-heading">
+                          <h3>
+                            <span class="group-icon" aria-hidden="true">
+                              <Sparkles
+                                v-if="sectionKind(section.title) === 'feature'"
+                                :size="16"
+                              />
+                              <Wrench v-else-if="sectionKind(section.title) === 'fix'" :size="16" />
+                              <Zap v-else :size="16" />
+                            </span>
+                            {{ section.title }}
+                            <span class="group-count">{{ section.items.length }} 条</span>
+                          </h3>
+                          <button
+                            v-if="section.items.length > previewLimit"
+                            type="button"
+                            class="group-toggle"
+                            :aria-expanded="!!expandedSections[index]"
+                            :aria-controls="'update-items-' + index"
+                            :aria-label="
+                              (expandedSections[index] ? '收起' : '展开全部') + section.title
+                            "
+                            @click="expandedSections[index] = !expandedSections[index]"
+                          >
+                            {{ expandedSections[index] ? '收起' : '展开全部' }}
+                            <ChevronDown :size="14" aria-hidden="true" />
+                          </button>
+                        </div>
+                        <ul :id="'update-items-' + index">
+                          <li
+                            v-for="(item, itemIndex) in expandedSections[index]
+                              ? section.items
+                              : section.items.slice(0, previewLimit)"
+                            :key="itemIndex"
+                          >
                             {{ item }}
                           </li>
                         </ul>
@@ -261,7 +279,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { formatBytes } from '@renderer/utils/formatters'
 import { APP_DOWNLOAD_PAGE, APP_HOMEPAGE } from '@shared/const'
-import { ArrowRight, Sparkles, Wrench, Zap } from '@lucide/vue'
+import { ArrowRight, ChevronDown, Sparkles, Wrench, Zap } from '@lucide/vue'
 import {
   buildUpdatePresentation,
   getManualDownloadChoices,
@@ -319,6 +337,11 @@ const dialogVisible = computed({
   set: (value) => emit('update:visible', value)
 })
 const updatePresentation = computed(() => buildUpdatePresentation(props.updateInfo))
+const previewLimit = 3
+const expandedSections = ref({})
+watch([dialogVisible, () => props.updateInfo.releaseNotes], () => {
+  expandedSections.value = {}
+})
 const versionLabel = computed(() => updatePresentation.value.versionLabel)
 const errorPresentation = computed(() => getUpdateErrorPresentation(props.errorInfo))
 const sectionKind = (title) =>
@@ -563,21 +586,32 @@ onUnmounted(() => window.removeEventListener('keydown', handleDialogKeydown))
   animation: sparkle-arrive 480ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-.update-eyebrow {
-  margin: 0 0 7px;
-  color: var(--theme-brand-accent);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+.is-release .update-header {
+  align-items: center;
+  padding-block: 22px;
+}
+
+.is-release .header-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
 }
 
 .is-release .update-title {
-  font-size: 26px;
-  line-height: 1.25;
+  flex-basis: 100%;
+  font-size: 23px;
+}
+
+.is-release .update-version,
+.is-release .update-subtitle {
+  margin-top: 0;
 }
 
 .is-release .update-icon {
-  align-self: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
 }
 
 .update-icon.icon-downloaded,
@@ -738,38 +772,63 @@ onUnmounted(() => window.removeEventListener('keydown', handleDialogKeydown))
   overflow-wrap: anywhere;
 }
 
-.notes-overview {
+.group-heading {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 20px;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.group-count,
+.group-toggle {
   color: var(--ds-text-tertiary);
   font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
 }
-.notes-overview > :first-child {
-  color: var(--ds-text-secondary);
-  font-weight: 600;
+
+.group-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  margin-right: -8px;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.group-toggle:hover {
+  color: var(--ds-text-primary);
+  background: var(--theme-surface-hover);
+}
+
+.group-toggle[aria-expanded='true'] svg {
+  transform: rotate(180deg);
 }
 
 .release-group + .release-group {
-  margin-top: 26px;
-  padding-top: 22px;
+  margin-top: 19px;
+  padding-top: 17px;
   border-top: 1px solid var(--ds-border-faint);
 }
 .release-group h3 {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin: 0 0 12px;
+  gap: 8px;
+  margin: 0;
   color: var(--ds-text-primary);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 650;
 }
 .group-icon {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  flex: none;
+  width: 26px;
+  height: 26px;
   color: var(--ds-accent-blue);
   background: var(--ds-accent-blue-soft);
   border-radius: 8px;
@@ -784,8 +843,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleDialogKeydown))
 }
 .release-group ul {
   display: grid;
-  gap: 10px;
-  padding: 0 0 0 38px;
+  gap: 7px;
+  padding: 0 0 0 34px;
   margin: 0;
   list-style: none;
 }
@@ -793,13 +852,14 @@ onUnmounted(() => window.removeEventListener('keydown', handleDialogKeydown))
   position: relative;
   color: var(--ds-text-secondary);
   font-size: 14px;
-  line-height: 1.7;
+  line-height: 1.6;
+  text-wrap: pretty;
   overflow-wrap: anywhere;
 }
 .release-group li::before {
   position: absolute;
-  top: 0.7em;
-  left: -16px;
+  top: calc(0.8em - 2px);
+  left: -23px;
   width: 4px;
   height: 4px;
   content: '';
@@ -974,6 +1034,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleDialogKeydown))
 
 .btn:focus-visible,
 .close-btn:focus-visible,
+.group-toggle:focus-visible,
 .text-action:focus-visible,
 .release-notes-scroll:focus-visible {
   outline: 2px solid var(--theme-focus);

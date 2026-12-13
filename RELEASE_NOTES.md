@@ -6,7 +6,8 @@
 
 ---
 
-## 🍎 macOS 首次打开
+<details>
+<summary>🍎 macOS 首次打开与安装帮助</summary>
 
 当前安装包尚未完成 Apple 开发者签名与公证。请只在确认来自[唯一官网](https://qzonephoto.getgit.one/)或本仓库 Release、且信任此来源后继续。
 
@@ -19,6 +20,8 @@ macOS 15 及以上不能再通过右键放行；较早系统可尝试按住 Cont
 若提示“已损坏”或“将损坏电脑”，请停止打开，重新从官方来源下载并反馈；不要关闭系统安全保护。没有“仍要打开”时，请先尝试启动一次；受管理的电脑可能需要联系管理员。
 
 [完整安装帮助](https://qzonephoto.getgit.one/privacy/#macos-first-open) · [Apple 官方说明](https://support.apple.com/zh-cn/102445)。不需要在终端输入命令。
+
+</details>
 
 ## [2.10.0](https://github.com/11273/QzonePhoto/compare/v2.9.0...v2.10.0) (2026-12-13)
 

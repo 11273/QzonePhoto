@@ -113,10 +113,25 @@ async function runChecks() {
     )
     await window.webContents.executeJavaScript('window.updateFixture.show("available", "long")')
     await delay(340)
+    const groupSizes = () =>
+      window.webContents.executeJavaScript(
+        `Array.from(document.querySelectorAll('.release-group'), group => group.querySelectorAll('li').length)`
+      )
+    const toggleGroup = () =>
+      window.webContents.executeJavaScript('document.querySelector(".group-toggle").click()')
+    assert.deepEqual(await groupSizes(), [3, 1])
+    await toggleGroup()
+    assert.deepEqual(await groupSizes(), [60, 1])
     assert.deepEqual(
       (await window.webContents.executeJavaScript('window.updateFixture.inspect()')).issues,
       []
     )
+    await toggleGroup()
+    assert.deepEqual(await groupSizes(), [3, 1])
+    await toggleGroup()
+    await window.webContents.executeJavaScript('window.updateFixture.show("available", "long")')
+    await delay(340)
+    assert.deepEqual(await groupSizes(), [3, 1])
     await window.webContents.executeJavaScript('window.updateFixture.show("available", "empty")')
     await delay(340)
     assert.equal(

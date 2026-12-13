@@ -1,5 +1,5 @@
 const TECHNICAL_CONTENT =
-  /\b(?:r2|ci|github actions?|workflow|token|sha-?512|checksum)\b|发布校验|更新链路|构建|工作流|签名|令牌/i
+  /\b(?:r2|ci|github actions?|workflow|token|sha-?512|checksum)\b|发布校验|更新链路|构建|工作流|签名|令牌|埋点|只读接口/i
 
 const TECHNICAL_SECTION =
   /(?:continuous integration|ci 配置|code refactoring|代码重构|build|构建|发布|工作流|安全|security|文档|documentation|测试|tests|代码格式|styles|dependencies|依赖|chore|完整变更|安装|首次打开)/i
@@ -7,7 +7,7 @@ const TECHNICAL_SECTION =
 const RELEASE_SECTION_LABELS = [
   [/features?|新功能/i, '新功能'],
   [/bug fixes?|问题修复|修复/i, '问题修复'],
-  [/performance|体验优化|优化/i, '体验优化']
+  [/performance|体验优化|优化|user experience|ui\/ux/i, '体验优化']
 ]
 
 const ERROR_PRESENTATIONS = {
@@ -98,11 +98,8 @@ function getReleaseSectionLabel(raw) {
 
 function cleanReleaseNoteItem(raw) {
   const clean = cleanReleaseNote(String(raw).replace(/^[-*+]\s+/, ''))
-  if (/^(?:ci|build|release|logging|pr|deps|test):/i.test(clean)) return ''
-  const text = clean
-    .replace(/^[-*+]\s+/, '')
-    .replace(/^[^:：]{1,32}[:：]\s*/, '')
-    .trim()
+  if (/^(?:ci|build|release|logging|pr|deps|test|r2|docs):/i.test(clean)) return ''
+  const text = clean.replace(/^[a-z][\w./-]*:\s+/i, '').trim()
 
   return !text || TECHNICAL_CONTENT.test(text) ? '' : text
 }
@@ -113,7 +110,9 @@ function cleanReleaseNoteItem(raw) {
  */
 export function normalizeReleaseNotes(releaseNotes) {
   const lines = []
+  const seenItems = new Set()
   let skipSection = false
+  let section = ''
   let previousWasBlank = true
 
   // 新版发行页折叠安装帮助和开发记录；历史版的 macOS 章节也会由标题规则过滤。
@@ -128,6 +127,7 @@ export function normalizeReleaseNotes(releaseNotes) {
 
     if (/^#{1,6}\s+/.test(line)) {
       const label = getReleaseSectionLabel(line)
+      section = label
       const isVersionHeading =
         /^#+\s*(?:🎉\s*)?(?:release\b|企鹅相册\s+v?\d|\[?\d+\.\d+\.\d+)/i.test(line)
       skipSection = !label && !isVersionHeading
@@ -147,7 +147,10 @@ export function normalizeReleaseNotes(releaseNotes) {
 
     if (/^[-*+]\s+/.test(line)) {
       const item = cleanReleaseNoteItem(line)
-      if (item) lines.push(`- ${item}`)
+      const key = `${section}\n${item}`
+      if (!item || seenItems.has(key)) continue
+      seenItems.add(key)
+      lines.push(`- ${item}`)
       previousWasBlank = false
       continue
     }
@@ -171,13 +174,14 @@ export function normalizeReleaseNotes(releaseNotes) {
 export function buildReleaseNotesPresentation(releaseNotes) {
   const content = normalizeReleaseNotes(releaseNotes)
   const itemCount = content.split('\n').filter((line) => /^-\s+/.test(line)).length
-  const sections = []
+  const sections = new Map()
+  let title = '更新内容'
   for (const line of content.split('\n')) {
     if (line.startsWith('### ')) {
-      sections.push({ title: line.slice(4), items: [] })
+      title = line.slice(4)
     } else if (line.trim()) {
-      if (!sections.length) sections.push({ title: '更新内容', items: [] })
-      sections.at(-1).items.push(line.replace(/^-\s+/, ''))
+      if (!sections.has(title)) sections.set(title, { title, items: [] })
+      sections.get(title).items.push(line.replace(/^-\s+/, ''))
     }
   }
 
@@ -185,7 +189,7 @@ export function buildReleaseNotesPresentation(releaseNotes) {
     hasNotes: Boolean(content),
     content,
     itemCount,
-    sections: sections.filter((section) => section.items.length)
+    sections: [...sections.values()]
   }
 }
 

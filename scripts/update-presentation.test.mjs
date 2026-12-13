@@ -55,3 +55,22 @@ test('legacy macOS instructions and empty internal sections stay out of the rele
   assert.doesNotMatch(result, /macOS|Control|DMG|Electron|问题修复|✨/)
   assert.equal(normalizeReleaseNotes('### Bug Fixes\n\n* **ci:** 构建修复'), '')
 })
+
+test('release sections keep user-facing text and count repeated changes only once', () => {
+  const notes = `### ✨ Features | 新功能
+* **photo:** 相册：支持按日期筛选 ([abcd123](https://example.test/commit))
+* 相册：支持按日期筛选
+* **archive:** 补齐离线归档埋点
+### 🎨 UI/UX | 界面
+* **download:** 调整进度条间距
+### ⚡ Performance Improvements | 性能优化
+* **photo:** 加快缩略图加载
+### 🐛 Bug Fixes | Bug 修复
+* **r2:** 修复分片合并`
+  const result = buildReleaseNotesPresentation(notes)
+  assert.equal(result.itemCount, 3)
+  assert.deepEqual(result.sections, [
+    { title: '新功能', items: ['相册：支持按日期筛选'] },
+    { title: '体验优化', items: ['调整进度条间距', '加快缩略图加载'] }
+  ])
+})

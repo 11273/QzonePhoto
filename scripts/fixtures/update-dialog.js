@@ -5,6 +5,13 @@ import '@renderer/styles/themes/qzone-dark.css'
 import UpdateDialog from '@renderer/components/UpdateManager/UpdateDialog.vue'
 import release from '../../RELEASE_NOTES.md?raw'
 
+const longNotes = [
+  '### 新功能',
+  ...Array.from({ length: 60 }, (_, i) => `* 照片管理更新 ${i + 1}`),
+  '### 问题修复',
+  '* 修复图片切换'
+].join('\n')
+
 const platform = new URLSearchParams(location.search).get('platform') || 'windows'
 Object.defineProperty(navigator, 'platform', {
   value: { windows: 'Win32', mac: 'MacIntel', linux: 'Linux x86_64' }[platform]
@@ -48,7 +55,7 @@ window.updateFixture = {
     state.visible = false
     await nextTick()
     state.updateState = updateState
-    state.notes = kind === 'empty' ? '' : kind === 'long' ? release.repeat(10) : release
+    state.notes = kind === 'empty' ? '' : kind === 'long' ? longNotes : release
     document.querySelector('#update-trigger').focus()
     state.visible = true
     await nextTick()

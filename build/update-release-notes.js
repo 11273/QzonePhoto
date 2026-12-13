@@ -48,7 +48,9 @@ const readVersionChangelog = (version) => {
   return extractVersionChangelog(fs.readFileSync(CONFIG.CHANGELOG_FILE, 'utf8'), version)
 }
 
-const MACOS_FIRST_OPEN_GUIDE = `## 🍎 macOS 首次打开
+// 安装帮助随发行页折叠展示，避免旧客户端把它识别为更新章节。
+const MACOS_FIRST_OPEN_GUIDE = `<details>
+<summary>🍎 macOS 首次打开与安装帮助</summary>
 
 当前安装包尚未完成 Apple 开发者签名与公证。请只在确认来自[唯一官网](https://qzonephoto.getgit.one/)或本仓库 Release、且信任此来源后继续。
 
@@ -60,7 +62,9 @@ macOS 15 及以上不能再通过右键放行；较早系统可尝试按住 Cont
 
 若提示“已损坏”或“将损坏电脑”，请停止打开，重新从官方来源下载并反馈；不要关闭系统安全保护。没有“仍要打开”时，请先尝试启动一次；受管理的电脑可能需要联系管理员。
 
-[完整安装帮助](https://qzonephoto.getgit.one/privacy/#macos-first-open) · [Apple 官方说明](https://support.apple.com/zh-cn/102445)。不需要在终端输入命令。`
+[完整安装帮助](https://qzonephoto.getgit.one/privacy/#macos-first-open) · [Apple 官方说明](https://support.apple.com/zh-cn/102445)。不需要在终端输入命令。
+
+</details>`
 
 // 生成徽标
 const generateBadges = (version) => {
