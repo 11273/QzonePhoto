@@ -112,15 +112,13 @@ export default defineConfig({
         },
         output: {
           manualChunks(id) {
-            // 将组件导出辅助函数放入公共块，避免视图与组件循环依赖时提前访问。
+            // Vue 组件导出辅助函数随运行时打包。视图和组件沿动态导入拆分，避免固定分块引入循环依赖。
             if (id.includes('plugin-vue:export-helper')) return 'vendor-vue'
             if (id.includes('node_modules')) {
               if (id.includes('element-plus')) return 'vendor-element-plus'
               if (id.includes('vue')) return 'vendor-vue'
               return 'vendor'
             }
-            if (id.includes('/src/renderer/src/views/')) return 'views'
-            if (id.includes('/src/renderer/src/components/')) return 'components'
           }
         }
       }
