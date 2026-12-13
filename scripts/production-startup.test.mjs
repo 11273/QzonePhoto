@@ -19,10 +19,13 @@ test('the production renderer starts at the login screen', { timeout: 60000 }, a
 
   const args = [
     ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
-    fileURLToPath(new URL('./fixtures/production-startup.mjs', import.meta.url)),
-    directory
+    fileURLToPath(new URL('./fixtures/production-startup.mjs', import.meta.url))
   ]
-  const env = { ...process.env, QZONE_DEMO_MODE: '0' }
+  const env = {
+    ...process.env,
+    QZONE_DEMO_MODE: '0',
+    QZONE_PRODUCTION_STARTUP_DIR: directory
+  }
   delete env.ELECTRON_RUN_AS_NODE
   const headless = process.platform === 'linux' && !env.DISPLAY
   const { stdout } = await promisify(execFile)(

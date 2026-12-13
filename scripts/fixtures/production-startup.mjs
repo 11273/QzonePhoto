@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { app, BrowserWindow } from 'electron'
 
-const directory = process.argv[2]
+const directory = process.env.QZONE_PRODUCTION_STARTUP_DIR
 app.setPath('userData', join(directory, 'profile'))
 app.disableHardwareAcceleration()
 app
