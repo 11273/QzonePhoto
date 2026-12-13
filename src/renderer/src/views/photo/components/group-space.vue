@@ -457,7 +457,9 @@
           <article v-for="(post, i) in shown" :key="post.id" class="post">
             <SeasonalSnowCap v-if="spring && !i" place="feed" />
             <div class="post-title">
+              <span v-if="section === 'notices' && privacy.privacyMode">发布人已隐藏</span>
               <GroupIdentity
+                v-else
                 class="post-author"
                 :uin="post.uin"
                 :name="post.author"
@@ -468,7 +470,13 @@
                 >{{ formatDateWithYear(post.time) }} {{ formatTime(post.time) }}</small
               >
             </div>
-            <div class="post-activity">
+            <div v-if="section === 'notices'" class="post-activity notice-header">
+              <span v-if="post.pinned" class="notice-pin">置顶</span>
+              <strong v-if="privacy.privacyMode">公告内容已隐藏</strong>
+              <strong v-else-if="post.title">{{ post.title }}</strong>
+              <small v-if="post.readLabel">{{ post.readLabel }}</small>
+            </div>
+            <div v-else class="post-activity">
               <span v-if="post.interaction">{{
                 post.interaction === 'comment' ? '发表了评论' : '点了赞'
               }}</span>
@@ -509,12 +517,14 @@
                 {{ uploadBatch(post) ? '查看这次上传' : '查看当天照片' }}
               </button>
             </div>
-            <p v-if="post.text">{{ post.text }}</p>
+            <p v-if="post.text && (section !== 'notices' || !privacy.privacyMode)">
+              {{ post.text }}
+            </p>
             <small v-if="post.photos.length && post.count > post.photos.length"
               >预览 {{ post.photos.length }} 项，共 {{ post.count }} 项</small
             >
             <div
-              v-if="post.photos.length"
+              v-if="post.photos.length && (section !== 'notices' || !privacy.privacyMode)"
               class="post-images"
               :class="{
                 pair: [2, 4].includes(post.photos.length),
@@ -606,12 +616,19 @@
         </div>
         <EmptyState
           v-if="error"
-          :title="fileLoginRequired ? '群文件需要重新登录' : '读取失败'"
+          :title="fileLoginRequired ? title + '需要重新登录' : '读取失败'"
           :description="error"
           semantic-role="alert"
           size="small"
         >
-          <el-button v-if="fileLoginRequired" type="primary" @click="verifying = true"
+          <el-button
+            v-if="fileLoginRequired && section === 'notices'"
+            type="primary"
+            :loading="noticeLogin"
+            @click="verifyNotices"
+            >验证群登录</el-button
+          >
+          <el-button v-else-if="fileLoginRequired" type="primary" @click="verifying = true"
             >扫码验证</el-button
           >
           <el-button @click="retryPage">重试</el-button>
@@ -668,6 +685,7 @@ import {
   Folder,
   Images,
   MessageSquare,
+  Megaphone,
   Search,
   UsersRound
 } from '@lucide/vue'
@@ -697,6 +715,7 @@ const emit = defineEmits(['change-section', 'enter-friend', 'return-self'])
 const tabs = {
   albums: ['群相册', '暂无可见的群相册', Images],
   feeds: ['群动态', '暂无可见的群动态', MessageSquare],
+  notices: ['群公告', '暂无可见的群公告', Megaphone],
   related: ['与我相关', '暂无与你相关的群动态', AtSign],
   files: ['群文件', '暂无可见的文件', Folder],
   members: ['群成员', '暂无可见的群成员', UsersRound]
@@ -784,6 +803,20 @@ const albumView = ref(null)
 const loading = ref(false)
 const error = ref('')
 const verifying = ref(false)
+const noticeLogin = ref(false)
+async function verifyNotices() {
+  if (noticeLogin.value) return
+  noticeLogin.value = true
+  const current = generation
+  try {
+    await window.QzoneAPI.verifyGroupLogin()
+    if (current === generation) await load()
+  } catch (e) {
+    if (current === generation) error.value = e.message || '群验证未完成'
+  } finally {
+    noticeLogin.value = false
+  }
+}
 const fileLoginRequired = ref(false)
 const scroll = ref(null)
 const preview = shallowRef({ visible: false, items: [], index: 0 })
@@ -853,7 +886,7 @@ const load = async () => {
   } catch (e) {
     if (current !== generation) return
     fileLoginRequired.value =
-      props.section === 'files' && Number(e.code) === groupFileLoginRequired.code
+      ['files', 'notices'].includes(props.section) && Number(e.code) === groupFileLoginRequired.code
     error.value = e.message || '请检查网络和群访问权限后重试'
   } finally {
     if (current === generation) loading.value = false
@@ -1192,7 +1225,7 @@ const previewPost = (post, index) => {
       type: photo.is_video ? 'video' : 'image',
       src: photo.is_video ? photo.video_download_url : photo.url,
       thumb: photo.pre,
-      title: photo.name || post.albumName,
+      title: photo.name || post.title || post.albumName,
       details: buildMediaDetailRows(photo, {
         albumName: post.albumName,
         uploader:
@@ -1387,7 +1420,19 @@ button svg {
   background: var(--theme-brand-soft);
   border-color: var(--theme-brand-border);
 }
-@container (max-width: 700px) {
+.notice-header strong {
+  color: var(--theme-text-primary);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.notice-pin {
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--theme-brand-accent) 12%, transparent);
+  color: var(--theme-brand-accent);
+  font-size: 12px;
+  padding: 2px 7px;
+}
+@container (max-width: 800px) {
   .group-heading :deep(.content-module-subtitle) {
     display: none;
   }
@@ -1401,7 +1446,7 @@ button svg {
     flex: 1 1 120px;
   }
 }
-@container (max-width: 575px) {
+@container (max-width: 660px) {
   .group-heading .is-group {
     display: none;
   }

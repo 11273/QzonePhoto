@@ -1,3 +1,4 @@
+import { visitorPage, visibleVisitors } from '@shared/visitor-records.mjs'
 import { net } from 'electron'
 import { extractJSONFromCallback, getGTK } from '@main/api/utils/helpers'
 import request from '@main/api/utils/request'
@@ -134,6 +135,16 @@ export async function getVisitorDetail(uin, p_skey, mask = 2, mod = 2) {
   })
   return normalizeQzoneReadResponse(response.data, {
     label: '访客记录',
+    normalize: ({ data }) => ({
+      data: {
+        items: visibleVisitors(Array.isArray(data.items) ? data.items : []),
+        modvisitcount: data.modvisitcount,
+        calvisitcount: data.calvisitcount,
+        count: data.count,
+        todaycount: data.todaycount,
+        noright_totalcount: data.noright_totalcount
+      }
+    }),
     isValid: (body) => {
       const data = body?.data
       if (!isRecord(data)) return false
@@ -148,23 +159,18 @@ export async function getVisitorDetail(uin, p_skey, mask = 2, mod = 2) {
   })
 }
 
-/**
- * 获取完整访客记录。
- * 官方访客页使用 mask=3（谁看过我）与 mask=5（我看过谁），按 page 翻页。
- * 与 simple 接口分开保留，避免首页为了统计一次性拉取完整名单。
- */
-export async function getVisitorMore(uin, p_skey, mask = 3, mod = 8, page = 1) {
-  const safeMask = Number(mask) === 5 ? 5 : 3
-  const safePage = Math.max(1, Number(page) || 1)
+export async function getVisitorMore(uin, p_skey, mask, page = 1) {
+  const outgoing = Number(mask) === 5
+  const safePage = outgoing ? 1 : Math.max(1, Math.floor(Number(page) || 1))
   const url =
-    'https://user.qzone.qq.com/proxy/domain/g.qzone.qq.com/cgi-bin/friendshow/cgi_get_visitor_more'
+    'https://user.qzone.qq.com/proxy/domain/g.qzone.qq.com/cgi-bin/friendshow/' +
+    (outgoing ? 'cgi_get_visitor_simple' : 'cgi_get_visitor_more')
   const params = {
     uin: rawUin(uin),
-    mask: safeMask,
-    mod: Number(mod) || 8,
-    page: safePage,
+    mask: outgoing ? 5 : 7,
     fupdate: 1,
-    g_tk: getGTK(p_skey)
+    g_tk: getGTK(p_skey),
+    ...(!outgoing && { page: safePage })
   }
   const response = await request.get(url, {
     params,
@@ -175,59 +181,11 @@ export async function getVisitorMore(uin, p_skey, mask = 3, mod = 8, page = 1) {
     }
   })
   const body = extractJSONFromCallback(response.data)
-  if (!body || typeof body !== 'object' || Array.isArray(body)) {
-    return {
-      code: -1,
-      message: '访客记录响应异常',
-      page: safePage,
-      totalPages: 1,
-      total: 0,
-      blockedCount: 0,
-      items: []
-    }
-  }
   const code = qzoneCode(body)
-  const data = isRecord(body.data) ? body.data : null
-  if ((Number.isFinite(code) && code !== 0) || !data) {
-    return {
-      code: Number.isFinite(code) && code !== 0 ? code : -1,
-      message: qzoneMessage(body, data) || 'QQ 空间返回的访客记录数据不完整',
-      page: safePage,
-      totalPages: 1,
-      total: 0,
-      blockedCount: 0,
-      items: []
-    }
+  if (code || !isRecord(body?.data)) {
+    return { code: code || -1, message: qzoneMessage(body) || 'QQ 空间返回的访客记录不完整' }
   }
-  const items = Array.isArray(data.items)
-    ? data.items
-    : Array.isArray(data.list)
-      ? data.list
-      : Array.isArray(data.visitor)
-        ? data.visitor
-        : Array.isArray(data.visitors)
-          ? data.visitors
-          : []
-  const totalPages = Math.max(
-    1,
-    Number(
-      data.totalpage ??
-        data.total_page ??
-        data.totalPage ??
-        data.pages ??
-        data.pagecount ??
-        data.pageCount
-    ) || 1
-  )
-  return {
-    code: 0,
-    message: qzoneMessage(body, data),
-    page: Number(data.page ?? data.curpage ?? data.curPage ?? safePage) || safePage,
-    totalPages,
-    total: Number(data.count ?? data.total ?? data.totalcount ?? data.totalCount) || 0,
-    blockedCount: Number(data.visitor_to_blk_count ?? data.blockedCount) || 0,
-    items
-  }
+  return visitorPage(body.data, outgoing, safePage)
 }
 
 /**

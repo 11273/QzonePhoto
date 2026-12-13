@@ -1,4 +1,5 @@
 import { ipcMain, shell } from 'electron'
+import { clearGroupLogin } from '@main/services/qzone/group-login'
 import windowManager from '@main/core/window'
 import { IPC_WINDOW, IPC_APP, IPC_SHELL } from '@shared/ipc-channels'
 import { app } from 'electron'
@@ -210,6 +211,7 @@ export function registerWindowControl() {
   })
 
   ipcMain.handle(IPC_WINDOW.SET_QZONE_AUTH, async (event, auth = {}) => {
+    if (auth.clear) await clearGroupLogin()
     windowManager.setQzoneAuth(auth)
     return { success: true }
   })

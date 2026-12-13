@@ -20,6 +20,12 @@
 
             <!-- 相册刷新按钮 -->
             <div v-if="!props.dialogMode" class="title-right">
+              <AlbumFaceWall
+                v-if="!readOnlyAlbum"
+                :key="effectiveHostUin + ':' + currentAlbum.id"
+                :album="currentAlbum"
+                :photos="allPhotos"
+              />
               <AppActionButton
                 v-if="toggleAlbumFilter"
                 ui-size="compact"
@@ -427,6 +433,7 @@ import {
   ArrowDown
 } from '@element-plus/icons-vue'
 import UploadDialog from '@renderer/components/UploadDialog/index.vue'
+import AlbumFaceWall from './album-face-wall.vue'
 import AppActionButton from '@renderer/components/AppActionButton/index.vue'
 import AppRefreshButton from '@renderer/components/AppRefreshButton/index.vue'
 import { formatDateWithYear } from '@renderer/utils/formatters'

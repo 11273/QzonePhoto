@@ -30,6 +30,76 @@ const qqId = (value) => {
 export const isGroupAlbumId = (value) =>
   typeof value === 'string' && /^[\w.*!-]{1,128}$/.test(value)
 
+const noticeText = (value) =>
+  label(value).replace(
+    /&(?:lt|gt|quot|amp|apos|nbsp|#39);/g,
+    (entity) =>
+      ({
+        '&lt;': '<',
+        '&gt;': '>',
+        '&amp;': '&',
+        '&quot;': '"',
+        '&apos;': "'",
+        '&#39;': "'",
+        '&nbsp;': ' '
+      })[entity]
+  )
+export function normalizeNotices(body, start = 0) {
+  if ([1, 2].includes(Number(body?.ec)))
+    return { ...groupFileLoginRequired, message: '群公告验证已过期，请重新验证。' }
+  if (Number(body?.ec) === 13) return { code: 13, message: '当前账号没有查看此群公告的权限' }
+  if (body?.ec == null || Number(body.ec) !== 0 || ![body.feeds, body.inst].some(Array.isArray)) {
+    return { code: -1, message: '暂时无法读取群公告，请稍后重试' }
+  }
+  const feeds = Array.isArray(body.feeds) ? body.feeds : []
+  const pinned = !start && Array.isArray(body.inst) ? body.inst : []
+  const notices = new Map()
+  for (const row of [...pinned, ...feeds]) {
+    const id = label(row?.fid)
+    if (!id || notices.has(id)) continue
+    const uin = qqId(row.u)
+    const msg = row.msg || {}
+    const photos = (Array.isArray(msg.pics) ? msg.pics : []).flatMap((pic) => {
+      const key = label(pic?.id)
+      if (!/^[\w-]{1,256}$/.test(key)) return []
+      const url = 'https://gdynamic.qpic.cn/gdynamic/' + key + '/628'
+      return [{ id: key, url, pre: url, uploadtime: number(row.pubt) }]
+    })
+    const title = noticeText(msg.title)
+    const text = noticeText(msg.text)
+    if (!title && !text && !photos.length) continue
+    notices.set(id, {
+      id,
+      uin,
+      author: noticeText(body.ui?.[uin]?.n),
+      time: number(row.pubt),
+      title,
+      text: text === title ? '' : text,
+      photos,
+      pinned: !!Number(row.pinned),
+      readLabel:
+        Number(body.role) > 1 &&
+        row.read_num != null &&
+        Number.isSafeInteger(Number(row.read_num)) &&
+        Number(row.read_num) >= 0
+          ? row.read_num + (Number(row.settings?.confirm_required) ? ' 人确认' : ' 人已读')
+          : ''
+    })
+  }
+  const next = start + feeds.length
+  const cursor = Number(body.next_index)
+  const hasMore = feeds.length > 0 && !(Number(body.sta) && cursor >= 0)
+  return {
+    code: 0,
+    data: {
+      items: [...notices.values()],
+      next,
+      hasMore,
+      cursor: Number.isSafeInteger(cursor) && cursor ? String(cursor) : ''
+    }
+  }
+}
+
 function photoItem(p) {
   const sizes = p.photourl || {}
   const raw = mediaUrl(sizes[0]?.url) || mediaUrl(sizes[14]?.url) || mediaUrl(p.rawurl)

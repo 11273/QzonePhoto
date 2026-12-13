@@ -362,6 +362,7 @@ export const createDemoQzoneAPI = (realApi) => ({
       max_show_visitor_num: 12
     }
   }),
+  getSpaceHistory: async () => ({ code: 0, items: [] }),
   getVisitorMore: async ({ page = 1 } = {}) => ({
     code: 0,
     page,
@@ -371,6 +372,7 @@ export const createDemoQzoneAPI = (realApi) => ({
     items: []
   }),
   getQQGroups: async () => ({ code: 0, data: { groupinfo: [] } }),
+  verifyGroupLogin: async () => ({ code: 0 }),
   getGroupPage: async () => ({ code: 0, data: { items: [], hasMore: false, total: 0 } }),
   getQQGroupMembers: async () => ({ code: 0, data: { groupmeminfo: {} } }),
   getVideoList: async () => ({

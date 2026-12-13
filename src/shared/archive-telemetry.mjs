@@ -16,6 +16,12 @@ const sections = new Set([
   'groupAlbum',
   'groupFeeds',
   'groupRelated',
+  'groupNotices',
+  'apps',
+  'faces',
+  'dress',
+  'friendship',
+  'visitors',
   'groupFiles',
   'groupMembers'
 ])

@@ -16,6 +16,13 @@ export const groupArchiveSources = (album) => [
     bounded: true
   },
   {
+    key: 'groupNotices',
+    section: 'notices',
+    label: '群公告',
+    detail: '保存正文和配图，首次请在群公告中验证登录',
+    bounded: true
+  },
+  {
     key: 'groupRelated',
     section: 'related',
     label: '与我相关',
@@ -281,6 +288,19 @@ export async function saveGroupArchive({
             members = normalizeQQGroupMembers(res, groupId)
           }
           members.forEach((m) => append(memberRecord(m)))
+        } else if (key === 'groupNotices') {
+          const notices = scope === 'loaded' ? loaded : await read('notices')
+          for (const post of notices)
+            append({
+              tid: post.id,
+              uin: post.uin,
+              name: post.author || '群成员',
+              abstime: post.time,
+              appType: '群公告',
+              actionText: [post.pinned && '置顶', post.readLabel].filter(Boolean).join(' · '),
+              contentText: [post.title, post.text].filter(Boolean).join('\n'),
+              media: include.media ? post.photos.map(mediaItem) : []
+            })
         } else if (key === 'groupFiles') {
           if (scope === 'loaded') loaded.forEach((item) => append(fileRecord(item, folderPath)))
           else {

@@ -33,7 +33,10 @@ export function renderFeedArchivePage({
 }) {
   const sections = snapshot.sections || []
   const groupId = owner.groupId
-  const suffix = groupId ? ' · 群空间' : '的QQ空间'
+  const history =
+    sections.length === 1 &&
+    ['apps', 'dress', 'friendship', 'visitors', 'faces'].includes(sections[0].key)
+  const suffix = groupId ? ' · 群空间' : history ? ' · QQ 空间记录' : '的QQ空间'
   const recordType = sections.length ? '记录' : '动态'
   const rich = (value) => renderArchiveText(value, emojiFiles)
   const caption = (media) =>
@@ -119,7 +122,7 @@ export function renderFeedArchivePage({
     )
   }
   let recordIndex = 0
-  const excludedContent = excludedArchiveContent(snapshot.contentOptions)
+  const excludedContent = history ? [] : excludedArchiveContent(snapshot.contentOptions)
   const timeline =
     (excludedContent.length
       ? `<p class="archive-content-note">本次未选择保存：${safe(excludedContent.join('、'))}。记录仅包含本次所选内容。</p>`
@@ -166,6 +169,9 @@ export function renderFeedArchivePage({
     <button type="button" id="memory-today">今天</button><button type="button" id="memory-clear">重置</button></div>`
   const sectionNote = (section) => {
     if (section.key === 'friendShares') return '分享卡片已保存，访问原内容需要联网并拥有相应权限。'
+    if (section.key === 'groupNotices') return '仅包含可见的公告文字和所选配图。'
+    if (section.key === 'dress') return '装扮素材按保存时间排列，部分物品可能没有预览图。'
+    if (section.key === 'visitors') return '仅包含保存时已经加载的访问记录。'
     if (section.key === 'groupFiles') return '仅含文件目录和信息，未下载附件。'
     if (section.key === 'groupAlbums' && section.scope === 'loaded')
       return '仅保存相册列表，未读取册内照片。'
@@ -197,7 +203,7 @@ export function renderFeedArchivePage({
           .join('')}</div></section>`
       : ''
   }<p class="archive-credit">由企鹅相册保存到本地<br>移动时请保留整个归档文件夹</p></aside>
-<main id="feed-list" class="feed-column"><div class="feed-toolbar"><h2>全部动态 <span id="feed-counter">${records.length}</span></h2><label class="archive-search">${icon('search')}<input type="search" id="archive-search" placeholder="${sections.length ? '搜索离线内容' : '搜索动态'}" aria-label="搜索归档内容" autocomplete="off"></label></div>${memoryTools}${warnings.length ? `<details class="archive-notice"><summary>归档说明 <span>${warnings.length}</span></summary>${warnings.map((warning) => `<p>${safe(warning)}</p>`).join('')}</details>` : ''}<p class="archive-progress">已保存 ${counts.downloadedPhotos} / ${counts.photos} 张图片${counts.videos ? ` · ${counts.downloadedVideos} / ${counts.videos} 个视频` : ''}${counts.emojis ? ` · ${counts.downloadedEmojis} / ${counts.emojis} 个表情` : ''}</p>${sections.length ? mediaFilters + sectionStatus : ''}${timeline}<p class="archive-empty" id="archive-empty" hidden>没有找到匹配的${recordType}</p><div class="timeline-end"><span></span>${snapshot.complete ? `已显示本次归档的全部${recordType}` : `已显示本次成功读取的${recordType}`}<span></span></div></main><nav class="year-nav" aria-label="按年份查看"><a href="#top" class="year-nav-top">最近</a>${yearsNav}<a href="#top" class="back-top">回到顶部 ↑</a></nav></div>
+<main id="feed-list" class="feed-column"><div class="feed-toolbar"><h2>全部${recordType} <span id="feed-counter">${records.length}</span></h2><label class="archive-search">${icon('search')}<input type="search" id="archive-search" placeholder="${sections.length ? '搜索离线内容' : '搜索动态'}" aria-label="搜索归档内容" autocomplete="off"></label></div>${memoryTools}${warnings.length ? `<details class="archive-notice"><summary>归档说明 <span>${warnings.length}</span></summary>${warnings.map((warning) => `<p>${safe(warning)}</p>`).join('')}</details>` : ''}<p class="archive-progress">已保存 ${counts.downloadedPhotos} / ${counts.photos} 张图片${counts.videos ? ` · ${counts.downloadedVideos} / ${counts.videos} 个视频` : ''}${counts.emojis ? ` · ${counts.downloadedEmojis} / ${counts.emojis} 个表情` : ''}</p>${sections.length ? mediaFilters + sectionStatus : ''}${timeline}<p class="archive-empty" id="archive-empty" hidden>没有找到匹配的${recordType}</p><div class="timeline-end"><span></span>${snapshot.complete ? `已显示本次归档的全部${recordType}` : `已显示本次成功读取的${recordType}`}<span></span></div></main><nav class="year-nav" aria-label="按年份查看"><a href="#top" class="year-nav-top">最近</a>${yearsNav}<a href="#top" class="back-top">回到顶部 ↑</a></nav></div>
 <dialog id="photo-viewer" class="photo-viewer" aria-label="查看归档照片"><button type="button" class="viewer-close" data-viewer-close aria-label="关闭图片">${icon('close')}</button><button type="button" class="viewer-prev" data-viewer-prev aria-label="上一张">${icon('left')}</button><div class="viewer-body"><img id="viewer-image" alt="归档照片"><div class="viewer-bottom"><span id="viewer-caption"></span><span id="viewer-position"></span><a id="viewer-original" download>保存原图</a></div><div class="viewer-thumbs" aria-label="本条动态的图片" hidden></div></div><button type="button" class="viewer-next" data-viewer-next aria-label="下一张">${icon('right')}</button></dialog></body></html>`
 }
 

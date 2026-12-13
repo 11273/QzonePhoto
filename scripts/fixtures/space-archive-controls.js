@@ -12,6 +12,7 @@ import PhotoModule from '@renderer/views/photo/components/photo-module.vue'
 import '@renderer/styles/themes/spring-festival-dark.css'
 import SpringGridSnow from '@renderer/components/SpringGridSnow.vue'
 import SpringSnowCap from '@renderer/components/SpringSnowCap.vue'
+import AlbumFaceWall from '@renderer/views/photo/components/album-face-wall.vue'
 import GroupSpace from '@renderer/views/photo/components/group-space.vue'
 import FriendDrawer from '@renderer/views/photo/components/friend-drawer.vue'
 import ArchiveProgress from '@renderer/components/ArchiveProgress/index.vue'
@@ -121,6 +122,17 @@ window.QzoneAPI = {
       return { code: 0, data: { items, hasMore: folderId === '/' && !start, next: 1 } }
     }
     const rows = {
+      notices: [
+        {
+          id: 'notice',
+          author: '小明',
+          uin: person,
+          title: '出游安排',
+          text: '明天集合',
+          pinned: true,
+          photos: []
+        }
+      ],
       albums: [{ id: 'winter', name: groupId === '666666' ? '春日花开' : '冬日出游', total: 2 }],
       feeds: [
         {
@@ -422,6 +434,15 @@ window.QzoneAPI = {
   getFavList: call('fav', { code: 0, favList: [], total: 0 }),
   getFeedsCount: async () => ({ code: 0, counts: {} }),
   getVisitorStatus: async () => ({ code: 0, data: { module_3: {} } }),
+  getSpaceHistory: async ({ kind }) => ({
+    code: 0,
+    items:
+      kind === 'faces'
+        ? [{ key: 'one', count: 2 }]
+        : kind === 'apps'
+          ? [{ id: '1', name: '旧应用', time: 0, last: 0 }]
+          : [{ id: 'one', time: 1700000000, pictures: ['https://a.qq.com/cover.gif'], count: 3 }]
+  }),
   getVisitorDetail: async () => ({ code: 0, data: {} }),
   getVisitorMore: async () => ({ code: 0, items: [], total: 0 }),
   download: {
@@ -456,6 +477,7 @@ const left = ref({
   friendPhotoFilters: { year: 'all', media: 'all', owner: '' }
 })
 window.archiveQA.filters = left.value.friendPhotoFilters
+const faces = new URLSearchParams(location.search).has('faces')
 const calendar = new URLSearchParams(location.search).has('calendar')
 const group = new URLSearchParams(location.search).has('group')
 const groupSection = ref('')
@@ -479,16 +501,21 @@ const app = createApp({
                 }
               })
           ])
-        : calendar
-          ? h(PhotoModule, {
-              photoType: photoType.value,
-              onPhotoTypeChange: (value) => {
-                photoType.value = value
-              }
+        : faces
+          ? h(AlbumFaceWall, {
+              album: { id: 'test', name: '我的相册' },
+              photos: [{ lloc: 'one', url: 'https://a.qq.com/one.jpg', is_video: '0' }]
             })
-          : feedsVisible.value
-            ? h(Feeds)
-            : h('div', '正在浏览其他内容'),
+          : calendar
+            ? h(PhotoModule, {
+                photoType: photoType.value,
+                onPhotoTypeChange: (value) => {
+                  photoType.value = value
+                }
+              })
+            : feedsVisible.value
+              ? h(Feeds)
+              : h('div', '正在浏览其他内容'),
       h(ArchiveProgress)
     ])
 })

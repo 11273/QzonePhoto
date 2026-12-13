@@ -124,6 +124,8 @@ try {
     getQQFriends: (data, meta) => callReadable(IPC_FRIEND.GET_QQ_FRIENDS, data, meta),
     // 获取当前账号可见的 QQ 群
     getQQGroups: (data, meta) => callReadable(IPC_FRIEND.GET_QQ_GROUPS, data, meta),
+    verifyGroupLogin: () =>
+      callReadable(IPC_FRIEND.GROUP_LOGIN, {}, { skipAuthCheck: true, background: true }),
     getGroupPage: (data, { background = false } = {}) =>
       callReadable(IPC_FRIEND.GET_GROUP_PAGE, data, { skipAuthCheck: true, background }),
     getQQGroupMembers: (data, meta) => callReadable(IPC_FRIEND.GET_QQ_GROUP_MEMBERS, data, meta),
@@ -133,7 +135,7 @@ try {
     getVisitorStatus: (meta) => callReadable(IPC_USER.VISITOR_STATUS, {}, meta),
     // 获取访客详细记录
     getVisitorDetail: (data, meta) => callReadable(IPC_USER.VISITOR_DETAIL, data, meta),
-    // 获取完整访客列表（谁看过我 / 我看过谁）
+    getSpaceHistory: (data, meta) => callReadable(IPC_USER.SPACE_HISTORY, data, meta),
     getVisitorMore: (data, meta) => callReadable(IPC_USER.VISITOR_MORE, data, meta),
     // 获取说说列表（含评论IP、设备型号）
     getShuoshuo: (data, meta) => callReadable(IPC_USER.SHUOSHUO, data, meta),

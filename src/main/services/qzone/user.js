@@ -8,6 +8,7 @@ import {
   getShuoshuoDetail,
   getScheduledShuoshuo
 } from '@main/api'
+import { readSpaceHistory } from '@main/api/qzone/space-history'
 
 export class QzoneUserService {
   constructor() {}
@@ -27,8 +28,12 @@ export class QzoneUserService {
     return await getVisitorDetail(uin, p_skey, mask, mod)
   }
 
-  async getVisitorMore({ mask, mod, page }, { uin, p_skey }) {
-    return await getVisitorMore(uin, p_skey, mask, mod, page)
+  getSpaceHistory(payload, headers) {
+    return readSpaceHistory(payload, headers)
+  }
+
+  async getVisitorMore({ mask, page }, { uin, p_skey }) {
+    return await getVisitorMore(uin, p_skey, mask, page)
   }
 
   async getShuoshuo({ targetUin, pos, num }, { uin, p_skey }) {

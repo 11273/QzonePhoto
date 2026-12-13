@@ -77,6 +77,7 @@ export const IPC_USER = {
   /** 获取访客详细记录（30天统计） */
   VISITOR_DETAIL: 'user:getVisitorDetail',
   /** 获取完整访客列表（谁看过我 / 我看过谁） */
+  SPACE_HISTORY: 'user:getSpaceHistory',
   VISITOR_MORE: 'user:getVisitorMore',
   /** 获取说说列表（含评论IP、设备型号） */
   SHUOSHUO: 'user:getShuoshuo',
@@ -92,6 +93,7 @@ export const IPC_FRIEND = {
   GET_QQ_FRIENDS: 'friend:getQQFriends',
   /** 获取当前账号可见的 QQ 群 */
   GET_QQ_GROUPS: 'friend:getQQGroups',
+  GROUP_LOGIN: 'friend:verifyGroupLogin',
   GET_GROUP_PAGE: 'friend:getGroupPage',
   /** 获取指定 QQ 群成员 */
   GET_QQ_GROUP_MEMBERS: 'friend:getQQGroupMembers'

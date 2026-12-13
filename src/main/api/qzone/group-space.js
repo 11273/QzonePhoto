@@ -1,7 +1,13 @@
 import { groupFileSorts, groupFileLoginRequired } from '@shared/group-file.mjs'
+import { groupCredentials } from '@main/services/qzone/group-login'
 import request from '@main/api/utils/request'
 import { getGTK } from '@main/api/utils/helpers'
-import { isGroupAlbumId, normalizeGroupPage, readGroupFeedPage } from '@shared/group-space'
+import {
+  isGroupAlbumId,
+  normalizeNotices,
+  normalizeGroupPage,
+  readGroupFeedPage
+} from '@shared/group-space'
 
 const site = 'https://h5.qzone.qq.com'
 
@@ -76,6 +82,40 @@ async function queryGroup(payload, { uin, p_skey, cookies = {} }) {
     attach_info: cursor
   }
   let response
+  if (section === 'notices') {
+    const auth = await groupCredentials(uin)
+    if (!auth)
+      return {
+        ...groupFileLoginRequired,
+        message: '请先用当前账号验证腾讯群公告，完成后将自动重试。'
+      }
+    if (cursor && !/^-?\d{1,15}$/.test(cursor)) throw new Error('请重新加载群公告')
+    const bkn = getGTK(auth.skey)
+    const { data } = await request.post(
+      'https://web.qun.qq.com/cgi-bin/announce/list_announce',
+      new URLSearchParams({
+        qid: groupId,
+        bkn,
+        ft: 23,
+        s: cursor || -1 - start,
+        n: 10,
+        i: 1,
+        ...(!start && { ni: 1 })
+      }),
+      {
+        params: { bkn },
+        maxRedirects: 0,
+        telemetry: false,
+        headers: {
+          Cookie: auth.cookie,
+          Referer: 'https://web.qun.qq.com/mannounce/index.html',
+          Origin: 'https://web.qun.qq.com',
+          'Content-Type': 'application/x-www-form-urlencoded'
+        }
+      }
+    )
+    return normalizeNotices(data, start)
+  }
   if (section === 'files' || section === 'fileStats') {
     if (typeof folderId !== 'string' || !/^\/[\w-]{0,128}$/.test(folderId))
       throw new Error('群文件夹标识不正确')

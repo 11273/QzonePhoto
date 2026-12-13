@@ -2,6 +2,11 @@
   <div class="feeds-module">
     <ModuleHeader :title="activeSourceTitle" :subtitle="headerCountText">
       <template #actions>
+        <SpaceHistory
+          v-if="activeKey === 'home' && !isFriendContext"
+          :visitor="visitor"
+          :load-more="loadMoreVisitors"
+        />
         <AppActionButton
           v-if="supportsFeedArchive"
           ui-size="compact"
@@ -841,6 +846,8 @@ import {
   expandArchiveLongText,
   feedArchivePayload
 } from '@renderer/utils/feedArchive'
+import SpaceHistory from './space-history.vue'
+import { visitorMetrics } from '@shared/visitor-records.mjs'
 import { useArchiveStore } from '@renderer/store/archive.store'
 
 const userStore = useUserStore()
@@ -1524,20 +1531,18 @@ const commentKey = (feed) => `${activeKey.value}:${feed.uin}:${feed.tid}`
 const messageRepliesExpanded = reactive({})
 
 // ============= 访客 =============
-const MOD_NAME = { 0: '空间', 2: '相册', 8: '动态', 10: '日志', 43: '个人档' }
+
 const avatarUrl = (uin) => (uin ? `https://qlogo4.store.qq.com/qzone/${uin}/${uin}/100` : '')
 
 const visitor = reactive({
   loaded: false,
   loading: false,
   error: '',
-  count: 0,
   recent: [],
-  blockedCount: 0,
-  maxShow: 0,
-  mods: [],
-  totalViews: 0,
-  todayViews: 0,
+  blockedCount: null,
+  albumBlocked: null,
+  totalViews: null,
+  todayViews: null,
   trend: [],
   incoming: [],
   outgoing: [],
@@ -1556,9 +1561,10 @@ const visitor = reactive({
 })
 
 const visitorItemKey = (item) =>
-  String(item?.uin || item?.id || `${item?.name || ''}-${item?.time || ''}`)
+  String(item?.key || item?.uin || item?.id || `${item?.name || ''}-${item?.time || ''}`)
 const isTruthyFlag = (value) => value === true || value === 1 || value === '1'
 const normalizeVisitorItem = (item = {}) => {
+  if (item.anonymous) return item
   const uin = String(item.uin || item.visitoruin || item.visitor_uin || item.id || '')
   const suppliedAvatar = toHttps(
     item.img || item.imgurl || item.avatar || item.avatar_url || item.face || item.face_url || ''
@@ -1567,6 +1573,7 @@ const normalizeVisitorItem = (item = {}) => {
     uin,
     name: item.name || item.nick || item.nickname || '',
     // 完整访客接口通常只返回 QQ 号；src/platform_src 是来源编号，并非头像地址。
+    key: item.key || uin + '-' + (item.time || 0),
     img: suppliedAvatar || avatarUrl(uin),
     time: Number(item.time || item.visittime || item.visitTime || item.visit_time) || 0,
     count: Number(item.count || item.visitcount || item.visitCount || item.visit_count) || 0,
@@ -1599,8 +1606,7 @@ const fetchVisitorDirection = async (direction, { reset = false } = {}) => {
   if (!reset && currentPage >= Number(visitor[totalPagesKey] || 1)) return false
   const nextPage = currentPage + 1
   const res = await window.QzoneAPI.getVisitorMore({
-    mask: incoming ? 3 : 5,
-    mod: 8,
+    mask: incoming ? 7 : 5,
     page: nextPage
   })
   if (!res || res.code !== 0) {
@@ -1609,21 +1615,20 @@ const fetchVisitorDirection = async (direction, { reset = false } = {}) => {
     throw error
   }
   const normalized = (Array.isArray(res.items) ? res.items : []).map(normalizeVisitorItem)
+  for (const entry of normalized) if (entry.anonymous) entry.key += '-' + nextPage
   visitor[listKey] = reset
     ? mergeVisitorItems([], normalized)
     : mergeVisitorItems(visitor[listKey], normalized)
   visitor[pageKey] = Math.max(nextPage, Number(res.page) || nextPage)
   visitor[totalPagesKey] = Math.max(visitor[pageKey], Number(res.totalPages) || 1)
   const reportedTotal = Math.max(0, Number(res.total) || 0)
-  // 部分账号下“我看过谁”会返回另一方向的总数，却不给任何名单。
-  // 这种互相矛盾的数据不应展示成真实数量，保留为未知状态交给界面显示“—”。
   visitor[totalKey] =
     visitor[listKey].length || reportedTotal === 0
       ? Math.max(reportedTotal, visitor[listKey].length)
       : null
   visitor[loadedKey] = true
   visitor[errorKey] = ''
-  visitor.blockedCount = Math.max(visitor.blockedCount, Number(res.blockedCount) || 0)
+  if (incoming && res.blockedCount != null) visitor.blockedCount = res.blockedCount
   return normalized.length > 0
 }
 
@@ -1667,56 +1672,29 @@ const fetchVisitor = async () => {
   visitor.listError = ''
   visitor.incomingError = ''
   visitor.outgoingError = ''
-  visitor.blockedCount = 0
+  visitor.blockedCount = null
   pushVisitorStats()
   try {
-    const [albumResult, allModsResult, incomingResult, outgoingResult] = await Promise.allSettled([
-      window.QzoneAPI.getVisitorDetail({ mask: 2, mod: 2 }),
+    const [allModsResult, incomingResult, outgoingResult] = await Promise.allSettled([
       window.QzoneAPI.getVisitorDetail({ mask: 1, mod: 1 }),
       fetchVisitorDirection('incoming', { reset: true }),
       fetchVisitorDirection('outgoing', { reset: true })
     ])
-    const albumState = readSettledVisitorData(albumResult, '最近访客')
     const allModsState = readSettledVisitorData(allModsResult, '访客统计')
-    const album = albumState.data
     const all = allModsState.data
-    if (album) {
-      visitor.count = album.count || 0
-      visitor.recent = (album.items || []).slice(0, 12).map((it) => ({
-        uin: it.uin,
-        name: it.name || '',
-        img: toHttps(it.img || ''),
-        time: it.time || 0,
-        haveNewFeeds: !!it.haveNewFeeds,
-        isFriend: it.isFriend === 1
-      }))
-      visitor.trend = Array.isArray(album.calvisitcount) ? album.calvisitcount.slice(-30) : []
-      visitor.blockedCount = Math.max(visitor.blockedCount, Number(album.visitor_to_blk_count) || 0)
-      visitor.maxShow = album.max_show_visitor_num || 0
-    }
-    const mods = (all?.modvisitcount || []).map((m) => ({
-      mod: m.mod,
-      name: MOD_NAME[m.mod] || `mod${m.mod}`,
-      today: m.todaycount || 0,
-      total: m.totalcount || 0
-    }))
-    visitor.mods = mods.sort((a, b) => b.total - a.total)
-    const mod0 = mods.find((m) => m.mod === 0)
-    visitor.totalViews = mod0?.total || 0
-    visitor.todayViews = mod0?.today || 0
+    visitor.recent = (Array.isArray(all?.items) ? all.items : []).map(normalizeVisitorItem)
+    visitor.trend = Array.isArray(all?.calvisitcount) ? all.calvisitcount.slice(-30) : []
+    const metrics = visitorMetrics(all)
+    visitor.totalViews = metrics.views
+    visitor.todayViews = metrics.today
+    visitor.blockedCount = metrics.spaceBlocked ?? visitor.blockedCount
+    visitor.albumBlocked = metrics.albumBlocked
     visitor.loaded =
-      !!(album || all) ||
+      !!all ||
       incomingResult.status === 'fulfilled' ||
       outgoingResult.status === 'fulfilled' ||
       visitor.loaded
-    if (!album && !all) {
-      const failure = albumState.failure || allModsState.failure
-      visitor.error = classifyContentLoadFailure(failure, { label: '访客记录' }).description
-    } else if (!album) {
-      visitor.error = classifyContentLoadFailure(albumState.failure, {
-        label: '最近访客'
-      }).description
-    } else if (!all) {
+    if (!all) {
       visitor.error = classifyContentLoadFailure(allModsState.failure, {
         label: '访客统计'
       }).description
@@ -3097,11 +3075,10 @@ const pushStats = () => {
     sourceBadgeRows: sourceBadgeRows.value,
     ...(isFriendContext.value
       ? {
-          totalViews: 0,
-          todayViews: 0,
-          visitorCount: 0,
-          blockedCount: 0,
-          mods: [],
+          totalViews: null,
+          todayViews: null,
+          blockedCount: null,
+          albumBlocked: null,
           trend: [],
           recentVisitors: [],
           incomingVisitors: [],
@@ -3130,13 +3107,12 @@ watch(activeKey, pushStats)
 
 // 把访客 + 空间浏览推到 left sidebar（feeds-side 渲染）
 const pushVisitorStats = () => {
-  if (!leftRef.value?.updateFeedsStats) return
+  if (isFriendContext.value || !leftRef.value?.updateFeedsStats) return
   leftRef.value.updateFeedsStats({
     totalViews: visitor.totalViews,
     todayViews: visitor.todayViews,
-    visitorCount: visitor.count,
     blockedCount: visitor.blockedCount,
-    mods: visitor.mods,
+    albumBlocked: visitor.albumBlocked,
     trend: visitor.trend,
     recentVisitors: visitor.recent,
     incomingVisitors: visitor.incoming,
@@ -4614,11 +4590,11 @@ onMounted(async () => {
     updateSourceOverflow()
     scrollSourceIntoView(sources.value.findIndex((source) => source.key === activeKey.value))
   }
+  if (!isFriendContext.value) fetchVisitor()
   await loadPage({ reset: true })
   await ensureScrollable()
   pushStats()
   if (!isFriendContext.value) {
-    fetchVisitor()
     fetchFeedsCount()
   }
 })

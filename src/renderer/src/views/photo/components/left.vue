@@ -146,7 +146,20 @@
             </div>
           </div>
 
-          <!-- 好友操作区域 - 仅下载管理 -->
+          <div v-if="friendship" class="friend-since">
+            <div>
+              <strong>成为好友 {{ friendship.days }} 天</strong>
+              <span>{{ formatDateWithYear(friendship.time) }}</span>
+            </div>
+            <button
+              type="button"
+              aria-label="离线保存好友纪念日"
+              title="离线保存好友纪念日"
+              @click="saveFriendship"
+            >
+              <FileDown :size="15" aria-hidden="true" />
+            </button>
+          </div>
           <div class="card-actions managers-layout">
             <div class="manager-item" style="flex: 1">
               <el-button
@@ -1180,20 +1193,33 @@
 
             <section
               v-if="
-                feedsDynamicMod || feedsStats.trend?.length || feedsStats.recentVisitors?.length
+                feedsStats.totalViews != null ||
+                feedsStats.blockedCount != null ||
+                feedsStats.albumBlocked != null ||
+                feedsStats.trend?.length
               "
               class="fd-panel fd-space-card"
             >
               <div class="fd-panel-head">
                 <span>空间热度</span>
-                <em v-if="feedsDynamicMod"
-                  >动态 {{ formatFeedsBigNum(feedsDynamicMod.total || 0) }}</em
+                <em v-if="feedsStats.todayViews != null"
+                  >今日浏览 {{ formatFeedsBigNum(feedsStats.todayViews) }}</em
                 >
               </div>
-              <div v-if="feedsDynamicMod" class="fd-space-line">
-                <strong>{{ formatFeedsBigNum(feedsDynamicMod.total || 0) }}</strong>
-                <span>动态浏览</span>
-                <em v-if="feedsDynamicMod.today > 0">今日 +{{ feedsDynamicMod.today }}</em>
+              <div v-if="feedsStats.totalViews != null" class="fd-space-line">
+                <strong>{{ formatFeedsBigNum(feedsStats.totalViews) }}</strong
+                ><span>空间总浏览</span>
+              </div>
+              <div
+                v-if="feedsStats.blockedCount != null || feedsStats.albumBlocked != null"
+                class="fd-blocked"
+              >
+                <span v-if="feedsStats.blockedCount != null"
+                  >空间被挡 {{ formatFeedsBigNum(feedsStats.blockedCount) }} 次</span
+                >
+                <span v-if="feedsStats.albumBlocked != null"
+                  >相册被挡 {{ formatFeedsBigNum(feedsStats.albumBlocked) }} 次</span
+                >
               </div>
               <svg
                 v-if="feedsTrendMax > 0"
@@ -1241,7 +1267,7 @@
             >
               <div class="fd-panel-head">
                 <span>空间访客</span>
-                <em v-if="activeVisitorTotal">{{ activeVisitorTotal }}</em>
+                <em v-if="activeVisitorList.length">已加载 {{ activeVisitorList.length }} 条</em>
               </div>
               <p v-if="feedsStats.visitorLoading" class="fd-visitor-state" role="status">
                 正在读取访客记录…
@@ -1271,14 +1297,22 @@
               <div v-if="activeVisitorList.length" class="mn-avatars">
                 <button
                   v-for="v in activeVisitorList"
-                  :key="v.uin"
+                  :key="v.key || v.uin"
+                  :disabled="v.anonymous || privacy.privacyMode"
                   type="button"
                   class="mn-avatar"
                   :class="{ 'is-friend': v.isFriend }"
-                  :title="`${v.name || v.uin}${v.time ? ' · ' + formatRelativeTime(v.time) : ''}`"
+                  :title="
+                    privacy.privacyMode
+                      ? '访客昵称已隐藏'
+                      : `${v.name || v.uin}${v.time ? ' · ' + formatRelativeTime(v.time) : ''}`
+                  "
                   @click="openQzoneProfile(v.uin, v.name, v.img)"
                 >
-                  <img :src="v.img" :alt="v.name" referrerpolicy="no-referrer" />
+                  <span v-if="v.anonymous || privacy.privacyMode" class="anonymous-avatar">{{
+                    v.anonymous ? '隐' : '访'
+                  }}</span>
+                  <img v-else :src="v.img" :alt="v.name" referrerpolicy="no-referrer" />
                   <span v-if="v.haveNewFeeds" class="mn-avatar-dot"></span>
                 </button>
               </div>
@@ -1381,7 +1415,11 @@ import {
   QuestionFilled,
   ChatLineRound
 } from '@element-plus/icons-vue'
-import { ClipboardList, MessageCircle, Heart, Users } from '@lucide/vue'
+import { saveHistory } from '@renderer/utils/historyArchive'
+import { formatDateWithYear } from '@renderer/utils/formatters'
+import { usePrivacyStore } from '@renderer/store/privacy.store'
+import { useArchiveStore } from '@renderer/store/archive.store'
+import { FileDown, ClipboardList, MessageCircle, Heart, Users } from '@lucide/vue'
 import { ElMessage } from 'element-plus'
 import DownloadManager from '@renderer/components/DownloadManager/index.vue'
 import FriendDrawer from './friend-drawer.vue'
@@ -1499,10 +1537,23 @@ const friendLastVisitText = computed(() => {
   return ''
 })
 
+const friendship = ref(null)
+const archive = useArchiveStore()
+const privacy = usePrivacyStore()
+const saveFriendship = () => {
+  if (!friendship.value || !props.currentFriend) return
+  saveHistory(
+    archive,
+    () => selfQzoneUin.value,
+    'friendship',
+    [{ ...friendship.value, uin: props.currentFriend.uin, name: props.currentFriend.name }],
+    'QQ 空间好友记录'
+  )
+}
 const fetchFriendCard = async (uin) => {
   try {
     const res = await window.QzoneAPI.getPersonalCard({ targetUin: uin }, { skipAuthCheck: true })
-    if (res?.uin) {
+    if (res?.uin && String(props.currentFriend?.uin) === String(uin)) {
       friendCardInfo.value = {
         realname: res.realname || '',
         intimacyScore: Number.isFinite(Number(res.intimacyScore))
@@ -1541,7 +1592,7 @@ const fetchFriendDevice = async (uin) => {
       { targetUin: uin, pos: 0, num: 1 },
       { skipAuthCheck: true }
     )
-    if (res?.msglist?.[0]?.source_name) {
+    if (res?.msglist?.[0]?.source_name && String(props.currentFriend?.uin) === String(uin)) {
       friendDeviceName.value = res.msglist[0].source_name
     }
   } catch {
@@ -1665,6 +1716,27 @@ watch(effectiveHostUin, () => {
   })
 })
 
+watch(
+  [selfQzoneUin, () => props.viewMode === 'friend' && props.currentFriend?.uin],
+  async ([self, targetUin], _, onCleanup) => {
+    friendship.value = null
+    if (!self || !targetUin || String(targetUin) === self) return
+    let current = true
+    onCleanup(() => {
+      current = false
+    })
+    try {
+      const result = await window.QzoneAPI.getSpaceHistory(
+        { kind: 'friendship', targetUin },
+        { skipAuthCheck: true, background: true }
+      )
+      if (current && result?.code === 0) friendship.value = result.items[0] || null
+    } catch {
+      /* 仅在可见时展示 */
+    }
+  },
+  { immediate: true }
+)
 watch(
   () => props.currentFriend,
   (friend) => {
@@ -3196,7 +3268,7 @@ const updatePhotoStats = (stats) => {
 // ============ 「动态」模块：sidebar 数据 ============
 // feeds-module 推两类数据：
 //   1) 当前 sub-tab 的批次聚合（loaded / mediaCount / likeCount / cmtCount / activeSourceLabel）
-//   2) 访客 / 浏览统计（totalViews / todayViews / visitorCount / blockedCount / mods / trend / recentVisitors）
+//   2) 访客 / 浏览统计（totalViews / todayViews / blockedCount / albumBlocked / trend / recentVisitors）
 const feedsStats = reactive({
   loaded: 0,
   activeSourceKey: '',
@@ -3220,11 +3292,10 @@ const feedsStats = reactive({
   latestTime: 0,
   sourceBadgeRows: [],
 
-  totalViews: 0,
-  todayViews: 0,
-  visitorCount: 0,
-  blockedCount: 0,
-  mods: [],
+  totalViews: null,
+  todayViews: null,
+  blockedCount: null,
+  albumBlocked: null,
   trend: [],
   recentVisitors: [],
   incomingVisitors: [],
@@ -3249,10 +3320,12 @@ const feedsPeopleExpanded = ref(false)
 const visitorDirection = ref('incoming')
 const activeVisitorList = computed(() => {
   if (visitorDirection.value === 'outgoing') {
-    return (feedsStats.outgoingVisitors || []).slice(0, 24)
+    return feedsStats.outgoingVisitors || []
   }
   const incoming = feedsStats.incomingVisitors || []
-  return (incoming.length ? incoming : feedsStats.recentVisitors || []).slice(0, 24)
+  return incoming.length || feedsStats.incomingVisitorLoaded
+    ? incoming
+    : feedsStats.recentVisitors || []
 })
 const visitorTotal = (direction) => {
   const total =
@@ -3264,7 +3337,6 @@ const visitorTotalLabel = (direction) => {
   const total = visitorTotal(direction)
   return total === null ? '—' : formatFeedsBigNum(total)
 }
-const activeVisitorTotal = computed(() => visitorTotal(visitorDirection.value))
 const activeVisitorLoaded = computed(() =>
   visitorDirection.value === 'outgoing'
     ? !!feedsStats.outgoingVisitorLoaded
@@ -3287,10 +3359,6 @@ const updateFeedsStats = (stats) => {
 
 // 给 30 天 sparkline 归一化用
 const feedsTrendMax = computed(() => Math.max(0, ...(feedsStats.trend || [])))
-
-const feedsDynamicMod = computed(
-  () => (feedsStats.mods || []).find((m) => Number(m.mod) === 8 || m.name === '动态') || null
-)
 
 const feedsEngagementTotal = computed(
   () => (feedsStats.likeCount || 0) + (feedsStats.cmtCount || 0) + (feedsStats.fwdCount || 0)
@@ -5394,6 +5462,23 @@ defineExpose({
     color: color-mix(in srgb, var(--theme-info-text) 96%, transparent);
   }
 }
+.fd-blocked {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 11px;
+  color: var(--theme-text-muted);
+}
+.anonymous-avatar {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  cursor: default;
+  background: var(--theme-surface-hover);
+  color: var(--theme-text-muted);
+}
 .fd-space-card {
   padding-bottom: 8px;
 }
@@ -5939,7 +6024,7 @@ defineExpose({
   letter-spacing: 0.04em;
 }
 
-/* ---- 最近访客 6×2 ---- */
+/* ---- 最近访客 ---- */
 .mn-avatars {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
@@ -6464,6 +6549,35 @@ defineExpose({
 }
 
 /* 好友卡片样式 */
+.friend-since {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px 10px;
+  font-size: 12px;
+  color: var(--theme-text-primary);
+}
+.friend-since span {
+  display: block;
+  margin-top: 2px;
+  color: var(--theme-text-muted);
+  font-size: 11px;
+}
+.friend-since button {
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: var(--theme-text-secondary);
+  cursor: pointer;
+  border: 0;
+  border-radius: 6px;
+  width: 28px;
+  height: 28px;
+}
+.friend-since button:hover {
+  background: var(--theme-surface-hover);
+  color: var(--theme-brand-accent);
+}
 .friend-card {
   .friend-avatar {
     border-color: color-mix(in srgb, var(--theme-danger) 30%, transparent) !important;

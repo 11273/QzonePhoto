@@ -285,3 +285,36 @@ test('联合归档只跳到同一相册内可确认的上传批次', async () =>
   assert.match(html, /data-position="">查看对应相册/)
   assert.doesNotMatch(json, /batchA|batchB/)
 })
+
+test('群公告归档保留置顶、日期、正文和配图，支持仅保存文字', async () => {
+  const notice = {
+    id: 'one',
+    title: '活动安排',
+    text: '周日集合',
+    author: '负责人',
+    pinned: true,
+    time: 1700000000,
+    photos: [photo]
+  }
+  const result = await collect({ keys: ['groupNotices'] }, ({ section }) => {
+    assert.equal(section, 'notices')
+    return pages([notice])
+  })
+  const snapshot = normalizeFeedArchive(result.input)
+  const saved = Object.fromEntries(
+    snapshot.assets.map((a) => [a.id, { file: 'images/' + a.id + '.jpg' }])
+  )
+  const { html, json } = buildFeedArchiveFiles(snapshot, saved)
+  for (const word of ['群公告', '置顶', '2023', '活动安排', '周日集合', '负责人'])
+    assert.ok(html.includes(word), word)
+  assert.doesNotMatch(html + json, /private=1/)
+  assert.equal(JSON.parse(json).records[0].media.length, 1)
+  const text = await collect({
+    keys: ['groupNotices'],
+    scope: 'loaded',
+    loaded: [notice],
+    contentOptions: { media: false }
+  })
+  assert.equal(text.calls.length, 0)
+  assert.deepEqual(text.input.feeds[0].media, [])
+})

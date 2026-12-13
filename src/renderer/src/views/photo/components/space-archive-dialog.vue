@@ -163,7 +163,7 @@ const contentChoices = computed(() => {
     activeKeys.value.some((key) => ['groupFeeds', 'groupRelated'].includes(key))
   )
     return ARCHIVE_CONTENT_OPTIONS
-  return activeKeys.value.some((key) => ['groupAlbums', 'groupAlbum'].includes(key))
+  return activeKeys.value.some((key) => ['groupAlbums', 'groupAlbum', 'groupNotices'].includes(key))
     ? ARCHIVE_CONTENT_OPTIONS.filter((option) => option.key === 'media')
     : []
 })
