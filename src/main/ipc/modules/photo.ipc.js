@@ -70,6 +70,8 @@ export function createPhotoHandlers(service) {
     [IPC_PHOTO.GET_ABOUT_ME_FEEDS]: async (_, { payload, headers }) => {
       return photoService.getAboutMeFeeds(payload, headers)
     },
+    [IPC_PHOTO.GET_MOBILE_INTERACTIONS]: (_, { payload, headers }) =>
+      photoService.getMobileInteractions(payload, headers),
     [IPC_PHOTO.GET_LAST_YEAR_FEEDS]: async (_, { payload, headers }) => {
       return photoService.getLastYearFeeds(payload, headers)
     },

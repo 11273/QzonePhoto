@@ -5,6 +5,7 @@ import { renderFeedArchivePage } from './feed-archive-page.mjs'
 import { resolveVideoDownloadSource } from './video-download-source.mjs'
 import { normalizeArchiveBlocks, archiveDocumentStyles } from './archive-document.mjs'
 import { feedArchiveStyle } from './feed-archive-page.mjs'
+import { interactionTypes } from './interaction-history.mjs'
 export { escapeArchiveHtml } from './feed-archive-text.mjs'
 export { feedArchiveStyle, feedArchiveScript } from './feed-archive-page.mjs'
 
@@ -261,6 +262,21 @@ export const normalizeFeedArchive = (input = {}, now = new Date()) => {
     addEmoji(richContent)
     addEmoji(deviceName)
     addEmoji(item.actionText)
+    const interaction =
+      item.archiveSection === 'aboutMe' && item.interaction
+        ? {
+            kind: Object.hasOwn(interactionTypes, item.interaction.kind)
+              ? item.interaction.kind
+              : '',
+            text: text(item.interaction.text),
+            originalName: text(item.interaction.originalName),
+            originalAt: archiveTime(item.interaction.originalTime)
+          }
+        : null
+    if (interaction) {
+      addEmoji(interaction.text)
+      addEmoji(interaction.originalName)
+    }
     if (item.linkCard)
       for (const value of [item.linkCard.title, item.linkCard.description, item.linkCard.source])
         addEmoji(value)
@@ -321,6 +337,7 @@ export const normalizeFeedArchive = (input = {}, now = new Date()) => {
       viewCount: counter(item.viewCount),
       isTop: Boolean(item.isTop),
       actionText: text(item.actionText),
+      ...(interaction ? { interaction } : {}),
       linkCard: item.linkCard
         ? {
             title: text(item.linkCard.title),
@@ -523,6 +540,16 @@ export const buildFeedArchiveFiles = (snapshot, saved = {}, { finished = true } 
           ? '群成员'
           : '时间未知',
       time: feed.publishedAt ? formatDate(feed.publishedAt) : feed.timeText || '时间未知',
+      ...(feed.interaction
+        ? {
+            interaction: {
+              ...feed.interaction,
+              originalTime: feed.interaction.originalAt
+                ? formatDate(feed.interaction.originalAt)
+                : ''
+            }
+          }
+        : {}),
       media: feed.media.map(mapMedia),
       comments: localComments(feed.comments),
       likers: (feed.likers || []).map(localPerson),

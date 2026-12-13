@@ -1097,7 +1097,7 @@ export async function cgi_get_feeds_count(uin, p_skey, hostUin) {
  *   - 返回结构与 feeds3_html_more 类似，但 main.hasMoreFeeds + main.offset
  */
 export async function feeds2_html_pav_all(uin, p_skey, hostUin, pager = {}) {
-  const { offset = 0, count = 10, beginTime = 0, endTime = 0 } = pager
+  const { offset = 0, count = 10, beginTime = 0, endTime = 0, hasGetKey = 0 } = pager
   const url =
     'https://user.qzone.qq.com/proxy/domain/ic2.qzone.qq.com/cgi-bin/feeds/feeds2_html_pav_all'
   const params = {
@@ -1106,7 +1106,7 @@ export async function feeds2_html_pav_all(uin, p_skey, hostUin, pager = {}) {
     end_time: endTime,
     getappnotification: 1,
     getnotifi: 1,
-    has_get_key: 0,
+    has_get_key: hasGetKey,
     offset,
     set: 0,
     count,
@@ -1157,9 +1157,73 @@ export async function feeds2_html_pav_all(uin, p_skey, hostUin, pager = {}) {
         Number.isFinite(Number(main.offset)) && Number(main.offset) > Number(offset)
           ? Number(main.offset)
           : Number(offset) + Number(count),
+      beginTime: Number(main.begin_time) || 0,
+      endTime: Number(main.end_time) || 0,
+      hasGetKey: Number(main.has_get_key) || 0,
       hostMore: main.host_more || ''
     },
     feeds: list
+  }
+}
+
+export async function get_mobile_interactions(
+  { uin, p_skey, cookies = {} },
+  { cursor = '', stream = 1 } = {}
+) {
+  if (
+    !/^o?\d{5,13}$/.test(String(uin || '')) ||
+    typeof p_skey !== 'string' ||
+    !/^[^;\s]+$/.test(p_skey) ||
+    typeof cursor !== 'string' ||
+    cursor.length > 4096 ||
+    ![1, 2].includes(stream)
+  ) {
+    return invalidContentResponse('移动端互动')
+  }
+  const account = rawUin(uin).replace(/^0+/, '')
+  const sharedCookies =
+    !cookies.uin || rawUin(cookies.uin).replace(/^0+/, '') === account ? cookies : {}
+  const cookie = Object.entries({
+    uin,
+    p_skey,
+    p_uin: sharedCookies.p_uin,
+    skey: sharedCookies.skey,
+    pt4_token: sharedCookies.pt4_token,
+    ptcz: sharedCookies.ptcz
+  })
+    .filter(([, value]) => typeof value === 'string' && /^[^;\s]+$/.test(value))
+    .map(([name, value]) => `${name}=${value}`)
+    .join('; ')
+  const { data: body } = await request.get('https://mobile.qzone.qq.com/get_feeds', {
+    maxRedirects: 0,
+    maxContentLength: 8 * 1024 * 1024,
+    params: {
+      g_tk: getGTK(p_skey),
+      res_type: stream,
+      refresh_type: cursor ? 2 : 1,
+      ...(cursor ? { res_attach: cursor } : {}),
+      format: 'json'
+    },
+    headers: {
+      Cookie: cookie,
+      Origin: 'https://user.qzone.qq.com',
+      Referer: 'https://user.qzone.qq.com/'
+    }
+  })
+  const code = responseCode(body)
+  const data = body?.data
+  if (code !== 0 || !Array.isArray(data?.vFeeds)) {
+    return {
+      ...invalidContentResponse('移动端互动'),
+      code: code || -1,
+      message: '暂时无法读取移动端互动'
+    }
+  }
+  return {
+    code: 0,
+    feeds: data.vFeeds.filter(isRecord),
+    hasMore: hasMoreFlag(data.hasmore),
+    pager: { cursor: typeof data.attachinfo === 'string' ? data.attachinfo : '' }
   }
 }
 

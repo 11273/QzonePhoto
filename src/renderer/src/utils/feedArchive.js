@@ -85,6 +85,14 @@ export const feedArchivePayload = (feed) => ({
   signature: feed.signature,
   isTop: feed.isTop,
   actionText: feed.actionText,
+  interaction: feed.interaction
+    ? {
+        kind: feed.interaction.kind,
+        text: feed.interaction.text,
+        originalName: feed.interaction.original.name,
+        originalTime: feed.interaction.original.time
+      }
+    : undefined,
   linkCard: feed.linkCard
     ? {
         title: feed.linkCard.title,

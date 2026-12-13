@@ -1353,6 +1353,47 @@ app
         ),
         true
       )
+      win.setContentSize(1080, 750)
+      await win.loadURL(
+        process.env.QZONE_SPACE_URL + '/scripts/fixtures/space-archive-controls.html'
+      )
+      await evaluate(`${button('与我相关')}.click()`)
+      await wait('document.querySelectorAll(".fc-interaction-original").length === 25')
+      const initialInteractionCalls = await evaluate(
+        'window.archiveQA.calls.filter(entry=>entry.name==="mobileInteractions").length'
+      )
+      await evaluate(`(() => {
+        const el=document.querySelector('.fm-scroll .el-scrollbar__wrap');
+        el.scrollTop=el.scrollHeight;
+        el.dispatchEvent(new Event('scroll'));
+      })()`)
+      await wait(
+        `window.archiveQA.calls.filter(entry=>entry.name==="mobileInteractions").length > ${initialInteractionCalls}`
+      )
+      await wait('document.querySelectorAll(".fc-interaction-original").length === 26')
+      await evaluate(
+        `${button('提及', 'document.querySelector(\'[aria-label="互动类型"]\')')}.click()`
+      )
+      await wait('document.querySelectorAll(".fc-interaction-original").length === 1')
+      await evaluate('document.querySelector(".fc-interaction-original").click()')
+      await wait(
+        'document.querySelector(".interaction-original-body")?.textContent.includes("原动态测试正文")'
+      )
+      await evaluate(
+        'document.querySelector(".interaction-original-body").closest(".el-dialog").querySelector(".el-dialog__headerbtn").click()'
+      )
+      await wait('!document.querySelector(".interaction-original-body")')
+      await open()
+      await evaluate('document.querySelector(\'.archive-scope input[value="loaded"]\').click()')
+      await start()
+      await wait('window.archiveQA.results.length === 1')
+      const interactionPayload = await evaluate('window.archiveQA.results[0]')
+      assert.equal(interactionPayload.feeds.length, 26)
+      assert.equal(
+        interactionPayload.feeds.filter((feed) => feed.interaction.kind === 'mention').length,
+        1
+      )
+
       const writeArchive = async (input, name) => {
         const output = path.join(process.env.QZONE_SPACE_PROFILE, name)
         await fs.mkdir(path.join(output, 'images'), { recursive: true })
@@ -1377,6 +1418,7 @@ app
       const output = await writeArchive(payload, 'offline')
       const groupOutput = await writeArchive(groupPayload, 'offline-group')
       const shareOutput = await writeArchive(sharePayload, 'offline-share')
+      const interactionOutput = await writeArchive(interactionPayload, 'offline-interactions')
       const remote = []
       win.webContents.session.webRequest.onBeforeRequest(
         { urls: ['http://*/*', 'https://*/*'] },
@@ -1386,6 +1428,17 @@ app
         }
       )
       await win.webContents.session.enableNetworkEmulation({ offline: true })
+      await win.loadFile(path.join(interactionOutput, 'index.html'))
+      const offlineInteractions = await evaluate(`(() => {
+        const filter=document.querySelector('#archive-interaction')
+        filter.value='mention'
+        filter.dispatchEvent(new Event('change'))
+        const visible=[...document.querySelectorAll('.feed-card')].filter(card=>!card.hidden)
+        const original=visible[0].querySelector('.archive-interaction-original')
+        original.querySelector('summary').click()
+        return [visible.length,original.open,original.textContent.includes('原动态测试正文')]
+      })()`)
+      assert.deepEqual(offlineInteractions, [1, true, true])
       for (const width of [375, 768, 1280]) {
         win.setContentSize(width, 900)
         await win.loadFile(path.join(shareOutput, 'index.html'))

@@ -24,7 +24,12 @@ export const SPACE_ARCHIVE_SOURCES = [
     detail: '好友分享的说明、原链接和可见封面',
     bounded: true
   },
-  { key: 'aboutMe', label: '与我相关', detail: '可读取的评论、点赞和提及记录', bounded: true },
+  {
+    key: 'aboutMe',
+    label: '与我相关',
+    detail: '去重后的点赞、评论、回复、提及和可见的原动态',
+    bounded: true
+  },
   { key: 'special', label: '特别关心', detail: '当前可读取的关心动态', bounded: true },
   { key: 'lastYear', label: '那年今日', detail: '可读取的历年今日记录' },
   { key: 'scheduled', label: '定时说说', detail: '当前待发布内容' },
@@ -80,6 +85,7 @@ export async function collectArchiveSection({
   retryDelayMs = 800,
   maxPages = 1000,
   maxItems = 0,
+  mergePage,
   merge = (_previous, incoming) => incoming
 }) {
   abort(signal)
@@ -87,7 +93,7 @@ export async function collectArchiveSection({
     return { key, label, scope, feeds: [...loaded], complete: true, warnings: [] }
   maxItems = Number.isSafeInteger(maxItems) && maxItems > 0 ? maxItems : 0
   if (maxItems && scope === 'history') scope = 'limited'
-  const rows = new Map()
+  let rows = new Map()
   const visited = new Set()
   let pager = { ...initialPager }
   let total = null
@@ -120,6 +126,7 @@ export async function collectArchiveSection({
       }
       abort(signal)
       const previous = rows.size
+      const normalized = []
       for (const [index, raw] of result.feeds.entries()) {
         const record = normalize(raw, {
           index,
@@ -127,9 +134,22 @@ export async function collectArchiveSection({
           total: result.total
         })
         if (record?.tid) {
+          if (mergePage) {
+            normalized.push(record)
+            continue
+          }
           if (maxItems && !rows.has(record.tid) && rows.size >= maxItems) break
           rows.set(record.tid, merge(rows.get(record.tid), record))
         }
+      }
+      if (mergePage) {
+        const records = mergePage([...rows.values()], normalized)
+        rows = new Map(
+          (maxItems ? records.slice(0, maxItems) : records).map((record) => [record.tid, record])
+        )
+      }
+      for (const warning of result.warnings || []) {
+        if (!warnings.includes(warning)) warnings.push(warning)
       }
       if (Number.isFinite(Number(result.total)) && result.total != null)
         total = Math.max(total || 0, Number(result.total))

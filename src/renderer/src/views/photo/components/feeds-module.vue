@@ -18,7 +18,7 @@
           <FileDown :size="14" />{{ archiving ? '查看保存进度' : '离线保存' }}
         </AppActionButton>
         <AppActionButton
-          v-if="totalMediaCount && activeSource.kind !== 'messageBoard'"
+          v-if="totalMediaCount && activeSource.kind !== 'messageBoard' && activeKey !== 'aboutMe'"
           variant="primary"
           ui-size="compact"
           :disabled="downloadingAll"
@@ -61,6 +61,20 @@
       >
         <component :is="src.icon" :size="16" class="fm-source-icon" aria-hidden="true" />
         <span class="fm-source-label">{{ src.label }}</span>
+      </button>
+    </nav>
+
+    <nav v-if="activeKey === 'aboutMe'" class="fm-fav-filters" aria-label="互动类型">
+      <button
+        v-for="(label, type) in interactionFilters"
+        :key="type"
+        type="button"
+        class="fm-fav-filter"
+        :class="{ active: interactionFilter === type }"
+        :aria-pressed="interactionFilter === type"
+        @click="interactionFilter = type"
+      >
+        {{ label }}
       </button>
     </nav>
 
@@ -132,7 +146,10 @@
           <strong>主人寄语</strong>{{ boardIntro }}
         </div>
         <LoadingState
-          v-if="loading && feeds.length === 0"
+          v-if="
+            (loading && feeds.length === 0) ||
+            (activeKey === 'aboutMe' && loadingMore && !filteredFeeds.length)
+          "
           :text="`正在加载${activeSourceTitle}...`"
         />
 
@@ -152,6 +169,12 @@
           >
             重新加载
           </button>
+          <ContentPartialNotice
+            v-if="activeKey === 'aboutMe' && interactionPartialState && !loadFailureState"
+            :state="interactionPartialState"
+            title="部分来源暂未读全"
+            @retry="retryInteractionHistory"
+          />
         </div>
 
         <template v-else-if="activeSource.kind === 'messageBoard'">
@@ -329,7 +352,7 @@
                     </span>
                   </div>
                 </div>
-                <div class="fc-card-actions">
+                <div v-if="activeKey !== 'aboutMe'" class="fc-card-actions">
                   <button
                     type="button"
                     class="fc-dl-btn fc-dl-btn-header"
@@ -396,20 +419,42 @@
 
               <div v-if="feed.actionText" class="fc-action">
                 <component
-                  :is="feed.actionIcon"
-                  v-if="feed.actionIcon"
+                  :is="feed.actionIcon || interactionIcons[feed.interaction?.kind]"
+                  v-if="feed.actionIcon || interactionIcons[feed.interaction?.kind]"
                   :size="13"
                   class="fc-action-icon"
                 />
                 <QzoneDisplayName :name="feed.actionText" />
               </div>
 
-              <div v-if="feed.contentText" class="fc-content fc-content-rich">
+              <template v-if="feed.interaction">
+                <div v-if="feed.interaction.text" class="fc-content fc-content-rich">
+                  <RichText :text="feed.interaction.text" @mention-click="onCommentAuthorClick" />
+                </div>
+                <button
+                  v-if="canViewInteractionOriginal(feed)"
+                  type="button"
+                  class="fc-link-card fc-interaction-original"
+                  @click="interactionOriginal = feed"
+                >
+                  <span class="fc-link-body">
+                    <strong>查看原动态</strong>
+                    <span v-if="feed.interaction.original.content">
+                      <QzoneDisplayName :name="feed.interaction.original.content" />
+                    </span>
+                  </span>
+                  <ChevronRight :size="15" aria-hidden="true" />
+                </button>
+                <p v-else-if="feed.interaction.kind" class="fc-interaction-unavailable">
+                  原动态暂不可查看
+                </p>
+              </template>
+              <div v-if="!feed.interaction && feed.contentText" class="fc-content fc-content-rich">
                 <RichText :text="feed.contentText" @mention-click="onCommentAuthorClick" />
               </div>
 
               <button
-                v-if="feed.linkCard"
+                v-if="!feed.interaction && feed.linkCard"
                 type="button"
                 class="fc-link-card"
                 :disabled="!feed.linkCard.url"
@@ -436,7 +481,7 @@
               </button>
 
               <div
-                v-if="feed.media.length"
+                v-if="!feed.interaction && feed.media.length"
                 class="fc-media"
                 :class="`fc-media-n${Math.min(feed.media.length, 9)}`"
               >
@@ -498,7 +543,7 @@
 
               <!-- 少量点赞者直接展示姓名；长名单按需展开 -->
               <div
-                v-if="feed.likers?.length || feed.likeCount"
+                v-if="!feed.interaction && (feed.likers?.length || feed.likeCount)"
                 v-auto-likers="feed"
                 class="fc-likers"
               >
@@ -582,7 +627,7 @@
                 </span>
               </div>
               <div
-                v-if="likesExpandedByTid[feed.tid] && likeTotal(feed) > 8"
+                v-if="!feed.interaction && likesExpandedByTid[feed.tid] && likeTotal(feed) > 8"
                 class="fc-likers-detail"
               >
                 <button
@@ -607,11 +652,12 @@
                   class="fc-likers-toggle"
                   @click="showMoreLikers(feed.tid)"
                 >
-                  再显示 {{ Math.min(40, allLikers(feed).length - visibleLikers(feed).length) }} 位
+                  再显示
+                  {{ Math.min(40, allLikers(feed).length - visibleLikers(feed).length) }} 位
                 </button>
               </div>
 
-              <footer class="fc-footer">
+              <footer v-if="!feed.interaction" class="fc-footer">
                 <div class="fc-stats">
                   <span v-if="feed.likeCount > 0" class="fc-stat" :class="{ liked: feed.isLiked }">
                     <ThumbsUp :size="13" /> {{ feed.likeCount }}
@@ -638,9 +684,10 @@
               <!-- 评论预览；展开后加载官网可见的评论和回复 -->
               <div
                 v-if="
-                  visibleComments(feed).length ||
-                  canExpandMore(feed) ||
-                  feed.commentsComplete === false
+                  !feed.interaction &&
+                  (visibleComments(feed).length ||
+                    canExpandMore(feed) ||
+                    feed.commentsComplete === false)
                 "
                 class="fc-comments-wrap"
               >
@@ -712,7 +759,15 @@
             :title="`${activeSourceTitle}只显示了已经读取的内容`"
             @retry="loadPage()"
           />
-          <div v-else-if="!hasMore" class="fm-end">已加载全部内容</div>
+          <ContentPartialNotice
+            v-else-if="activeKey === 'aboutMe' && interactionPartialState"
+            :state="interactionPartialState"
+            title="部分来源暂未读全"
+            @retry="retryInteractionHistory"
+          />
+          <div v-else-if="!hasMore" class="fm-end">
+            {{ activeKey === 'aboutMe' ? '已加载当前可读取的互动' : '已加载全部内容' }}
+          </div>
         </template>
       </div>
     </el-scrollbar>
@@ -725,6 +780,72 @@
       :friend-mode="isFriendContext"
       @save="archiveSpaceContent"
     />
+
+    <el-dialog
+      :model-value="!!interactionOriginal"
+      title="原动态"
+      append-to-body
+      align-center
+      destroy-on-close
+      width="min(600px, 90vw)"
+      :close-on-press-escape="!previewVisible"
+      @update:model-value="
+        (open) => {
+          if (!open) interactionOriginal = null
+        }
+      "
+    >
+      <div v-if="interactionOriginal" class="interaction-original-body">
+        <div class="fc-author-meta">
+          <QzoneDisplayName :name="interactionOriginal.interaction.original.name || '原动态'" />
+          <span v-if="interactionOriginal.interaction.original.time">
+            {{ formatTime(interactionOriginal.interaction.original.time) }}
+          </span>
+        </div>
+        <div
+          v-if="interactionOriginal.interaction.original.content"
+          class="fc-content fc-content-rich"
+        >
+          <RichText :text="interactionOriginal.interaction.original.content" />
+        </div>
+        <div v-if="interactionOriginal.media.length" class="interaction-original-media">
+          <button
+            v-for="(media, index) in interactionOriginal.media"
+            :key="index"
+            type="button"
+            class="fc-media-item"
+            :aria-label="`预览原动态的第 ${index + 1} 个媒体`"
+            :disabled="privacyStore.privacyMode"
+            @click="openPreview(interactionOriginal, index)"
+          >
+            <img
+              v-if="!privacyStore.privacyMode && getMediaThumb(interactionOriginal, media, index)"
+              :src="getMediaThumb(interactionOriginal, media, index)"
+              alt=""
+              loading="lazy"
+              referrerpolicy="no-referrer"
+            />
+            <component :is="privacyStore.privacyMode ? Hide : VideoPlay" v-else />
+          </button>
+        </div>
+        <p
+          v-if="
+            !interactionOriginal.interaction.original.content && !interactionOriginal.media.length
+          "
+        >
+          QQ 空间只返回了原动态入口。
+        </p>
+      </div>
+      <template #footer>
+        <AppActionButton
+          v-if="interactionOriginal?.interaction.original.url"
+          ui-size="compact"
+          @click="openExternalLink(interactionOriginal.interaction.original.url)"
+        >
+          <ExternalLink :size="14" />在 QQ 空间查看
+        </AppActionButton>
+      </template>
+    </el-dialog>
 
     <MediaPreview
       :visible="previewVisible"
@@ -761,6 +882,7 @@ import {
   Eye,
   Smartphone,
   ChevronDown,
+  ChevronRight,
   Users,
   Star,
   AtSign,
@@ -852,6 +974,17 @@ import { qzoneText } from '@shared/qzone-text.mjs'
 import SpaceHistory from './space-history.vue'
 import { visitorMetrics } from '@shared/visitor-records.mjs'
 import { useArchiveStore } from '@renderer/store/archive.store'
+import {
+  interactionKindFromText,
+  interactionPostReference,
+  interactionTypes,
+  mergeInteractionFeeds
+} from '@shared/interaction-history.mjs'
+import {
+  initialInteractionPager,
+  loadInteractionPage,
+  retryInteractionSources
+} from '@renderer/utils/interactionHistory'
 
 const userStore = useUserStore()
 const privacyStore = usePrivacyStore()
@@ -879,6 +1012,20 @@ const shareViews = [
 const blogCategory = ref('')
 const blogMonth = ref('')
 const boardIntro = ref('')
+const interactionFilters = { all: '全部', ...interactionTypes }
+const interactionIcons = {
+  like: ThumbsUp,
+  comment: MessageCircle,
+  reply: MessagesSquare,
+  mention: AtSign
+}
+const interactionFilter = ref('all')
+const interactionOriginal = ref(null)
+const interactionPartialState = ref(null)
+const canViewInteractionOriginal = (feed) =>
+  Boolean(
+    feed.interaction?.original?.url || feed.interaction?.original?.content || feed.media.length
+  )
 const readBoardIntro = (info) => {
   const raw =
     typeof info === 'string'
@@ -985,14 +1132,12 @@ const createSources = ({
       label: '与我相关',
       icon: AtSign,
       countKey: 'aboutHostFeeds_new_cnt',
-      emptyTitle: '近期没有读取到与我相关的内容',
-      emptyDesc: '评论、点赞、@ 等记录会在这里聚合；已删除或不可见的记录不会显示',
-      initialPager: () => ({ offset: 0 }),
+      emptyTitle: '暂无可见的互动记录',
+      emptyDesc: '这里显示 QQ 空间网页端和移动端当前可读取的记录',
+      kind: 'interaction',
+      initialPager: initialInteractionPager,
       load: (p) =>
-        read('getAboutMeFeeds', {
-          offset: p.offset,
-          count: PAGE_SIZE
-        })
+        loadInteractionPage(p, { read, normalizeWeb: normalizeWebInteraction, pageSize: PAGE_SIZE })
     },
     {
       key: 'lastYear',
@@ -1159,27 +1304,31 @@ const activeSourceTitle = computed(() =>
 const emptyStateTitle = computed(() =>
   loadFailureState.value
     ? loadFailureState.value.title
-    : activeKey.value === 'share'
-      ? '暂无可见的分享'
-      : activeKey.value === 'blog' && (blogMonth.value || blogCategory.value)
-        ? '当前筛选没有匹配的日志'
-        : activeKey.value === 'fav' && favoriteType.value !== 0
-          ? `还没有${activeFavoriteFilter.value.label}收藏`
-          : activeSource.value.emptyTitle
+    : activeKey.value === 'aboutMe' && interactionFilter.value !== 'all'
+      ? `暂未找到${interactionTypes[interactionFilter.value]}记录`
+      : activeKey.value === 'share'
+        ? '暂无可见的分享'
+        : activeKey.value === 'blog' && (blogMonth.value || blogCategory.value)
+          ? '当前筛选没有匹配的日志'
+          : activeKey.value === 'fav' && favoriteType.value !== 0
+            ? `还没有${activeFavoriteFilter.value.label}收藏`
+            : activeSource.value.emptyTitle
 )
 const emptyDescriptionOverride = ref('')
 const emptyStateDesc = computed(() =>
   loadFailureState.value
     ? loadFailureState.value.description
-    : activeKey.value === 'share'
-      ? '可以切换分享范围或类型'
-      : activeKey.value === 'blog' && (blogMonth.value || blogCategory.value)
-        ? '请更换分类或月份'
-        : emptyDescriptionOverride.value
-          ? emptyDescriptionOverride.value
-          : activeKey.value === 'fav' && favoriteType.value !== 0
-            ? '可以切换其他分类，或回到「全部」查看收藏'
-            : activeSource.value.emptyDesc
+    : activeKey.value === 'aboutMe' && interactionFilter.value !== 'all'
+      ? '可以切回「全部」查看其他互动。'
+      : activeKey.value === 'share'
+        ? '可以切换分享范围或类型'
+        : activeKey.value === 'blog' && (blogMonth.value || blogCategory.value)
+          ? '请更换分类或月份'
+          : emptyDescriptionOverride.value
+            ? emptyDescriptionOverride.value
+            : activeKey.value === 'fav' && favoriteType.value !== 0
+              ? '可以切换其他分类，或回到「全部」查看收藏'
+              : activeSource.value.emptyDesc
 )
 
 const feeds = ref([])
@@ -2139,8 +2288,7 @@ const extractAboutMeAction = (doc, raw) => {
   return null
 }
 
-const normalize = (raw, { sourceKey = activeKey.value } = {}) => {
-  const doc = inertFragment(raw.html)
+const normalize = (raw, { sourceKey = activeKey.value, doc = inertFragment(raw.html) } = {}) => {
   const userLink = doc.querySelector('a[href*="user.qzone.qq.com/"]')
   const parsedUin =
     (userLink?.getAttribute('href') || '').match(/user\.qzone\.qq\.com\/(\d+)/)?.[1] || ''
@@ -2285,6 +2433,59 @@ const normalize = (raw, { sourceKey = activeKey.value } = {}) => {
     deviceName,
     cmtCount,
     fwdCount
+  }
+}
+
+const normalizeWebInteraction = (raw) => {
+  if (isJunk(raw)) return null
+  const doc = inertFragment(raw.html)
+  const feed = normalize(raw, { sourceKey: 'aboutMe', doc })
+  const meta = doc.querySelector('i[name="feed_data"]')
+  const heading = htmlToPlainText(doc.querySelector('.f-aside .f-nick, .f-aside, .feed-info'))
+  const action = feed.actionText || heading
+  const kind = interactionKindFromText(action)
+  const appid = Number(meta?.dataset.subappid) || (Number(raw.appid) === 311 ? 311 : 0)
+  const original = interactionPostReference({
+    owner: meta?.dataset.origuin || (kind ? meta?.dataset.uin : ''),
+    id: meta?.dataset.origtid || (kind ? meta?.dataset.tid : ''),
+    appid
+  })
+  const originalContent = htmlToPlainText(
+    doc.querySelector(
+      '.f-ct-passive .qz_info_cut, .f-ct-passive .f-summary, .f-ct-passive blockquote'
+    )
+  )
+  const body =
+    feed.contentText === feed.actionText || feed.contentText === heading ? '' : feed.contentText
+  const comment = (feed.inlineComments || []).find(
+    (item) => normalizeQzoneUin(item.uin) === normalizeQzoneUin(feed.uin)
+  )
+  const commentText = comment?.text || comment?.content || ''
+  const originalName =
+    original.owner === selfUin.value
+      ? normalizePlainText(userStore.userInfo?.nick || userStore.userInfo?.nickname || '')
+      : ''
+  return {
+    ...feed,
+    tid: JSON.stringify(['web', feed.tid, feed.uin, feed.abstime, kind]),
+    contentText: originalContent,
+    actionText: action,
+    appType: interactionTypes[kind] || feed.appType,
+    commentsFetchable: false,
+    likerFetchable: false,
+    interaction: {
+      kind,
+      source: 'web',
+      eventId: comment?.id ? String(comment.id) : '',
+      text: kind === 'like' ? '' : commentText || (body === originalContent ? '' : body),
+      original: {
+        ...original,
+        name: originalName,
+        content: originalContent,
+        media: feed.media,
+        time: Number(meta?.dataset.abstime) || 0
+      }
+    }
   }
 }
 
@@ -2941,14 +3142,21 @@ watch([blogMonth, blogCategory], async () => {
   if (activeKey.value === 'blog') await ensureScrollable()
 })
 const filteredFeeds = computed(() =>
-  activeKey.value === 'blog'
-    ? feeds.value.filter(
-        (f) =>
-          (!blogCategory.value || blogCategory.value === f.category) &&
-          (!blogMonth.value || blogMonth.value === monthOf(f))
-      )
-    : feeds.value
+  activeKey.value === 'aboutMe' && interactionFilter.value !== 'all'
+    ? feeds.value.filter((feed) => feed.interaction?.kind === interactionFilter.value)
+    : activeKey.value === 'blog'
+      ? feeds.value.filter(
+          (f) =>
+            (!blogCategory.value || blogCategory.value === f.category) &&
+            (!blogMonth.value || blogMonth.value === monthOf(f))
+        )
+      : feeds.value
 )
+watch(interactionFilter, async () => {
+  if (activeKey.value !== 'aboutMe') return
+  scrollbarRef.value?.setScrollTop?.(0)
+  await ensureScrollable()
+})
 const headerCountText = computed(() => {
   if (activeSource.value?.kind === 'messageBoard' && messageBoardTotal.value) {
     return `${feeds.value.length} / ${messageBoardTotal.value} 条留言`
@@ -3736,6 +3944,7 @@ const archiveSpaceContent = async ({
           load: async (pager) => {
             await beforePage()
             const response = await source.load(pager)
+            if (source.kind === 'interaction') return response
             if (includeProfile && source.key === 'messageBoard' && !archiveIntro)
               archiveIntro = readBoardIntro(response.authorInfo)
             return archivePageResult(source.key, response, pager, {
@@ -3744,6 +3953,7 @@ const archiveSpaceContent = async ({
             })
           },
           normalize: (raw, meta) => {
+            if (source.kind === 'interaction') return raw
             if (source.kind === 'messageBoard') return normalizeMessageBoard(raw, meta)
             if (source.kind === 'blog')
               return normalizeBlogRecord(raw, { hostUin, name: ownerName, avatarUrl, formatTime })
@@ -3764,6 +3974,7 @@ const archiveSpaceContent = async ({
               ? null
               : normalize(raw, { sourceKey: source.key })
           },
+          mergePage: source.kind === 'interaction' ? mergeInteractionFeeds : undefined,
           merge: (previous, incoming) =>
             previous?.replies
               ? { ...incoming, replies: mergeCommentRoots(previous.replies, incoming.replies) }
@@ -4174,6 +4385,8 @@ const resetFeedRuntime = (source) => {
   hasMore.value = true
   loadFailureState.value = null
   emptyDescriptionOverride.value = ''
+  interactionOriginal.value = null
+  interactionPartialState.value = null
   loadRetryAfter.value = 0
   notifiedLoadErrors.clear()
   pageGuard.reset()
@@ -4243,6 +4456,13 @@ const loadPage = async ({ reset = false } = {}) => {
   try {
     const res = await source.load(pager.value)
     if (!isCurrentLoad()) return
+    if (source.kind === 'interaction' && res?.pager) {
+      pager.value = res.pager
+      hasMore.value = res.hasMore
+      interactionPartialState.value = res.warnings?.length
+        ? { description: res.warnings.join('，'), retryable: true }
+        : null
+    }
     const ok = Number(res?.code ?? 0) === 0
     if (!res || !ok) {
       return handleLoadFailure(source, res || { message: 'QQ 空间响应异常' }, pageKey)
@@ -4251,7 +4471,9 @@ const loadPage = async ({ reset = false } = {}) => {
     emptyDescriptionOverride.value = String(res.emptyDescription || '')
     loadRetryAfter.value = 0
     pageGuard.succeed()
-    if (source.kind === 'shuoshuo') {
+    if (source.kind === 'interaction') {
+      feeds.value = mergeInteractionFeeds(feeds.value, res.feeds)
+    } else if (source.kind === 'shuoshuo') {
       const msgList = Array.isArray(res.msglist) ? res.msglist : []
       appendUniqueFeeds(msgList.map(normalizeShuoshuo))
       const previousPos = Number(pager.value.pos || 0)
@@ -4519,14 +4741,29 @@ const fetchFeedsCount = async () => {
 }
 
 const ensureScrollable = async (maxExtra = 12, minLoaded = 15) => {
-  for (let i = 0; i < maxExtra; i++) {
+  const interaction = activeKey.value === 'aboutMe'
+  const start = requestSeq.value
+  const filter = interactionFilter.value
+  for (let i = 0; interaction || i < maxExtra; i++) {
     await nextTick()
+    if (requestSeq.value !== start || (interaction && interactionFilter.value !== filter)) return
     const el = scrollbarRef.value?.wrapRef
-    if (!hasMore.value) return
-    if (feeds.value.length >= minLoaded && el && el.scrollHeight - el.clientHeight > 200) return
+    if (!hasMore.value || !el) return
+    const ready = interaction ? filteredFeeds.value.length > 0 : feeds.value.length >= minLoaded
+    if (ready && el.scrollHeight - el.clientHeight > 200) return
     const ok = await loadPage()
     if (!ok) return
+    if (interaction) await new Promise((resolve) => setTimeout(resolve, 180))
   }
+}
+
+const retryInteractionHistory = async () => {
+  if (activeKey.value !== 'aboutMe' || loading.value || loadingMore.value) return
+  pager.value = retryInteractionSources(pager.value)
+  hasMore.value = true
+  loadRetryAfter.value = 0
+  pageGuard.reset()
+  if (await loadPage()) await ensureScrollable()
 }
 
 const handleRefresh = async () => {
@@ -5361,6 +5598,31 @@ defineExpose({ refresh: handleRefresh })
 }
 .fc-action-icon {
   flex-shrink: 0;
+}
+
+.fc-link-card.fc-interaction-original {
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 40px;
+  margin-bottom: 0;
+}
+
+.fc-interaction-unavailable {
+  margin: 4px 0 0;
+  color: var(--theme-text-muted);
+  font-size: 12px;
+}
+
+.interaction-original-body {
+  max-height: 58vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.interaction-original-media {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 8px;
+  margin-top: 12px;
 }
 
 .fc-content {

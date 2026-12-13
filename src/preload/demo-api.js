@@ -320,6 +320,7 @@ export const createDemoQzoneAPI = (realApi) => ({
   setFeedTop: async () => ({ code: 0, message: 'success' }),
   getFriendFeeds: async () => ({ code: 0, hasMore: false, feeds }),
   getAboutMeFeeds: async () => ({ code: 0, hasMore: false, feeds }),
+  getMobileInteractions: async () => ({ code: 0, hasMore: false, feeds: [] }),
   getLastYearFeeds: async () => ({ code: 0, hasMore: false, feeds }),
   getShareList: async () => ({ code: 0, html: '<div class="mod_contlist">分享为空哦</div>' }),
   getShareComments: async () => ({ code: 0, comments: [], total: 0 }),

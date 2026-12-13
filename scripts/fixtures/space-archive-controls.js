@@ -51,6 +51,17 @@ const home = {
   abstime: 1700000000,
   html: '<div class="f-info">主页里的文字</div><a class="qz_like_btn_v3" data-likecnt="0" data-unikey="http://user.qzone.qq.com/10001/mood/home-post"></a>'
 }
+const interaction = (uin, id, title = '赞了你的说说') => ({
+  title: { title },
+  userinfo: { user: { uin, nickname: '互动参与人' } },
+  comm: { appid: 311, time: 1700000300 },
+  original: {
+    cell_comm: { appid: 311, time: 1700000000 },
+    cell_id: { cellid: id },
+    cell_userinfo: { user: { uin: actor, nickname: '归档测试' } },
+    cell_summary: { summary: '原动态测试正文' }
+  }
+})
 window.archiveQA = { calls, results: [], tasks: {}, events: [], attempts: 0, failBlog: false }
 window.QzoneAPI = {
   demoMode: true,
@@ -406,7 +417,36 @@ window.QzoneAPI = {
     hasMore: false,
     pager: { pagenum: 2, begintime: 1600000000 }
   })),
-  getAboutMeFeeds: call('aboutMe', { code: 0, feeds: [], hasMore: false, pager: { offset: 0 } }),
+  getAboutMeFeeds: call('aboutMe', {
+    code: 0,
+    feeds: [
+      {
+        uin: person,
+        nickname: '互动参与人',
+        key: 'web-like',
+        abstime: 1700000300,
+        appid: 217,
+        html: `<div class="f-aside">赞了你的说说</div><i name="feed_data" data-origtid="shared-post" data-origuin="${actor}" data-subappid="311"></i>`
+      }
+    ],
+    hasMore: false
+  }),
+  getMobileInteractions: call('mobileInteractions', ({ cursor, stream }) => ({
+    code: 0,
+    feeds:
+      stream === 2
+        ? []
+        : cursor
+          ? [interaction('40004', 'older-post', '在说说中提到了你')]
+          : [
+              interaction(person, 'shared-post'),
+              ...Array.from({ length: 24 }, (_, i) =>
+                interaction(String(21000 + i), 'other-post-' + i)
+              )
+            ],
+    hasMore: stream === 1 && !cursor,
+    pager: { cursor: stream === 1 && !cursor ? 'older' : '' }
+  })),
   getLastYearFeeds: call('lastYear', { code: 0, feeds: [], hasMore: false }),
   getScheduledShuoshuo: call('scheduled', { code: 0, msglist: [], total: 0, hasMore: false }),
   getShareList: call('shares', ({ page, friends = false }) => ({

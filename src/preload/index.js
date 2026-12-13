@@ -106,6 +106,8 @@ try {
     getFeedsCount: (data, meta) => callReadable(IPC_PHOTO.GET_FEEDS_COUNT, data, meta),
     // 「与我相关」时间线（feeds2_html_pav_all）
     getAboutMeFeeds: (data, meta) => callReadable(IPC_PHOTO.GET_ABOUT_ME_FEEDS, data, meta),
+    getMobileInteractions: (data, meta) =>
+      callReadable(IPC_PHOTO.GET_MOBILE_INTERACTIONS, data, { ...meta, skipAuthCheck: true }),
     // 「那年今日」时间线（feeds2_html_today_lastyear）
     getLastYearFeeds: (data, meta) => callReadable(IPC_PHOTO.GET_LAST_YEAR_FEEDS, data, meta),
     // 「我的收藏」列表（get_fav_list）

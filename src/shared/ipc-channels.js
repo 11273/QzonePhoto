@@ -52,6 +52,7 @@ export const IPC_PHOTO = {
   GET_FEEDS_COUNT: 'photo:getFeedsCount',
   /** 「与我相关」时间线（feeds2_html_pav_all） */
   GET_ABOUT_ME_FEEDS: 'photo:getAboutMeFeeds',
+  GET_MOBILE_INTERACTIONS: 'photo:getMobileInteractions',
   /** 「那年今日」时间线（feeds2_html_today_lastyear） */
   GET_LAST_YEAR_FEEDS: 'photo:getLastYearFeeds',
   /** 「我的收藏」列表（get_fav_list） */

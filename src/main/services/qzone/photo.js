@@ -17,6 +17,7 @@ import {
   get_like_list_app,
   cgi_get_feeds_count,
   feeds2_html_pav_all,
+  get_mobile_interactions,
   feeds2_html_today_lastyear,
   get_fav_list,
   get_msgb,
@@ -223,8 +224,21 @@ export class QzonePhotoService {
   }
 
   // 「与我相关」时间线
-  async getAboutMeFeeds({ hostUin, offset, count, beginTime, endTime }, { uin, p_skey }) {
-    return await feeds2_html_pav_all(uin, p_skey, hostUin, { offset, count, beginTime, endTime })
+  async getAboutMeFeeds(
+    { hostUin, offset, count, beginTime, endTime, hasGetKey },
+    { uin, p_skey }
+  ) {
+    return await feeds2_html_pav_all(uin, p_skey, hostUin, {
+      offset,
+      count,
+      beginTime,
+      endTime,
+      hasGetKey
+    })
+  }
+
+  async getMobileInteractions(pager, auth) {
+    return get_mobile_interactions(auth, pager)
   }
 
   // 「那年今日」时间线
