@@ -12,6 +12,7 @@ import PhotoModule from '@renderer/views/photo/components/photo-module.vue'
 import '@renderer/styles/themes/spring-festival-dark.css'
 import SpringGridSnow from '@renderer/components/SpringGridSnow.vue'
 import SpringSnowCap from '@renderer/components/SpringSnowCap.vue'
+import FriendRecovery from '@renderer/views/photo/components/friend-recovery.vue'
 import AlbumFaceWall from '@renderer/views/photo/components/album-face-wall.vue'
 import GroupSpace from '@renderer/views/photo/components/group-space.vue'
 import FriendDrawer from '@renderer/views/photo/components/friend-drawer.vue'
@@ -122,13 +123,16 @@ window.QzoneAPI = {
       return { code: 0, data: { items, hasMore: folderId === '/' && !start, next: 1 } }
     }
     const rows = {
+      memberProfiles: [{ uin: '10001', qqAge: 10, joined: 1600000000 }],
       notices: [
         {
           id: 'notice',
           author: '小明',
           uin: person,
           title: '出游安排',
-          text: '明天集合',
+          text: '明天集合&#10;小组&amp;nbsp;出发[em]e327995[/em]&lt;img id="unexpected-notice-image"&gt;',
+          toNew: true,
+          readLabel: '2 人已读',
           pinned: true,
           photos: []
         }
@@ -437,11 +441,30 @@ window.QzoneAPI = {
   getSpaceHistory: async ({ kind }) => ({
     code: 0,
     items:
-      kind === 'faces'
-        ? [{ key: 'one', count: 2 }]
-        : kind === 'apps'
-          ? [{ id: '1', name: '旧应用', time: 0, last: 0 }]
-          : [{ id: 'one', time: 1700000000, pictures: ['https://a.qq.com/cover.gif'], count: 3 }]
+      kind === 'recovery'
+        ? [
+            { days: 7, uins: ['20002'] },
+            { days: 14, uins: ['20002', '30003'] }
+          ]
+        : kind === 'faces'
+          ? [
+              {
+                key: 'one',
+                count: 2,
+                boxes: [
+                  { left: 10, top: 20, width: 15, height: 10 },
+                  { left: 60, top: 10, width: 20, height: 15 }
+                ]
+              }
+            ]
+          : kind === 'apps'
+            ? [{ id: '1', name: '旧应用', time: 0, last: 0 }]
+            : ['one', 'two'].map((id, i) => ({
+                id,
+                time: 1700000000 - i * 60,
+                pictures: ['https://a.qq.com/cover.gif'],
+                count: 3
+              }))
   }),
   getVisitorDetail: async () => ({ code: 0, data: {} }),
   getVisitorMore: async () => ({ code: 0, items: [], total: 0 }),
@@ -516,6 +539,7 @@ const app = createApp({
             : feedsVisible.value
               ? h(Feeds)
               : h('div', '正在浏览其他内容'),
+      faces && h(FriendRecovery),
       h(ArchiveProgress)
     ])
 })

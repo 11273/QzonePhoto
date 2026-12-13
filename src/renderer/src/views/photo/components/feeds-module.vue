@@ -186,7 +186,7 @@
                       class="mb-name"
                       @click="openQzoneProfile(message, message.userHome)"
                     >
-                      {{ message.name || message.uin }}
+                      <QzoneDisplayName :name="message.name || message.uin" />
                     </button>
                     <span v-if="message.secret" class="mb-privacy">仅彼此可见</span>
                   </div>
@@ -243,7 +243,7 @@
                     class="mb-reply"
                   >
                     <button type="button" class="mb-reply-author" @click="openQzoneProfile(reply)">
-                      {{ reply.author || reply.uin }}
+                      <QzoneDisplayName :name="reply.author || reply.uin" />
                     </button>
                     <span v-if="reply.targetName || reply.targetUin" class="mb-reply-target">
                       回复 {{ reply.targetName || `QQ ${reply.targetUin}` }}
@@ -311,11 +311,7 @@
                     class="fc-name"
                     @click="openQzoneProfile(feed, feed.userHome)"
                   >
-                    <RichText
-                      class="fc-name-rich"
-                      :text="feed.name || feed.uin"
-                      @mention-click="onCommentAuthorClick"
-                    />
+                    <QzoneDisplayName class="fc-name-rich" :name="feed.name || feed.uin" />
                   </button>
                   <div class="fc-author-meta">
                     <span v-if="feed.appType" class="fc-type-chip" :data-type="feed.appType">
@@ -405,7 +401,7 @@
                   :size="13"
                   class="fc-action-icon"
                 />
-                {{ feed.actionText }}
+                <QzoneDisplayName :name="feed.actionText" />
               </div>
 
               <div v-if="feed.contentText" class="fc-content fc-content-rich">
@@ -427,9 +423,13 @@
                   referrerpolicy="no-referrer"
                 />
                 <span class="fc-link-body">
-                  <strong>{{ feed.linkCard.title }}</strong>
-                  <span v-if="feed.linkCard.description">{{ feed.linkCard.description }}</span>
-                  <small v-if="feed.linkCard.source">{{ feed.linkCard.source }}</small>
+                  <strong><QzoneDisplayName :name="feed.linkCard.title" /></strong>
+                  <span v-if="feed.linkCard.description"
+                    ><QzoneDisplayName :name="feed.linkCard.description"
+                  /></span>
+                  <small v-if="feed.linkCard.source"
+                    ><QzoneDisplayName :name="feed.linkCard.source"
+                  /></small>
                   <small v-if="feed.isShare && !feed.linkCard.url">仅有分享信息</small>
                 </span>
                 <ExternalLink v-if="feed.linkCard.url" :size="16" aria-hidden="true" />
@@ -630,7 +630,7 @@
                     <Eye :size="13" /> {{ formatBigNum(feed.viewCount) }}
                   </span>
                   <span v-if="feed.deviceName" class="fc-stat" :title="`来自 ${feed.deviceName}`">
-                    <Smartphone :size="13" /> {{ feed.deviceName }}
+                    <Smartphone :size="13" /> <QzoneDisplayName :name="feed.deviceName" />
                   </span>
                 </div>
               </footer>
@@ -737,6 +737,7 @@
 </template>
 
 <script setup>
+import QzoneDisplayName from '@renderer/components/QzoneDisplayName/index.vue'
 import { resolveVideoDownloadSource } from '@shared/video-download-source.mjs'
 import { ref, reactive, computed, inject, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -846,6 +847,8 @@ import {
   expandArchiveLongText,
   feedArchivePayload
 } from '@renderer/utils/feedArchive'
+import { inertFragment } from '@renderer/utils/inertFragment'
+import { qzoneText } from '@shared/qzone-text.mjs'
 import SpaceHistory from './space-history.vue'
 import { visitorMetrics } from '@shared/visitor-records.mjs'
 import { useArchiveStore } from '@renderer/store/archive.store'
@@ -882,10 +885,7 @@ const readBoardIntro = (info) => {
       ? info
       : info?.authorInfo || info?.content || info?.msg || info?.message || info?.info
   if (typeof raw !== 'string') return ''
-  const template = document.createElement('template')
-  template.innerHTML = raw.replace(/<br\s*\/?>/gi, '\n')
-  template.content.querySelectorAll('style,script').forEach((x) => x.remove())
-  return template.content.textContent.trim()
+  return qzoneText(inertFragment(raw.replace(/<br\s*\/?>/gi, '\n')).textContent).trim()
 }
 const changeShare = async (key, type) => {
   if (shareScope.value === key && shareType.value === type) return
@@ -1962,10 +1962,9 @@ const collectHtmlMedia = (doc) => {
   })
   return normalizeMediaList(fallbackItems)
 }
-const parser = new DOMParser()
 
 const normalizePlainText = (value) =>
-  String(value || '')
+  qzoneText(value)
     .replace(/\u00a0/g, ' ')
     .replace(/\r\n/g, '\n')
     .replace(/\r/g, '\n')
@@ -2121,7 +2120,7 @@ const extractAboutMeAction = (doc, raw) => {
     .filter(Boolean)
 
   candidates.push(normalizeAction(raw?.feedstime || ''))
-  candidates.push(normalizeAction(doc.body?.textContent || ''))
+  candidates.push(normalizeAction(doc.textContent || ''))
 
   for (const text of candidates) {
     const match = text.match(actionPattern)
@@ -2141,7 +2140,7 @@ const extractAboutMeAction = (doc, raw) => {
 }
 
 const normalize = (raw, { sourceKey = activeKey.value } = {}) => {
-  const doc = parser.parseFromString(raw.html || '', 'text/html')
+  const doc = inertFragment(raw.html)
   const userLink = doc.querySelector('a[href*="user.qzone.qq.com/"]')
   const parsedUin =
     (userLink?.getAttribute('href') || '').match(/user\.qzone\.qq\.com\/(\d+)/)?.[1] || ''
@@ -2575,8 +2574,8 @@ const normalizeShuoshuo = (
 const decodeHtmlText = (value) => {
   const source = String(value || '')
   if (!source) return ''
-  const doc = parser.parseFromString(source.replace(/<br\s*\/?>/gi, '\n'), 'text/html')
-  return normalizePlainText(doc.body?.textContent || source)
+  const doc = inertFragment(source.replace(/<br\s*\/?>/gi, '\n'))
+  return normalizePlainText(doc.textContent || source)
 }
 
 const messageImageName = (url, index) => {
@@ -3147,7 +3146,7 @@ watch(
 // ============= 评论 =============
 const parseCommentsHtml = (html) => {
   if (!html) return []
-  const doc = parser.parseFromString(html, 'text/html')
+  const doc = inertFragment(html)
   const items = [...doc.querySelectorAll('li.comments-item')]
   const extractCommentText = (node) => {
     const cloned = node.cloneNode(true)

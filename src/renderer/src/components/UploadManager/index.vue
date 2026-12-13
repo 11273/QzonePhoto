@@ -292,7 +292,7 @@
                     {{ truncateText(task.filename, 25) }}
                   </div>
                   <div class="task-meta">
-                    <span class="album-name">{{ task.albumName }}</span>
+                    <span class="album-name"><QzoneDisplayName :name="task.albumName" /></span>
                     <span class="file-size">{{ formatFileSize(task.total) }}</span>
                     <span class="create-time">{{ formatTime(task.create_time) }}</span>
                   </div>
@@ -409,6 +409,7 @@
 </template>
 
 <script setup>
+import QzoneDisplayName from '@renderer/components/QzoneDisplayName/index.vue'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 

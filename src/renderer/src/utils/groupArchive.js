@@ -2,7 +2,7 @@ import { normalizeArchiveContent } from '../../../shared/archive-content.mjs'
 import { groupAvatarUrl, normalizeQQGroupMembers } from '../../../shared/qq-group.js'
 import { collectArchiveSection, isArchiveReadLimit } from './spaceArchive.js'
 import { uploadBatch } from '../../../shared/album-filters.mjs'
-import { formatBytes } from './formatters.js'
+import { formatBytes, formatDateWithYear } from './formatters.js'
 
 export const groupArchiveSources = (album) => [
   album
@@ -19,7 +19,7 @@ export const groupArchiveSources = (album) => [
     key: 'groupNotices',
     section: 'notices',
     label: '群公告',
-    detail: '保存正文和配图，首次请在群公告中验证登录',
+    detail: '保存可见的公告、状态和配图',
     bounded: true
   },
   {
@@ -138,7 +138,14 @@ const memberRecord = (m) => ({
   uin: m.uin,
   avatar: m.img,
   appType: '群成员',
-  contentText: [`QQ ${m.uin}`, m.remark && `备注 ${m.remark}`].filter(Boolean).join(' · ')
+  contentText: [
+    `QQ ${m.uin}`,
+    m.remark && '备注 ' + m.remark,
+    m.qqAge != null && 'Q 龄 ' + m.qqAge + ' 年',
+    m.joined && '入群 ' + formatDateWithYear(m.joined)
+  ]
+    .filter(Boolean)
+    .join(' · ')
 })
 const fileRecord = (item, path) => ({
   tid: item.id,
@@ -286,6 +293,22 @@ export async function saveGroupArchive({
             )
               throw new Error('群成员信息不可用')
             members = normalizeQQGroupMembers(res, groupId)
+            const byUin = new Map(members.map((m) => [m.uin, m]))
+            for (let start = 0; start < members.length && !task.shouldStop();) {
+              await beforeRequest()
+              const profilePage = await api
+                .getGroupPage({ groupId, section: 'memberProfiles', start }, { background: true })
+                .catch(() => null)
+              task.check()
+              const page = profilePage?.data
+              if (!Array.isArray(page?.items)) break
+              for (const entry of page.items) {
+                const member = byUin.get(entry.uin)
+                if (member) Object.assign(member, entry)
+              }
+              if (!page.hasMore || !(page.next > start)) break
+              start = page.next
+            }
           }
           members.forEach((m) => append(memberRecord(m)))
         } else if (key === 'groupNotices') {
@@ -297,7 +320,14 @@ export async function saveGroupArchive({
               name: post.author || '群成员',
               abstime: post.time,
               appType: '群公告',
-              actionText: [post.pinned && '置顶', post.readLabel].filter(Boolean).join(' · '),
+              actionText: [
+                post.pinned && '置顶',
+                post.toNew && '发给新成员',
+                post.confirm && '需确认',
+                post.readLabel
+              ]
+                .filter(Boolean)
+                .join(' · '),
               contentText: [post.title, post.text].filter(Boolean).join('\n'),
               media: include.media ? post.photos.map(mediaItem) : []
             })

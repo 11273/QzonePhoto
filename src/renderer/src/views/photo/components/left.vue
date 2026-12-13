@@ -21,7 +21,7 @@
               <template #content>
                 <div class="online-tooltip">
                   <div v-if="friendCardInfo?.realname" class="online-tooltip-row">
-                    {{ friendCardInfo.realname }}
+                    <QzoneDisplayName :name="friendCardInfo.realname" />
                   </div>
                   <div
                     v-if="friendCardInfo?.astroText || friendCardInfo?.location"
@@ -148,7 +148,7 @@
 
           <div v-if="friendship" class="friend-since">
             <div>
-              <strong>成为好友 {{ friendship.days }} 天</strong>
+              <strong>成为 QQ 好友 {{ friendship.days }} 天</strong>
               <span>{{ formatDateWithYear(friendship.time) }}</span>
             </div>
             <button
@@ -447,7 +447,29 @@
           v-if="currentModule === 'album' && albumLoadState.status === ALBUM_LOAD_STATUS.READY"
           class="album-display-toolbar"
         >
-          <span class="album-display-summary">{{ albumDisplaySummary }}</span>
+          <div class="album-summary-row">
+            <span class="album-display-summary">{{ albumDisplaySummary }}</span>
+            <el-popover
+              v-if="albumPartialWarning"
+              placement="right-start"
+              trigger="hover"
+              :show-after="150"
+              :width="260"
+              popper-class="album-display-popover"
+            >
+              <template #reference>
+                <button class="album-warning-icon" aria-label="查看相册数量说明" type="button">
+                  <el-icon><WarningFilled /></el-icon>
+                </button>
+              </template>
+              <div class="album-warning-detail">
+                <span>{{ albumPartialWarning }}</span>
+                <el-button link type="primary" :disabled="loading" @click="retryPhotoData"
+                  >重新读取</el-button
+                >
+              </div>
+            </el-popover>
+          </div>
           <el-popover
             v-model:visible="albumDisplaySettingsVisible"
             placement="right-start"
@@ -507,16 +529,6 @@
           </el-popover>
         </div>
 
-        <div
-          v-if="currentModule === 'album' && albumPartialWarning"
-          class="album-partial-warning"
-          role="status"
-        >
-          <el-icon><WarningFilled /></el-icon>
-          <span>{{ albumPartialWarning }}</span>
-          <button type="button" :disabled="loading" @click="retryPhotoData">重新读取</button>
-        </div>
-
         <!-- 相册模块 -->
         <el-menu
           v-if="currentModule === 'album' && albumLoadState.status === ALBUM_LOAD_STATUS.READY"
@@ -551,7 +563,9 @@
                   <span v-if="getViewtypeText(album.viewtype)" class="viewtype-badge">
                     {{ getViewtypeText(album.viewtype) }}
                   </span>
-                  <span class="album-text" :title="album.name">{{ album.name }}</span>
+                  <span class="album-text" :title="qzoneLabel(album.name)"
+                    ><QzoneDisplayName :name="album.name"
+                  /></span>
                 </div>
                 <el-icon
                   v-if="album.priv === 3"
@@ -589,7 +603,9 @@
                   <div class="qa-popover">
                     <div class="qa-item">
                       <span class="qa-label">问题</span>
-                      <span class="qa-text">{{ album.question || '...' }}</span>
+                      <span class="qa-text"
+                        ><QzoneDisplayName :name="album.question || '...'"
+                      /></span>
                     </div>
                     <div class="qa-item">
                       <span class="qa-label">答案</span>
@@ -649,7 +665,7 @@
             >
               <template #title>
                 <span class="category-title">
-                  <span class="category-name">{{ category.className }}</span>
+                  <span class="category-name"><QzoneDisplayName :name="category.className" /></span>
                   <span class="category-count">{{ category.albums.length }}</span>
                 </span>
               </template>
@@ -676,7 +692,9 @@
                     <span v-if="getViewtypeText(album.viewtype)" class="viewtype-badge">
                       {{ getViewtypeText(album.viewtype) }}
                     </span>
-                    <span class="album-text" :title="album.name">{{ album.name }}</span>
+                    <span class="album-text" :title="qzoneLabel(album.name)"
+                      ><QzoneDisplayName :name="album.name"
+                    /></span>
                   </div>
                   <el-icon
                     v-if="album.priv === 3"
@@ -714,7 +732,9 @@
                     <div class="qa-popover">
                       <div class="qa-item">
                         <span class="qa-label">问题</span>
-                        <span class="qa-text">{{ album.question || '...' }}</span>
+                        <span class="qa-text"
+                          ><QzoneDisplayName :name="album.question || '...'"
+                        /></span>
                       </div>
                       <div class="qa-item">
                         <span class="qa-label">答案</span>
@@ -1316,24 +1336,32 @@
                   <span v-if="v.haveNewFeeds" class="mn-avatar-dot"></span>
                 </button>
               </div>
-              <button
-                v-if="visitorListCanLoadMore"
-                type="button"
-                class="fd-visitor-more"
-                :disabled="feedsStats.visitorListLoading"
-                @click="feedsStats.loadMoreVisitors?.(visitorDirection)"
-              >
-                <el-icon v-if="feedsStats.visitorListLoading" class="is-loading"
-                  ><Loading
-                /></el-icon>
-                {{ feedsStats.visitorListLoading ? '正在加载…' : '查看更多' }}
-              </button>
+              <div
+                v-if="
+                  visitorListCanLoadMore &&
+                  !activeVisitorError &&
+                  !feedsStats.visitorListLoading &&
+                  !feedsStats.visitorLoading &&
+                  feedsStats.loadMoreVisitors
+                "
+                :key="visitorDirection + activeVisitorList.length"
+                v-scroll-more="() => feedsStats.loadMoreVisitors(visitorDirection)"
+                class="visitor-marker"
+                aria-hidden="true"
+              ></div>
+              <div v-if="feedsStats.visitorListLoading" role="status" class="fd-visitor-state">
+                正在加载…
+              </div>
               <div v-if="activeVisitorError" class="fd-visitor-state is-error" role="alert">
                 <span>{{ activeVisitorError }}</span>
                 <button
                   type="button"
                   :disabled="feedsStats.visitorListLoading"
-                  @click="feedsStats.loadMoreVisitors?.(visitorDirection, { reset: true })"
+                  @click="
+                    feedsStats.loadMoreVisitors?.(visitorDirection, {
+                      reset: !activeVisitorList.length
+                    })
+                  "
                 >
                   重试
                 </button>
@@ -1378,6 +1406,7 @@
 </template>
 
 <script setup>
+import { qzoneLabel } from '@shared/qzone-text.mjs'
 import {
   onBeforeMount,
   ref,
@@ -1415,6 +1444,7 @@ import {
   QuestionFilled,
   ChatLineRound
 } from '@element-plus/icons-vue'
+import { vScrollMore } from '@renderer/utils/scrollMore'
 import { saveHistory } from '@renderer/utils/historyArchive'
 import { formatDateWithYear } from '@renderer/utils/formatters'
 import { usePrivacyStore } from '@renderer/store/privacy.store'
@@ -4192,44 +4222,32 @@ defineExpose({
   }
 }
 
-.album-partial-warning {
+.album-summary-row {
   display: flex;
-  margin: 8px 12px 2px;
-  padding: 8px 10px;
-  align-items: flex-start;
-  gap: 7px;
-  border: 1px solid color-mix(in srgb, var(--theme-warning) 24%, transparent);
-  border-radius: var(--theme-radius-sm);
-  background: color-mix(in srgb, var(--theme-warning) 7%, transparent);
+  align-items: center;
+  min-width: 0;
+  gap: 3px;
+}
+.album-warning-icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  cursor: help;
+  border: 0;
+  background: none;
+  width: 22px;
+  height: 22px;
+  color: var(--theme-warning);
+  font-size: 14px;
+}
+.album-warning-detail {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  padding: 3px 6px;
   color: var(--theme-text-secondary);
-  font-size: 11px;
-  line-height: 1.45;
-
-  > .el-icon {
-    flex: 0 0 auto;
-    margin-top: 1px;
-    color: var(--theme-warning);
-  }
-
-  > span {
-    min-width: 0;
-    flex: 1;
-  }
-
-  > button {
-    flex: 0 0 auto;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: var(--theme-info-text);
-    font: inherit;
-    cursor: pointer;
-
-    &:disabled {
-      cursor: default;
-      opacity: 0.55;
-    }
-  }
+  font-size: 12px;
+  line-height: 1.6;
 }
 
 :global(.album-display-popover.el-popper) {
@@ -5563,33 +5581,9 @@ defineExpose({
   }
 }
 
-.fd-visitor-more {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  width: 100%;
-  min-height: 28px;
-  margin-top: 9px;
-  border: 1px solid color-mix(in srgb, var(--theme-info) 16%, transparent);
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--theme-info) 6%, transparent);
-  color: var(--theme-text-muted);
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
-
-  &:hover:not(:disabled) {
-    color: var(--theme-info-text);
-    background: color-mix(in srgb, var(--theme-info) 10%, transparent);
-  }
-
-  &:disabled {
-    cursor: wait;
-    opacity: 0.65;
-  }
+.visitor-marker {
+  height: 1px;
 }
-
 .fd-visitor-state {
   display: flex;
   align-items: center;

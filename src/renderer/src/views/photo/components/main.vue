@@ -13,7 +13,9 @@
         <option :value="groupAccount">
           {{ uploadOwner === groupAccount ? '仅我的上传' : '只看我上传的' }}
         </option>
-        <option v-for="[id, name] in uploaders" :key="id" :value="id">{{ name }}</option>
+        <option v-for="[id, name] in uploaders" :key="id" :value="id">
+          {{ qzoneLabel(name) }}
+        </option>
       </select>
       <select
         v-if="groupAlbum && (uploadBatchId || availableBatches.size)"
@@ -454,6 +456,7 @@
 </template>
 
 <script setup>
+import { qzoneLabel } from '@shared/qzone-text.mjs'
 import { photoDay, photoTimestamp, matchesPhoto } from '@shared/album-filters.mjs'
 import GroupIdentity from './group-identity.vue'
 import { createGroupPhotoReader } from '@shared/group-space'
@@ -1925,6 +1928,17 @@ const copySelectedImageLinks = async () => {
 // 提供给 Top 组件使用
 provide('selectedPhotos', selectedPhotos)
 provide('photoList', photoList)
+provide('faceAlbumSource', {
+  available: () => albumRows.value.length > 0,
+  first: () => ({
+    photos: albumRows.value.slice(),
+    hasMore: hasMore.value,
+    nextPageStart: currentPageStart.value
+  }),
+  read: (albumId, start) => fetchPhotosByTopicId(albumId, start, pageSize.value),
+  preview: photoPreviewItem,
+  download: downloadPreviewItem
+})
 provide('currentAlbum', currentAlbum)
 provide('selectAllCallback', toggleSelectAll)
 provide('downloadAllCallback', downloadCurrentAlbum)
@@ -2162,32 +2176,32 @@ const checkAndLoadMore = async () => {
 }
 
 // 把当前 photoList 转成 MediaPreview items（图片 + 视频混合）
-const buildPreviewItems = () =>
-  photoList.value.map((p) => {
-    const isVideo = isVideoPhoto(p)
-    return {
-      type: isVideo ? 'video' : 'image',
-      src: isVideo ? '' : p.url || p.raw, // 视频先空 src，开预览时再异步解析
-      thumb: photoCoverSource(p),
-      title: p.name || '',
-      subtitle: p.modifytime ? formatTime(p.modifytime) : '',
-      details: buildMediaDetailRows(p, {
-        type: isVideo ? '视频' : '照片',
-        albumName: currentAlbum.value?.name || '',
-        uploader: props.groupAlbum ? p.ownername || (p.owner && 'QQ ' + p.owner) : '',
-        commentCount:
-          (typeof p.forum === 'object' ? p.forum?.total || p.forum?.num : p.forum) ||
-          p.commentNum ||
-          p.commentnum ||
-          0,
-        likeCount: p.praiseNum || p.likeCount || 0,
-        viewCount: p.viewCount || p.visitCount || 0,
-        batchId: p.batchId || p.batch_id || ''
-      }),
-      needsResolve: isVideo,
-      _photo: p
-    }
-  })
+const buildPreviewItems = () => photoList.value.map(photoPreviewItem)
+function photoPreviewItem(p) {
+  const isVideo = isVideoPhoto(p)
+  return {
+    type: isVideo ? 'video' : 'image',
+    src: isVideo ? '' : p.url || p.raw, // 视频先空 src，开预览时再异步解析
+    thumb: photoCoverSource(p),
+    title: p.name || '',
+    subtitle: p.modifytime ? formatTime(p.modifytime) : '',
+    details: buildMediaDetailRows(p, {
+      type: isVideo ? '视频' : '照片',
+      albumName: currentAlbum.value?.name || '',
+      uploader: props.groupAlbum ? p.ownername || (p.owner && 'QQ ' + p.owner) : '',
+      commentCount:
+        (typeof p.forum === 'object' ? p.forum?.total || p.forum?.num : p.forum) ||
+        p.commentNum ||
+        p.commentnum ||
+        0,
+      likeCount: p.praiseNum || p.likeCount || 0,
+      viewCount: p.viewCount || p.visitCount || 0,
+      batchId: p.batchId || p.batch_id || ''
+    }),
+    needsResolve: isVideo,
+    _photo: p
+  }
+}
 
 const photoMediaKey = (photo) =>
   String(photo?.lloc || photo?.picKey || `${photo?.id}_${photo?.name}_${photo?.modifytime}`)

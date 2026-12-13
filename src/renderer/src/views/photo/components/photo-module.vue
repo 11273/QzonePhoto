@@ -406,7 +406,9 @@
                       @click="handleAlbumClick(feed)"
                     >
                       <el-icon class="album-icon"><Folder /></el-icon>
-                      <span class="album-title-text">{{ feed.albumTitle }}</span>
+                      <span class="album-title-text"
+                        ><QzoneDisplayName :name="feed.albumTitle"
+                      /></span>
                       <el-icon class="link-icon"><ArrowRight /></el-icon>
                     </button>
 
@@ -517,7 +519,9 @@
                           class="tl-chip"
                           :title="`来自 ${feed.sourceName}`"
                         >
-                          <Smartphone :size="12" class="tl-chip-icon" />{{ feed.sourceName }}
+                          <Smartphone :size="12" class="tl-chip-icon" /><QzoneDisplayName
+                            :name="feed.sourceName"
+                          />
                         </span>
                       </div>
                       <div v-else class="feed-meta-tags-placeholder"></div>
@@ -549,7 +553,7 @@
                             class="like-name"
                             @click="onCommentAuthorClick(like)"
                           >
-                            {{ like.name }}
+                            <QzoneDisplayName :name="like.name" />
                           </button>
                           <button
                             v-if="feed.likes.length > 5"
@@ -567,7 +571,7 @@
                             class="like-name"
                             @click="onCommentAuthorClick(like)"
                           >
-                            {{ like.name }}
+                            <QzoneDisplayName :name="like.name" />
                           </button>
                           <button class="like-toggle" @click="expandedLikes.add(feed.id)">
                             等 {{ feed.likes.length }} 人
@@ -805,6 +809,7 @@
 </template>
 
 <script setup>
+import QzoneDisplayName from '@renderer/components/QzoneDisplayName/index.vue'
 import { resolveVideoDownloadSource } from '@shared/video-download-source.mjs'
 import { ref, reactive, computed, inject, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import {

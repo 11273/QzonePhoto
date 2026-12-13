@@ -1,3 +1,4 @@
+import { qzoneText } from './qzone-text.mjs'
 import { archiveEmojiCodes, archivePlainText } from './feed-archive-text.mjs'
 import { normalizeArchiveContent } from './archive-content.mjs'
 import { renderFeedArchivePage } from './feed-archive-page.mjs'
@@ -7,10 +8,7 @@ import { feedArchiveStyle } from './feed-archive-page.mjs'
 export { escapeArchiveHtml } from './feed-archive-text.mjs'
 export { feedArchiveStyle, feedArchiveScript } from './feed-archive-page.mjs'
 
-const text = (value) =>
-  String(value ?? '')
-    .replace(/\r\n?/g, '\n')
-    .trim()
+const text = (value) => qzoneText(value).replace(/\r\n?/g, '\n').trim()
 const withoutMediaBlocks = (blocks) =>
   blocks.flatMap((block) => {
     if (block.type === 'media') return []

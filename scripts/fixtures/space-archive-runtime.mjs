@@ -137,16 +137,39 @@ app
       await wait('document.querySelector(".history-body")?.textContent.includes("未记录时间")')
       await evaluate(`${button('历史装扮')}.click()`)
       await wait('!!document.querySelector(".history-body .dress-card img")')
+      assert.equal(await evaluate('document.querySelectorAll(".dress-day").length'), 1)
+      assert.equal(await evaluate('document.querySelectorAll(".dress-card").length'), 2)
       await evaluate(`${button('离线保存', 'document.querySelector(".history-dialog")')}.click()`)
       await wait('window.archiveQA.results.length===1')
       assert.equal(await evaluate('window.archiveQA.results[0].feeds[0].archiveSection'), 'dress')
       await win.loadURL(
         process.env.QZONE_SPACE_URL + '/scripts/fixtures/space-archive-controls.html?faces'
       )
+      await pointerClick('document.querySelector(".recovery-entry")')
+      await wait('document.querySelectorAll(".deleted-list li").length === 2')
+      assert.equal(
+        await evaluate('document.querySelector(".deleted-list").textContent.includes("20002")'),
+        false
+      )
+      await evaluate('window.archiveQA.privacy.setPrivacyMode(false)')
+      await wait('document.querySelector(".deleted-list").textContent.includes("20002")')
+      await evaluate('window.archiveQA.privacy.setPrivacyMode(true)')
+      await evaluate('document.querySelector(".friend-recovery .el-dialog__headerbtn").click()')
+      await wait('!document.querySelector(".deleted-list")')
       await pointerClick(button('面孔墙'))
       await wait(
         'document.querySelector(".album-face-wall figcaption")?.textContent.includes("2 处面孔记录")'
       )
+      assert.equal(await evaluate('document.querySelector(".face-link").disabled'), true)
+      await evaluate('window.archiveQA.privacy.privacyMode = false')
+      await evaluate('document.querySelector(".face-link").click()')
+      await wait('document.querySelectorAll(".face-position").length === 2')
+      await evaluate('document.querySelector(".detail-heading button:last-child").click()')
+      await wait('!!document.querySelector(".media-preview-mask .mp-action-close")')
+      await evaluate('document.querySelector(".mp-action-close").click()')
+      await wait('!document.querySelector(".media-preview-mask")')
+      await evaluate('document.querySelector(".detail-heading button").click()')
+      await wait('!!document.querySelector(".face-link")')
       await evaluate(`${button('离线保存', 'document.querySelector(".album-face-wall")')}.click()`)
       await wait('window.archiveQA.results.length===1')
       assert.equal(await evaluate('window.archiveQA.results[0].feeds[0].archiveSection'), 'faces')
@@ -1014,6 +1037,19 @@ app
       )
       await evaluate('window.archiveQA.privacy.setPrivacyMode(false)')
       await wait('document.querySelector(".group-scroll")?.textContent.includes("明天集合")')
+      assert.equal(
+        await evaluate('document.querySelector(".notice-tag").textContent'),
+        '发给新成员'
+      )
+      assert.match(
+        await evaluate('document.querySelector(".notice-header").textContent'),
+        /2 人已读/
+      )
+      assert.match(
+        await evaluate('document.querySelector(".group-scroll").textContent'),
+        /明天集合\n小组 出发/
+      )
+      assert.equal(await evaluate('!!document.querySelector("#unexpected-notice-image")'), false)
       await evaluate('window.archiveQA.privacy.setPrivacyMode(true)')
       await groupClick('.group-tabs [aria-label="群动态"]')
       await wait('document.querySelector(".post-replies")?.textContent.includes("下次见")')
@@ -1213,6 +1249,7 @@ app
       await wait('!document.querySelector(".group-file-dialog")')
       await groupClick('.group-tabs [aria-label="群成员"]')
       await wait('document.querySelectorAll(".member-row").length>=30')
+      await wait('document.querySelector(".member-dates")?.textContent.includes("Q 龄 10 年")')
       await evaluate(
         '{const el=document.querySelector(".group-scroll");el.scrollTop=el.scrollHeight}'
       )

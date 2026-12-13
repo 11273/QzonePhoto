@@ -16,25 +16,27 @@
           :aria-label="`查看 ${segment.nick} 的空间`"
           @click="handleMentionClick(segment)"
         >
-          @{{ segment.nick }}
+          @<QzoneDisplayName :name="segment.nick" />
         </button>
       </el-tooltip>
 
       <!-- 表情 -->
       <img
-        v-else-if="segment.type === 'emoji'"
+        v-else-if="segment.type === 'emoji' && !failed.has(segment.code)"
         :src="segment.url"
-        :alt="segment.code"
+        alt="[表情]"
         :title="segment.code"
         class="emoji-segment"
-        @error="handleEmojiError"
+        @error="failed.add(segment.code)"
       />
+      <span v-else>[表情]</span>
     </template>
   </span>
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import QzoneDisplayName from '@renderer/components/QzoneDisplayName/index.vue'
+import { computed, ref } from 'vue'
 import { parseRichText } from '@renderer/utils/formatters'
 
 const props = defineProps({
@@ -56,18 +58,7 @@ const handleMentionClick = (mention) => {
   emit('mention-click', mention)
 }
 
-// 处理表情加载失败
-const handleEmojiError = (event) => {
-  // 如果图片加载失败,显示表情代码
-  const img = event.target
-  const code = img.alt
-  // 创建一个span替换img
-  const span = document.createElement('span')
-  span.className = 'emoji-fallback'
-  span.textContent = `[${code}]`
-  span.title = code
-  img.parentNode.replaceChild(span, img)
-}
+const failed = ref(new Set())
 </script>
 
 <style scoped>

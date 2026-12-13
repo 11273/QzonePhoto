@@ -9,7 +9,7 @@
     @closed="emit('close')"
   >
     <div class="file-body">
-      <h3>{{ file.name }}</h3>
+      <h3><QzoneDisplayName :name="file.name" /></h3>
       <p class="location">{{ path }}</p>
       <dl class="file-facts">
         <dt>上传人</dt>
@@ -19,7 +19,7 @@
             :uin="file.ownerUin"
             :name="file.owner"
             @enter="enterOwner"
-          /><template v-else>{{ file.owner || '未知' }}</template>
+          /><template v-else><QzoneDisplayName :name="file.owner || '未知'" /></template>
         </dd>
         <dt>文件大小</dt>
         <dd>{{ formatBytes(file.size) }}</dd>
@@ -44,6 +44,7 @@
 </template>
 
 <script setup>
+import QzoneDisplayName from '@renderer/components/QzoneDisplayName/index.vue'
 import { ref } from 'vue'
 import { Copy } from '@lucide/vue'
 import GroupIdentity from './group-identity.vue'

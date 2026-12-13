@@ -54,7 +54,7 @@
                 :aria-label="`查看 ${comment.author} 的空间`"
                 @click="emit('author-click', comment)"
               >
-                {{ comment.author }}
+                <QzoneDisplayName :name="comment.author" />
               </button>
             </el-tooltip>
             <span v-if="comment.time" class="comment-time">{{ comment.time }}</span>
@@ -87,7 +87,7 @@
                       :aria-label="`查看 ${reply.author} 的空间`"
                       @click="emit('author-click', reply)"
                     >
-                      {{ reply.author }}
+                      <QzoneDisplayName :name="reply.author" />
                     </button>
                   </el-tooltip>
                   <span v-if="reply.targetNick || reply.targetUin" class="response-target">
@@ -103,7 +103,9 @@
                     >
                       {{ reply.targetNick ? `@${reply.targetNick}` : `QQ：${reply.targetUin}` }}
                     </button>
-                    <span v-else class="target-name">@{{ reply.targetNick }}</span>
+                    <span v-else class="target-name"
+                      >@<QzoneDisplayName :name="reply.targetNick"
+                    /></span>
                   </span>
                   <span v-if="reply.time" class="response-time">{{ reply.time }}</span>
                 </div>
@@ -122,6 +124,7 @@
 </template>
 
 <script setup>
+import QzoneDisplayName from '@renderer/components/QzoneDisplayName/index.vue'
 import { computed } from 'vue'
 import RichText from '@renderer/components/RichText/index.vue'
 import { getQQAvatarUrl } from '@renderer/utils/formatters'

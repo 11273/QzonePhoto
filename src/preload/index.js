@@ -124,8 +124,8 @@ try {
     getQQFriends: (data, meta) => callReadable(IPC_FRIEND.GET_QQ_FRIENDS, data, meta),
     // 获取当前账号可见的 QQ 群
     getQQGroups: (data, meta) => callReadable(IPC_FRIEND.GET_QQ_GROUPS, data, meta),
-    verifyGroupLogin: () =>
-      callReadable(IPC_FRIEND.GROUP_LOGIN, {}, { skipAuthCheck: true, background: true }),
+    verifyGroupLogin: (purpose = 'notices') =>
+      callReadable(IPC_FRIEND.GROUP_LOGIN, { purpose }, { skipAuthCheck: true, background: true }),
     getGroupPage: (data, { background = false } = {}) =>
       callReadable(IPC_FRIEND.GET_GROUP_PAGE, data, { skipAuthCheck: true, background }),
     getQQGroupMembers: (data, meta) => callReadable(IPC_FRIEND.GET_QQ_GROUP_MEMBERS, data, meta),

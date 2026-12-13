@@ -2,7 +2,7 @@
   <header class="content-module-header">
     <slot name="leading"></slot>
     <div class="content-module-heading">
-      <h2 class="content-module-title">{{ title }}</h2>
+      <h2 class="content-module-title"><QzoneDisplayName :name="title" /></h2>
       <span v-if="subtitle" class="content-module-subtitle">{{ subtitle }}</span>
       <slot name="meta"></slot>
     </div>
@@ -13,6 +13,7 @@
 </template>
 
 <script setup>
+import QzoneDisplayName from '@renderer/components/QzoneDisplayName/index.vue'
 defineProps({
   title: {
     type: String,

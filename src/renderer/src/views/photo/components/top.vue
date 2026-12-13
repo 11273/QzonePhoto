@@ -16,7 +16,9 @@
       <div class="album-info">
         <div class="title-section">
           <div class="album-title-row">
-            <h2 class="album-title" :title="currentAlbum.name">{{ currentAlbum.name }}</h2>
+            <h2 class="album-title" :title="qzoneLabel(currentAlbum.name)">
+              <QzoneDisplayName :name="currentAlbum.name" />
+            </h2>
 
             <!-- 相册刷新按钮 -->
             <div v-if="!props.dialogMode" class="title-right">
@@ -267,7 +269,7 @@
                           {{ v.name?.[0] || '?' }}
                         </el-avatar>
                         <div class="visitor-meta">
-                          <div class="visitor-name">{{ v.name }}</div>
+                          <div class="visitor-name"><QzoneDisplayName :name="v.name" /></div>
                           <div class="visitor-time">{{ formatVisitorTime(v.time) }}</div>
                         </div>
                       </div>
@@ -417,6 +419,8 @@
 </template>
 
 <script setup>
+import { qzoneLabel } from '@shared/qzone-text.mjs'
+import QzoneDisplayName from '@renderer/components/QzoneDisplayName/index.vue'
 import GroupIdentity from './group-identity.vue'
 import { computed, ref, inject, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import {

@@ -114,7 +114,9 @@
             </el-avatar>
             <div class="hero-info">
               <div class="hero-nickname">
-                <span class="nick-text">{{ cardInfo.nickname || 'QQ 用户' }}</span>
+                <span class="nick-text"
+                  ><QzoneDisplayName :name="cardInfo.nickname || 'QQ 用户'"
+                /></span>
                 <span v-if="cardInfo.gender === 1" class="badge gender-male">
                   <Mars :size="11" />
                   男
@@ -247,6 +249,7 @@
 </template>
 
 <script setup>
+import QzoneDisplayName from '@renderer/components/QzoneDisplayName/index.vue'
 import { ref, computed, nextTick, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import {

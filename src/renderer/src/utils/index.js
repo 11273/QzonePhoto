@@ -1,3 +1,4 @@
+import { inertFragment } from './inertFragment.js'
 /**
  * Created by PanJiaChen on 16/11/18.
  */
@@ -204,9 +205,7 @@ export function param2Obj(url) {
  * @returns {string}
  */
 export function html2Text(val) {
-  const div = document.createElement('div')
-  div.innerHTML = val
-  return div.textContent || div.innerText
+  return inertFragment(val).textContent || ''
 }
 
 /**

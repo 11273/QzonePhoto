@@ -25,7 +25,7 @@
           type="button"
           class="group-number"
           :aria-label="'复制群号 ' + group.id"
-          :title="group.name + ' · 点击复制群号'"
+          :title="qzoneLabel(group.name) + ' · 点击复制群号'"
           @click="copyToClipboard(group.id, '群号')"
         >
           群号 {{ group.id }} <Copy :size="12" aria-hidden="true" />
@@ -141,12 +141,14 @@
               type="button"
               @click="changeFolder(null, i)"
             >
-              {{ i === 0 ? '全部文件' : folders[i - 1].name }}
+              <QzoneDisplayName :name="i === 0 ? '全部文件' : folders[i - 1].name" />
             </button>
             <span v-else-if="i === 1">…</span>
             <ChevronRight v-if="i < 2 || i === folders.length - 1" :size="13" aria-hidden="true" />
           </template>
-          <strong aria-current="page">{{ folders.at(-1)?.name || '全部文件' }}</strong>
+          <strong aria-current="page"
+            ><QzoneDisplayName :name="folders.at(-1)?.name || '全部文件'"
+          /></strong>
         </nav>
         <el-select
           v-model="fileType"
@@ -258,23 +260,43 @@
             :title="friends.searchQuery ? '没有匹配的群成员' : emptyTitle"
           />
           <div v-else class="members-grid">
+            <div v-if="profilesUnavailable" class="profile-hint">
+              <span>暂未获取 Q 龄和入群时间</span>
+              <el-button
+                v-if="profilesUnavailable === 'login'"
+                :loading="noticeLogin"
+                size="small"
+                @click="verifyMembers"
+                >验证群登录</el-button
+              >
+              <el-button v-else size="small" @click="profileRetry++">重试</el-button>
+            </div>
             <button
               v-for="member in friends.visibleQQGroupMembers"
               :key="member.uin"
               type="button"
               class="member-row"
-              :title="(member.remark || member.name || member.uin) + ' · 进入空间'"
+              :title="qzoneLabel(member.remark || member.name || member.uin) + ' · 进入空间'"
               @click="enterMember(member)"
               @contextmenu.prevent="copyToClipboard(member.uin, 'QQ 号')"
             >
               <el-avatar :size="36" :src="member.img">{{ (member.name || '?')[0] }}</el-avatar>
               <span class="file-detail">
-                <strong>{{ member.remark || member.name || 'QQ ' + member.uin }}</strong>
-                <small>{{
-                  member.remark && member.name && member.remark !== member.name
-                    ? member.name
-                    : member.uin
-                }}</small>
+                <strong
+                  ><QzoneDisplayName :name="member.remark || member.name || 'QQ ' + member.uin"
+                /></strong>
+                <small
+                  ><QzoneDisplayName
+                    :name="
+                      member.remark && member.name && member.remark !== member.name
+                        ? member.name
+                        : member.uin
+                    "
+                /></small>
+                <small v-if="member.qqAge != null || member.joined" class="member-dates">
+                  <span v-if="member.qqAge != null">Q 龄 {{ member.qqAge }} 年</span>
+                  <span v-if="member.joined">{{ joinDate.format(member.joined * 1000) }} 入群</span>
+                </small>
               </span>
               <ChevronRight :size="14" aria-hidden="true" />
             </button>
@@ -290,7 +312,8 @@
           <li v-for="item in shown" :key="item.id">
             <GroupIdentity :uin="item.uin" :name="item.name" :size="28" @enter="enterMember" />
             <span
-              >删除了{{ item.kind }}<strong v-if="item.title">「{{ item.title }}」</strong></span
+              >删除了{{ item.kind
+              }}<strong v-if="item.title">「<QzoneDisplayName :name="item.title" />」</strong></span
             >
             <small v-if="item.time"
               >{{ formatDateWithYear(item.time) }} {{ formatTime(item.time) }}</small
@@ -304,7 +327,7 @@
               class="album-cover"
               type="button"
               :disabled="!item.url"
-              :title="item.desc || item.name || '预览已删除的影像'"
+              :title="qzoneLabel(item.desc || item.name || '预览已删除的影像')"
               :aria-label="item.name || item.desc || '预览已删除的影像'"
               @click="previewRecycled(item)"
             >
@@ -318,8 +341,8 @@
                 </span>
               </span>
               <span v-if="item.name || item.desc" class="cover-label"
-                ><strong>{{ item.name || item.desc }}</strong></span
-              >
+                ><strong><QzoneDisplayName :name="item.name || item.desc" /></strong
+              ></span>
             </button>
             <div class="album-details recycled-by">
               <GroupIdentity
@@ -343,7 +366,7 @@
               :is="recycling ? 'div' : 'button'"
               class="album-cover"
               :type="recycling ? undefined : 'button'"
-              :title="item.desc || item.name"
+              :title="qzoneLabel(item.desc || item.name)"
               @click="!recycling && openAlbum(item, $event)"
             >
               <span class="cover card-image-wrapper">
@@ -356,7 +379,7 @@
                 /></span>
               </span>
               <span class="cover-label"
-                ><strong>{{ item.name }}</strong
+                ><strong><QzoneDisplayName :name="item.name" /></strong
                 ><small>{{ item.total }} 张</small></span
               >
             </component>
@@ -396,11 +419,11 @@
               :key="item.id"
               class="open-folder"
               type="button"
-              :title="item.name"
+              :title="qzoneLabel(item.name)"
               @click="changeFolder(item)"
             >
               <Folder :size="18" class="folder" aria-hidden="true" />
-              <span>{{ item.name }}</span>
+              <span><QzoneDisplayName :name="item.name" /></span>
               <ChevronRight :size="14" aria-hidden="true" />
             </button>
           </div>
@@ -419,7 +442,7 @@
             <button
               type="button"
               class="open-file"
-              :title="item.name"
+              :title="qzoneLabel(item.name)"
               :aria-label="'查看详情 ' + item.name"
               aria-haspopup="dialog"
               @click="selectedFile = item"
@@ -427,7 +450,7 @@
               <span class="file-name">
                 <component :is="fileIcon(item)" class="file-symbol" :size="18" aria-hidden="true" />
                 <span class="file-detail">
-                  <strong>{{ item.name }}</strong>
+                  <strong><QzoneDisplayName :name="item.name" /></strong>
                   <small v-if="item.path" :title="item.path" class="result-path">{{
                     item.path
                   }}</small>
@@ -446,7 +469,9 @@
                 :name="item.owner"
                 @enter="enterMember"
               />
-              <span v-else :title="item.owner">{{ item.owner || '—' }}</span>
+              <span v-else :title="qzoneLabel(item.owner)"
+                ><QzoneDisplayName :name="item.owner || '—'"
+              /></span>
             </div>
             <span class="file-updated">{{ formatDateWithYear(item.time) || '—' }}</span>
             <small>{{ formatBytes(item.size) }}</small>
@@ -472,8 +497,10 @@
             </div>
             <div v-if="section === 'notices'" class="post-activity notice-header">
               <span v-if="post.pinned" class="notice-pin">置顶</span>
+              <span v-if="post.toNew" class="notice-tag">发给新成员</span>
+              <span v-if="post.confirm" class="notice-tag">需确认</span>
               <strong v-if="privacy.privacyMode">公告内容已隐藏</strong>
-              <strong v-else-if="post.title">{{ post.title }}</strong>
+              <strong v-else-if="post.title"><QzoneDisplayName :name="post.title" /></strong>
               <small v-if="post.readLabel">{{ post.readLabel }}</small>
             </div>
             <div v-else class="post-activity">
@@ -492,9 +519,9 @@
                   openAlbum({ id: post.albumId, name: post.albumName, total: post.total }, $event)
                 "
               >
-                <Images :size="14" aria-hidden="true" /><span>{{
-                  post.albumName || '查看相册'
-                }}</span>
+                <Images :size="14" aria-hidden="true" /><span
+                  ><QzoneDisplayName :name="post.albumName || '查看相册'"
+                /></span>
                 <ChevronRight :size="13" aria-hidden="true" />
               </button>
               <button
@@ -518,7 +545,7 @@
               </button>
             </div>
             <p v-if="post.text && (section !== 'notices' || !privacy.privacyMode)">
-              {{ post.text }}
+              <QzoneDisplayName :name="post.text" />
             </p>
             <small v-if="post.photos.length && post.count > post.photos.length"
               >预览 {{ post.photos.length }} 项，共 {{ post.count }} 项</small
@@ -600,7 +627,7 @@
                       >{{ formatDateWithYear(line.publishedAt) }}
                       {{ formatTime(line.publishedAt) }}</small
                     >
-                    <p>{{ line.text }}</p>
+                    <p><QzoneDisplayName :name="line.text" /></p>
                   </div>
                   <small v-if="comment.expectedReplyCount > comment.responses?.length"
                     >另有
@@ -616,7 +643,7 @@
         </div>
         <EmptyState
           v-if="error"
-          :title="fileLoginRequired ? title + '需要重新登录' : '读取失败'"
+          :title="fileLoginRequired ? title + '需要验证' : '读取失败'"
           :description="error"
           semantic-role="alert"
           size="small"
@@ -665,6 +692,8 @@
 </template>
 
 <script setup>
+import { qzoneLabel } from '@shared/qzone-text.mjs'
+import QzoneDisplayName from '@renderer/components/QzoneDisplayName/index.vue'
 import { walkGroupFiles } from '@shared/group-file.mjs'
 import { uploadBatch, photoDay } from '@shared/album-filters.mjs'
 import { computed, inject, nextTick, onBeforeUnmount, provide, ref, shallowRef, watch } from 'vue'
@@ -804,6 +833,69 @@ const loading = ref(false)
 const error = ref('')
 const verifying = ref(false)
 const noticeLogin = ref(false)
+const profilesUnavailable = ref('')
+const profileRetry = ref(0)
+const joinDate = new Intl.DateTimeFormat('zh-CN')
+async function verifyMembers() {
+  noticeLogin.value = true
+  try {
+    await window.QzoneAPI.verifyGroupLogin()
+    profileRetry.value++
+  } catch {
+    profilesUnavailable.value = 'login'
+  } finally {
+    noticeLogin.value = false
+  }
+}
+watch(
+  [() => members.value && group.value?.id, () => friends.groupMembers, profileRetry],
+  ([id, rows], _, onCleanup) => {
+    profilesUnavailable.value = ''
+    if (!id || !rows?.length) return
+    let active = true
+    const byUin = new Map(rows.map((m) => [m.uin, m]))
+    let start = 0
+    let pending = false
+    let complete = false
+    const update = async () => {
+      if (pending || complete || !active || profilesUnavailable.value) return
+      pending = true
+      try {
+        while (active && start < friends.visibleQQGroupMembers.length) {
+          const response = await window.QzoneAPI.getGroupPage(
+            { section: 'memberProfiles', groupId: id, start },
+            { background: true }
+          )
+          if (!active) return
+          const data = response?.data
+          if (response.code !== 0 || !Array.isArray(data?.items)) throw response
+          for (const profile of data.items) {
+            const m = byUin.get(profile.uin)
+            if (m) Object.assign(m, profile)
+          }
+          if (!data.hasMore || !(data.next > start)) {
+            complete = true
+            break
+          }
+          start = data.next
+        }
+      } catch (e) {
+        if (active)
+          profilesUnavailable.value =
+            Number(e?.code) === groupFileLoginRequired.code ? 'login' : 'error'
+      } finally {
+        pending = false
+      }
+    }
+    const stop = watch(() => friends.visibleQQGroupMembers.length, update, { immediate: true })
+    onCleanup(() => {
+      active = false
+      stop()
+    })
+  },
+  { immediate: true }
+)
+
 async function verifyNotices() {
   if (noticeLogin.value) return
   noticeLogin.value = true
@@ -1425,6 +1517,24 @@ button svg {
   font-size: 15px;
   overflow-wrap: anywhere;
 }
+.notice-header small {
+  margin-inline-start: auto;
+}
+.profile-hint {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--theme-text-muted);
+}
+.notice-tag {
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--theme-border);
+  color: var(--theme-text-secondary);
+  font-size: 12px;
+}
 .notice-pin {
   border-radius: 5px;
   background: color-mix(in srgb, var(--theme-brand-accent) 12%, transparent);
@@ -1684,6 +1794,14 @@ footer {
   min-height: 57px;
   border-radius: var(--theme-radius-md);
   outline-offset: -2px;
+}
+.file-detail > .member-dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  font-size: 11px;
+  color: var(--theme-text-muted);
+  font-variant-numeric: tabular-nums;
 }
 .member-row:hover,
 .file-row:hover,

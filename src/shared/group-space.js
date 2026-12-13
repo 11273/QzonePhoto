@@ -1,3 +1,4 @@
+import { qzoneText } from './qzone-text.mjs'
 import { groupFileLoginRequired } from './group-file.mjs'
 import { readQzoneResponseCode, readQzoneResponseMessage } from './qzone-read-response.js'
 
@@ -30,31 +31,62 @@ const qqId = (value) => {
 export const isGroupAlbumId = (value) =>
   typeof value === 'string' && /^[\w.*!-]{1,128}$/.test(value)
 
-const noticeText = (value) =>
-  label(value).replace(
-    /&(?:lt|gt|quot|amp|apos|nbsp|#39);/g,
-    (entity) =>
-      ({
-        '&lt;': '<',
-        '&gt;': '>',
-        '&amp;': '&',
-        '&quot;': '"',
-        '&apos;': "'",
-        '&#39;': "'",
-        '&nbsp;': ' '
-      })[entity]
-  )
-export function normalizeNotices(body, start = 0) {
+export function normalizeMemberProfiles(body, start = 0) {
+  if ([1, 2].includes(Number(body?.ec))) return { ...groupFileLoginRequired }
+  if (body?.ec == null || Number(body.ec) !== 0 || !Array.isArray(body.mems))
+    return { code: -1, message: '暂无可用的群成员资料' }
+  const items = body.mems.flatMap((m) => {
+    const uin = qqId(m?.uin)
+    if (!uin) return []
+    const years = Number(m.qage)
+    const joined = Number(m.join_time)
+    return [
+      {
+        uin,
+        ...(m.qage != null &&
+          m.qage !== '' &&
+          Number.isInteger(years) &&
+          years >= 0 &&
+          years < 100 && { qqAge: years }),
+        ...(Number.isSafeInteger(joined) &&
+          joined > 946684800 &&
+          joined <= Date.now() / 1000 && { joined })
+      }
+    ]
+  })
+  const next = start + body.mems.length
+  return {
+    code: 0,
+    data: {
+      items,
+      next,
+      hasMore: body.mems.length > 0 && next < Number(body.search_count || body.count)
+    }
+  }
+}
+
+const noticeText = (value) => qzoneText(label(value)).trim()
+export function normalizeNotices(body, start = 0, self = '') {
   if ([1, 2].includes(Number(body?.ec)))
     return { ...groupFileLoginRequired, message: '群公告验证已过期，请重新验证。' }
   if (Number(body?.ec) === 13) return { code: 13, message: '当前账号没有查看此群公告的权限' }
-  if (body?.ec == null || Number(body.ec) !== 0 || ![body.feeds, body.inst].some(Array.isArray)) {
+  if (
+    body?.ec == null ||
+    Number(body.ec) !== 0 ||
+    [body.feeds, body.inst].some((x) => x != null && !Array.isArray(x)) ||
+    (![body.feeds, body.inst].some(Array.isArray) &&
+      !(
+        Number(body.sta) === 1 ||
+        (body.total != null && Number(body.total) === 0) ||
+        body.feeds === null
+      ))
+  ) {
     return { code: -1, message: '暂时无法读取群公告，请稍后重试' }
   }
   const feeds = Array.isArray(body.feeds) ? body.feeds : []
-  const pinned = !start && Array.isArray(body.inst) ? body.inst : []
+  const extras = !start && Array.isArray(body.inst) ? body.inst : []
   const notices = new Map()
-  for (const row of [...pinned, ...feeds]) {
+  for (const row of [...extras, ...feeds]) {
     const id = label(row?.fid)
     if (!id || notices.has(id)) continue
     const uin = qqId(row.u)
@@ -66,8 +98,17 @@ export function normalizeNotices(body, start = 0) {
       return [{ id: key, url, pre: url, uploadtime: number(row.pubt) }]
     })
     const title = noticeText(msg.title)
-    const text = noticeText(msg.text)
+    const text = noticeText(msg.text || msg.text_face)
     if (!title && !text && !photos.length) continue
+    const confirm = Number(row.settings?.confirm_required) > 0
+    const admin = Number(body.role) > 1
+    const readCount =
+      row.read_num != null &&
+      row.read_num !== '' &&
+      Number.isSafeInteger(Number(row.read_num)) &&
+      Number(row.read_num) >= 0
+        ? Number(row.read_num)
+        : null
     notices.set(id, {
       id,
       uin,
@@ -76,23 +117,37 @@ export function normalizeNotices(body, start = 0) {
       title,
       text: text === title ? '' : text,
       photos,
-      pinned: !!Number(row.pinned),
-      readLabel:
-        Number(body.role) > 1 &&
-        row.read_num != null &&
-        Number.isSafeInteger(Number(row.read_num)) &&
-        Number(row.read_num) >= 0
-          ? row.read_num + (Number(row.settings?.confirm_required) ? ' 人确认' : ' 人已读')
-          : ''
+      pinned: Number(row.pinned) === 1,
+      toNew: Number(row.type) === 20 || Number(row.tonew) === 1,
+      confirm,
+      readLabel: admin
+        ? confirm && Number(row.is_all_confirm) > 0
+          ? '全部已确认'
+          : readCount == null
+            ? ''
+            : readCount + (confirm ? ' 人已确认' : ' 人已读')
+        : confirm && (row.is_read != null || (uin && uin === self))
+          ? Number(row.is_read) > 0 || (uin && uin === self)
+            ? '已确认'
+            : '待确认'
+          : row.is_read != null
+            ? Number(row.is_read) > 0
+              ? '已读'
+              : '未读'
+            : ''
     })
   }
+  if (!notices.size && (extras.length || feeds.length))
+    return { code: -1, message: '暂未识别公告内容，请稍后重试' }
   const next = start + feeds.length
   const cursor = Number(body.next_index)
   const hasMore = feeds.length > 0 && !(Number(body.sta) && cursor >= 0)
   return {
     code: 0,
     data: {
-      items: [...notices.values()],
+      items: [...notices.values()].sort(
+        (a, b) => Number(b.pinned) - Number(a.pinned) || b.time - a.time
+      ),
       next,
       hasMore,
       cursor: Number.isSafeInteger(cursor) && cursor ? String(cursor) : ''

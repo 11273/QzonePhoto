@@ -43,7 +43,7 @@ async function collect(options, response) {
       result.empty = true
     }
   }
-  const request = (page, meta) => {
+  const request = async (page, meta) => {
     result.calls.push({ ...page, background: meta?.background })
     return response(page, result)
   }
@@ -65,6 +65,8 @@ test('群相册归档固定群和分页，保留照片说明、预览图、视�
     ({ section, start }, state) => {
       state.group.id = '777777'
       state.group.name = '另一个群'
+      if (section === 'memberProfiles')
+        return pages([{ uin: '20002', qqAge: 12, joined: 1600000000 }])
       if (section === 'albums') return pages([album])
       if (section === 'photos') {
         if (!start)
@@ -93,7 +95,7 @@ test('群相册归档固定群和分页，保留照片说明、预览图、视�
     }
   )
   assert.ok(!result.error)
-  assert.equal(result.calls.length, 4)
+  assert.equal(result.calls.length, 5)
   assert.ok(result.calls.every((call) => call.groupId === groupId && call.background))
   assert.equal(result.calls[2].cursor, 'next')
   assert.equal(result.calls[2].albumId, 'abc')
@@ -113,6 +115,7 @@ test('群相册归档固定群和分页，保留照片说明、预览图、视�
   assert.match(html, /合照 · 雪景 · 群友/)
   assert.match(html, /小明/)
   assert.match(html, /备注 同学/)
+  assert.match(html, /Q 龄 12 年/)
   assert.doesNotMatch(html + json, /private=1|a\.qpic\.cn|a\.qq\.com/)
   assert.match(html, /创建人 小明/)
   assert.match(html, /创建于 2023/)
@@ -293,6 +296,8 @@ test('群公告归档保留置顶、日期、正文和配图，支持仅保存�
     text: '周日集合',
     author: '负责人',
     pinned: true,
+    toNew: true,
+    readLabel: '2 人已读',
     time: 1700000000,
     photos: [photo]
   }
@@ -305,7 +310,16 @@ test('群公告归档保留置顶、日期、正文和配图，支持仅保存�
     snapshot.assets.map((a) => [a.id, { file: 'images/' + a.id + '.jpg' }])
   )
   const { html, json } = buildFeedArchiveFiles(snapshot, saved)
-  for (const word of ['群公告', '置顶', '2023', '活动安排', '周日集合', '负责人'])
+  for (const word of [
+    '群公告',
+    '置顶',
+    '发给新成员',
+    '2 人已读',
+    '2023',
+    '活动安排',
+    '周日集合',
+    '负责人'
+  ])
     assert.ok(html.includes(word), word)
   assert.doesNotMatch(html + json, /private=1/)
   assert.equal(JSON.parse(json).records[0].media.length, 1)

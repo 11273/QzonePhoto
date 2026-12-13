@@ -4,7 +4,7 @@
     class="group-identity"
     :class="{ 'is-group': group }"
     :type="interactive ? 'button' : undefined"
-    :title="interactive ? label + ' · 进入空间' : label"
+    :title="qzoneLabel(label) + (interactive ? ' · 进入空间' : '')"
     :aria-label="interactive ? '查看' + label + '的空间' : undefined"
     :aria-hidden="group || undefined"
     :style="{ '--avatar-size': size + 'px' }"
@@ -23,14 +23,16 @@
       <template v-else>{{ Array.from(label)[0] }}</template>
     </span>
     <span v-if="!group && !compact" class="identity-text">
-      <span class="identity-label">{{ label }}</span>
-      <small v-if="subtitle">{{ subtitle }}</small>
+      <span class="identity-label"><QzoneDisplayName :name="label" /></span>
+      <small v-if="subtitle"><QzoneDisplayName :name="subtitle" /></small>
     </span>
   </component>
 </template>
 
 <script setup>
+import QzoneDisplayName from '@renderer/components/QzoneDisplayName/index.vue'
 import { computed, ref, watch } from 'vue'
+import { qzoneLabel } from '@shared/qzone-text.mjs'
 import { groupAvatarUrl } from '@shared/qq-group'
 import { getQQAvatarUrl } from '@renderer/utils/formatters'
 

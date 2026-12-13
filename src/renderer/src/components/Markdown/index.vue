@@ -105,8 +105,7 @@ const sanitizedHtml = computed(() => {
       'alt', // 图片替代文本
       'title', // 标题
       'width', // 宽度
-      'height', // 高度
-      'style' // 样式（如果需要）
+      'height'
     ]
   })
 })

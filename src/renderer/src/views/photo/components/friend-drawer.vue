@@ -89,9 +89,11 @@
         :aria-label="drawerPanelLabel"
       >
         <div class="contact-panel-heading">
-          <span v-if="!groupSection" class="contact-panel-icon">
-            <Users v-if="friendStore.currentScope === CONTACT_SCOPE.FRIENDS" :size="15" />
-            <UsersRound v-else-if="friendStore.currentScope === CONTACT_SCOPE.GROUPS" :size="15" />
+          <span
+            v-if="!groupSection && friendStore.currentScope !== CONTACT_SCOPE.FRIENDS"
+            class="contact-panel-icon"
+          >
+            <UsersRound v-if="friendStore.currentScope === CONTACT_SCOPE.GROUPS" :size="15" />
             <HeartHandshake v-else :size="15" />
           </span>
           <div class="contact-panel-heading-text">
@@ -114,6 +116,9 @@
           >
             <LocateFixed :size="15" aria-hidden="true" />
           </button>
+          <FriendRecovery
+            v-if="!groupSection && friendStore.currentScope === CONTACT_SCOPE.FRIENDS"
+          />
           <el-dropdown
             class="contact-backup-dropdown"
             placement="bottom-end"
@@ -361,7 +366,7 @@
               :class="{ active: activeFriend?.uin === friend.uin }"
               type="button"
               :aria-current="activeFriend?.uin === friend.uin ? 'true' : undefined"
-              :title="`${friend.name}（${friend.uin}）— 右键复制 QQ 号`"
+              :title="`${qzoneLabel(friend.name)}（${friend.uin}）— 右键复制 QQ 号`"
               @click="handleEnter(friend)"
               @keydown.enter.prevent="handleEnter(friend)"
               @keydown.space.prevent="handleEnter(friend)"
@@ -427,14 +432,14 @@
             class="drawer-friend-item"
             :class="{ active: group.id === friendStore.selectedQQGroup?.id }"
             :aria-pressed="group.id === friendStore.selectedQQGroup?.id"
-            :title="group.name + ' · ' + group.id"
+            :title="qzoneLabel(group.name) + ' · ' + group.id"
             @click="selectGroup(group)"
             @keydown.up.prevent="$event.currentTarget.previousElementSibling?.focus()"
             @keydown.down.prevent="$event.currentTarget.nextElementSibling?.focus()"
           >
             <GroupIdentity group :uin="group.id" :name="group.name" :size="32" />
             <span class="friend-detail">
-              <span class="friend-name">{{ group.name }}</span>
+              <span class="friend-name"><QzoneDisplayName :name="group.name" /></span>
               <span class="friend-sub">{{ group.id }}</span>
             </span>
           </button>
@@ -492,6 +497,8 @@
 </template>
 
 <script setup>
+import { qzoneLabel } from '@shared/qzone-text.mjs'
+import FriendRecovery from './friend-recovery.vue'
 import {
   classifyContentLoadFailure,
   CONTENT_LOAD_STATUS,

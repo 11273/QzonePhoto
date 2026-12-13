@@ -60,8 +60,10 @@ export function normalizeSpaceHistory(kind, body) {
   ) {
     const time = seconds(body.data.addFriendTime)
     const now = seconds(body.data.systemTime)
-    if (!time || !now || now < time) return { code: 0, items: [] }
-    return { code: 0, items: [{ time, days: Math.ceil(now / 86400) - Math.floor(time / 86400) }] }
+    const today = now || Date.now() / 1000
+    if (!time || today < time) return { code: 0, items: [] }
+    const day = (t) => Math.floor((t + 8 * 3600) / 86400)
+    return { code: 0, items: [{ time, days: day(today) - day(time) + 1 }] }
   }
   return { code: -1, message: '空间记录不完整，请稍后重试' }
 }
@@ -73,10 +75,44 @@ export function albumFaceCounts(body, albumId) {
   const items = []
   for (const photo of body.data.photos) {
     if (!photo?.picKey || String(photo.albumId || photo.topicId) !== albumId) continue
-    const count = Array.isArray(photo.faceList)
-      ? photo.faceList.filter((f) => f && typeof f === 'object').length
-      : 0
-    items.push({ key: String(photo.picKey), count })
+    const faces = Array.isArray(photo.faceList)
+      ? photo.faceList.filter((f) => f && typeof f === 'object')
+      : []
+    const boxes = faces.flatMap((f) => {
+      const [x, y, w, h] = [f.x, f.y, f.w, f.h].map(Number)
+      if (
+        ![x, y, w, h].every(Number.isFinite) ||
+        x < 0 ||
+        y < 0 ||
+        w <= 0 ||
+        h <= 0 ||
+        x + w > 10000 ||
+        y + h > 10000
+      )
+        return []
+      return [{ left: x / 100, top: y / 100, width: w / 100, height: h / 100 }]
+    })
+    items.push({ key: String(photo.picKey), count: faces.length, ...(boxes.length && { boxes }) })
+  }
+  return { code: 0, items }
+}
+
+export function recoveryPeriods(data) {
+  const invalid = { code: -1, message: '未能读取好友记录，请稍后重试' }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return invalid
+  const list = data.delFriendList
+  if (list == null && ('isVip' in data || 'isSvip' in data)) return { code: 0, items: [] }
+  if (!list || typeof list !== 'object') return invalid
+  const items = []
+  for (const days of [3, 7, 14, 28, 91, 182, 364]) {
+    if (days === 364 && !Number(data.isSvip)) continue
+    if (days === 182 && !(Number(data.isVip) || Number(data.isSvip))) continue
+    if (!list[days]) continue
+    const rows = list[days].vecUin
+    if (!Array.isArray(rows)) return invalid
+    const uins = [...new Set(rows.map((n) => String(n)).filter((n) => /^[1-9]\d{4,11}$/.test(n)))]
+    if (rows.length && !uins.length) return invalid
+    items.push({ days, uins })
   }
   return { code: 0, items }
 }

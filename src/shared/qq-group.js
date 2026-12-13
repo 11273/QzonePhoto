@@ -1,3 +1,4 @@
+import { qzoneText } from './qzone-text.mjs'
 const GROUP_SCORE_FIELDS = [
   {
     field: 'groupdayscore',
@@ -59,7 +60,10 @@ export const normalizeQQGroups = (response) => {
     const id = normalizedUin(item?.groupid ?? item?.groupId ?? item?.id)
     if (!id || seen.has(id)) continue
     seen.add(id)
-    groups.push({ id, name: String(item?.groupname ?? item?.groupName ?? '').trim() || '未命名群' })
+    groups.push({
+      id,
+      name: qzoneText(item?.groupname ?? item?.groupName ?? '').trim() || '未命名群'
+    })
   }
 
   const defaultGroupId = normalizedUin(
@@ -150,8 +154,8 @@ export const normalizeQQGroupMembers = (response, groupId = '') => {
     return {
       uin,
       groupId: String(groupId || ''),
-      name: String(profile.nickname ?? profile.nick ?? profile.name ?? '').trim(),
-      remark: String(profile.remark ?? '').trim(),
+      name: qzoneText(profile.nickname ?? profile.nick ?? profile.name ?? '').trim(),
+      remark: qzoneText(profile.remark ?? '').trim(),
       img: `https://qlogo4.store.qq.com/qzone/${uin}/${uin}/100`,
       level: Number(profile.scorelevel ?? profile.level ?? score.level) || 0,
       dayScore: score.dayScore || 0,

@@ -1,3 +1,4 @@
+import { qzoneText } from '../../../shared/qzone-text.mjs'
 /**
  * 格式化字节数
  * @param {number} bytes - 字节数
@@ -211,7 +212,7 @@ const cleanupMentionNick = (nick) => {
 }
 
 const normalizeRichTextInput = (value) =>
-  String(value || '')
+  qzoneText(value)
     .replace(/\u00a0/g, ' ')
     .replace(/\r\n/g, '\n')
     .replace(/\r/g, '\n')
@@ -235,7 +236,7 @@ export const parseRichText = (text) => {
   const segments = []
   // 同时匹配 @提及 和 表情
   // 使用联合正则表达式一次性处理所有特殊内容
-  const combinedRegex = /@\{uin:([\w-]+)((?:,[^}]*)?)\}|\[em\](e\d+)\[\/em\]/g
+  const combinedRegex = /@\{uin:([\w-]+)((?:,[^}]*)?)\}|\[em\](e\d{1,8})\[\/em\]/gi
   let lastIndex = 0
   let match
 
@@ -262,7 +263,7 @@ export const parseRichText = (text) => {
       })
     } else if (match[3]) {
       // 表情
-      const emojiCode = match[3]
+      const emojiCode = match[3].toLowerCase()
       const imageUrl = SPECIAL_EMOJI_MAP[emojiCode]
         ? getQQEmojiUrl(SPECIAL_EMOJI_MAP[emojiCode])
         : getQQEmojiUrl(emojiCode)

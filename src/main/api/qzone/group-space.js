@@ -5,6 +5,7 @@ import { getGTK } from '@main/api/utils/helpers'
 import {
   isGroupAlbumId,
   normalizeNotices,
+  normalizeMemberProfiles,
   normalizeGroupPage,
   readGroupFeedPage
 } from '@shared/group-space'
@@ -82,8 +83,39 @@ async function queryGroup(payload, { uin, p_skey, cookies = {} }) {
     attach_info: cursor
   }
   let response
+  if (section === 'memberProfiles') {
+    const auth = await groupCredentials(uin, cookies)
+    if (!auth) return { ...groupFileLoginRequired }
+    const { data } = await request.post(
+      'https://qun.qq.com/cgi-bin/qun_mgr/search_group_members',
+      new URLSearchParams({
+        gc: groupId,
+        st: start,
+        end: start + 20,
+        sort: 0,
+        bkn: getGTK(auth.skey)
+      }),
+      {
+        maxRedirects: 0,
+        telemetry: false,
+        headers: {
+          Cookie: auth.cookie,
+          Referer: 'https://qun.qq.com/member.html',
+          Origin: 'https://qun.qq.com',
+          'Content-Type': 'application/x-www-form-urlencoded'
+        }
+      }
+    )
+    const profiles = normalizeMemberProfiles(data, start)
+    if (!auth.pKey && profiles.code !== 0 && Number(data?.ec) !== 13)
+      return {
+        ...groupFileLoginRequired,
+        message: '请先验证当前账号的群登录，再查看 Q 龄和入群时间。'
+      }
+    return profiles
+  }
   if (section === 'notices') {
-    const auth = await groupCredentials(uin)
+    const auth = await groupCredentials(uin, cookies)
     if (!auth)
       return {
         ...groupFileLoginRequired,
@@ -114,7 +146,13 @@ async function queryGroup(payload, { uin, p_skey, cookies = {} }) {
         }
       }
     )
-    return normalizeNotices(data, start)
+    const result = normalizeNotices(data, start, self)
+    if (result.code === groupFileLoginRequired.code && !auth.pKey)
+      return {
+        ...result,
+        message: '当前空间登录尚未通过群服务验证。验证一次后，有效期内可以直接查看。'
+      }
+    return result
   }
   if (section === 'files' || section === 'fileStats') {
     if (typeof folderId !== 'string' || !/^\/[\w-]{0,128}$/.test(folderId))

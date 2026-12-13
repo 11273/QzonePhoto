@@ -1,4 +1,4 @@
-import { formatDateWithYear } from './formatters.js'
+import { formatDateWithYear, formatTime } from './formatters.js'
 
 export const recordLabels = {
   faces: '面孔墙',
@@ -39,8 +39,13 @@ export function historyEntries(key, items) {
     if (key === 'dress')
       return {
         ...base,
-        name: '空间装扮',
-        contentText: row.count + ' 件装扮' + (row.pictures.length ? '' : ' · 暂无预览图'),
+        name: row.time
+          ? formatDateWithYear(row.time) + ' ' + formatTime(row.time) + ' 保存的装扮'
+          : '空间装扮',
+        contentText:
+          row.count +
+          ' 件装扮' +
+          (row.pictures.length ? ' · ' + row.pictures.length + ' 张预览图' : ' · 暂无预览图'),
         media: row.pictures.map((url) => ({ url }))
       }
     if (key === 'friendship')

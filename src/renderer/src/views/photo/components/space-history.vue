@@ -9,6 +9,7 @@
     width="min(720px,92vw)"
     title="空间记录"
     class="history-dialog"
+    :close-on-press-escape="!preview.visible"
     destroy-on-close
   >
     <nav class="history-tabs" aria-label="空间记录栏目">
@@ -34,12 +35,7 @@
       </button>
     </div>
     <p class="history-hint">{{ hint }}</p>
-    <div
-      :key="active + direction"
-      class="history-body"
-      :aria-busy="loading"
-      @scroll.passive="onScroll"
-    >
+    <div :key="active + direction" class="history-body" :aria-busy="loading">
       <LoadingState
         v-if="loading && !rows.length"
         :text="'正在读取' + recordLabels[active] + '…'"
@@ -53,28 +49,47 @@
         >
           <el-button v-if="failure" @click="retry">重试</el-button>
         </EmptyState>
-        <div v-else-if="active === 'dress'" class="dress-grid">
-          <article v-for="row in rows" :key="row.id" class="dress-card">
-            <div class="dress-heading">
-              <strong>{{ formatDateWithYear(row.time) || '未记录日期' }}</strong>
-              <small>{{ row.count }} 件装扮</small>
+        <div v-else-if="active === 'dress'">
+          <section v-for="day in dressDays" :key="day.label" class="dress-day">
+            <div class="day-heading">
+              <strong>{{ day.label }}</strong
+              ><small>{{ day.rows.length }} 次保存</small>
             </div>
-            <div class="dress-images">
-              <el-image
-                v-for="(url, i) in row.pictures"
-                :key="url"
-                :src="url"
-                fit="contain"
-                :preview-src-list="row.pictures"
-                :initial-index="i"
-                preview-teleported
-                :alt="'装扮素材 ' + (i + 1)"
-              >
-                <template #error><span class="missing">预览暂不可用</span></template>
-              </el-image>
-              <span v-if="!row.pictures.length" class="missing">无可预览的素材</span>
+            <div class="dress-grid">
+              <article v-for="(row, j) in day.rows" :key="row.id" class="dress-card">
+                <div class="dress-heading">
+                  <strong
+                    >{{
+                      row.time
+                        ? new Date(row.time * 1000).toLocaleTimeString('zh-CN', { hour12: false })
+                        : '未记录时间'
+                    }}
+                    保存</strong
+                  >
+                  <small>第 {{ day.rows.length - j }} 次</small>
+                </div>
+                <div class="dress-images">
+                  <button
+                    v-for="(url, i) in row.pictures"
+                    :key="url"
+                    type="button"
+                    :aria-label="'查看装扮素材 ' + (i + 1)"
+                    @click="showDress(row, i)"
+                  >
+                    <el-image :src="url" fit="contain" alt="">
+                      <template #error><span class="missing">预览暂不可用</span></template>
+                    </el-image>
+                  </button>
+                </div>
+                <small
+                  >{{ row.count }} 件装扮 ·
+                  {{
+                    row.pictures.length ? row.pictures.length + ' 张预览图' : '无可用预览图'
+                  }}</small
+                >
+              </article>
             </div>
-          </article>
+          </section>
         </div>
         <ul v-else class="history-list">
           <li v-for="row in rows" :key="row.id || row.key || row.uin">
@@ -86,11 +101,14 @@
               >{{ row.anonymous ? '隐' : '访' }}</el-avatar
             >
             <div>
-              <strong>{{
-                visiting && privacy.privacyMode && !row.anonymous
-                  ? '访客昵称已隐藏'
-                  : row.name || row.uin
-              }}</strong>
+              <strong
+                ><QzoneDisplayName
+                  :name="
+                    visiting && privacy.privacyMode && !row.anonymous
+                      ? '访客昵称已隐藏'
+                      : row.name || row.uin
+                  "
+              /></strong>
               <small v-if="!visiting">{{ appDates(row) }}</small>
               <small v-else>{{
                 row.time
@@ -100,17 +118,26 @@
             </div>
           </li>
         </ul>
-        <div v-if="visiting && rows.length && (hasMore || failure)" class="next-page">
-          <span v-if="failure">{{ failure }}</span>
-          <el-button :loading="loading" @click="loadMore(direction)">{{
-            failure ? '重试' : '查看更多'
-          }}</el-button>
+        <div v-if="visiting && rows.length && failure" class="next-page">
+          <span>{{ failure }}</span
+          ><el-button @click="loadMore(direction)">重试</el-button>
         </div>
+        <div v-else-if="visiting && rows.length && loading" role="status" class="next-page">
+          正在加载…
+        </div>
+        <div
+          v-else-if="visiting && rows.length && hasMore"
+          :key="direction + rows.length"
+          v-scroll-more="() => loadMore(direction)"
+          class="next-page"
+        ></div>
       </template>
     </div>
     <template #footer>
       <div class="history-actions">
-        <span>已加载 {{ rows.length }} 条</span>
+        <span>{{
+          active === 'dress' ? '共 ' + rows.length + ' 次保存' : '已加载 ' + rows.length + ' 条'
+        }}</span>
         <AppActionButton
           ui-size="compact"
           data-holiday-action="archive"
@@ -122,10 +149,19 @@
       </div>
     </template>
   </el-dialog>
+  <MediaPreview
+    :visible="preview.visible"
+    :items="preview.items"
+    :initial-index="preview.index"
+    @update:visible="preview.visible = $event"
+  />
 </template>
 
 <script setup>
+import QzoneDisplayName from '@renderer/components/QzoneDisplayName/index.vue'
 import { computed, ref, shallowRef, watch } from 'vue'
+import MediaPreview from '@renderer/components/MediaPreview/index.vue'
+import { vScrollMore } from '@renderer/utils/scrollMore'
 import { FileDown, Gamepad2, History, Palette, Footprints } from '@lucide/vue'
 import AppActionButton from '@renderer/components/AppActionButton/index.vue'
 import LoadingState from '@renderer/components/LoadingState/index.vue'
@@ -169,7 +205,7 @@ const hint = computed(() => {
   if (active.value === 'apps')
     return '按最近使用或添加时间排列。没有时间的应用仅代表它出现在空间列表中。'
   if (active.value === 'dress')
-    return '按保存日期展示当时的装扮素材。点击图片可放大，当前主题保持不变。'
+    return '每张卡片记录一次保存。同一天可多次更换装扮，部分素材没有预览图。'
   const v = props.visitor
   return [
     v.blockedCount != null && '空间被挡 ' + v.blockedCount + ' 次',
@@ -186,6 +222,7 @@ watch([visible, active, currentAccount, attempt], async ([open, kind, uin], _, o
   })
   error.value = ''
   records.value = []
+  pending.value = false
   if (!open || !uin || kind === 'visitors') return
   pending.value = true
   try {
@@ -199,15 +236,27 @@ watch([visible, active, currentAccount, attempt], async ([open, kind, uin], _, o
     if (current) pending.value = false
   }
 })
-function onScroll({ target }) {
-  if (
-    visiting.value &&
-    hasMore.value &&
-    !loading.value &&
-    !failure.value &&
-    target.scrollHeight - target.scrollTop - target.clientHeight < 70
-  )
-    props.loadMore(direction.value)
+const preview = ref({ visible: false, items: [], index: 0 })
+const dressDays = computed(() => {
+  const days = new Map()
+  for (const row of records.value) {
+    const label = formatDateWithYear(row.time) || '未记录日期'
+    if (!days.has(label)) days.set(label, { label, rows: [] })
+    days.get(label).rows.push(row)
+  }
+  return [...days.values()]
+})
+function showDress(row, index) {
+  preview.value = {
+    visible: true,
+    index,
+    items: row.pictures.map((src, i) => ({
+      type: 'image',
+      src,
+      thumb: src,
+      title: formatDateWithYear(row.time) + ' · 装扮素材 ' + (i + 1)
+    }))
+  }
 }
 function retry() {
   if (visiting.value) props.loadMore(direction.value, { reset: true })
@@ -332,9 +381,23 @@ function save() {
   height: 32px;
   border-radius: 9px;
 }
+.day-heading {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  margin: 4px 0 10px;
+}
+.dress-day + .dress-day {
+  margin-top: 18px;
+}
+.dress-card > small,
+.day-heading small {
+  font-size: 12px;
+  color: var(--theme-text-muted);
+}
 .dress-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(265px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(265px, 100%), 1fr));
   gap: 12px;
   align-items: start;
 }
@@ -346,9 +409,17 @@ function save() {
 }
 .dress-images {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
-  margin-top: 12px;
+  margin: 12px 0 10px;
+}
+.dress-images button {
+  display: block;
+  min-width: 0;
+  background: none;
+  padding: 0;
+  cursor: zoom-in;
+  border: 0;
 }
 .dress-images .el-image {
   display: grid;
@@ -360,7 +431,7 @@ function save() {
   border-radius: 6px;
   background: var(--theme-canvas);
 }
-.dress-images .el-image:first-child,
+.dress-images button:first-child,
 .missing {
   grid-column: 1/-1;
 }

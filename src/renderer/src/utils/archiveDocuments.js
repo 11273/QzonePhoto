@@ -1,3 +1,4 @@
+import { inertFragment } from './inertFragment.js'
 import { normalizeShuoshuoComments } from './feedShuoshuoComments.js'
 
 const escape = (value) =>
@@ -67,9 +68,9 @@ export const messageArchiveMarkup = (value) =>
     )
 
 export function parseArchiveDocument(html, { fragment = false } = {}) {
-  const document = new DOMParser().parseFromString(String(html || ''), 'text/html')
+  const content = inertFragment(html)
   const root = fragment
-    ? document.body
+    ? content
     : [
         '#blogDetailDiv',
         '[id^="blogDetailDiv_"]',
@@ -78,7 +79,7 @@ export function parseArchiveDocument(html, { fragment = false } = {}) {
         '#blogContent',
         '#veryContent'
       ]
-        .map((selector) => document.querySelector(selector))
+        .map((selector) => content.querySelector(selector))
         .find(Boolean)
   if (!root) throw new Error('没有读取到日志正文，已保留可见摘要')
   const media = []
@@ -158,7 +159,7 @@ export function parseArchiveDocument(html, { fragment = false } = {}) {
       }
     ]
   }
-  const blocks = walk(root)
+  const blocks = fragment ? [...root.childNodes].flatMap((node) => walk(node)) : walk(root)
   const textOf = (items) =>
     items
       .map((item) =>

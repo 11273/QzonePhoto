@@ -1,8 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { normalizeNotices } from '../src/shared/group-space.js'
+import { qzoneText, qzoneLabel } from '../src/shared/qzone-text.mjs'
+import { parseRichText } from '../src/renderer/src/utils/formatters.js'
+import { normalizeNotices, normalizeMemberProfiles } from '../src/shared/group-space.js'
 import { collectAlbumFaces } from '../src/renderer/src/utils/albumFaces.js'
-import { albumFaceCounts, normalizeSpaceHistory } from '../src/shared/space-history.mjs'
+import {
+  albumFaceCounts,
+  normalizeSpaceHistory,
+  recoveryPeriods
+} from '../src/shared/space-history.mjs'
 import { visitorMetrics, visitorPage } from '../src/shared/visitor-records.mjs'
 import { normalizeFeedArchive, buildFeedArchiveFiles } from '../src/shared/feed-archive.mjs'
 import { saveHistory } from '../src/renderer/src/utils/historyArchive.js'
@@ -146,7 +152,7 @@ test('公告保留单份置顶与可见图片，区分空列表、权限和登�
   assert.notEqual(normalizeNotices({}).code, 0)
 })
 
-test('面孔墙仅统计本相册已加载的照片，离线页不含人脸数据和远程地址', async () => {
+test('面孔墙仅统计本相册的照片，离线页不含人脸数据和远程地址', async () => {
   const face = { targetnick: '未公开昵称', faceUrl: 'private.jpg', faceid: 'hidden' }
   const response = albumFaceCounts(
     {
@@ -201,4 +207,148 @@ test('面孔墙仅统计本相册已加载的照片，离线页不含人脸数�
   })
   assert.equal(events.length, 1)
   assert.equal(events[0].checked, 0)
+})
+
+test('公告按权限展示置顶、发给新成员、确认进度，异常数据不能冒充空列表', () => {
+  const notice = {
+    fid: 'n',
+    u: 10001,
+    type: 20,
+    pinned: 1,
+    read_num: 0,
+    msg: { text: '第一行&nbsp;&amp;#10;第二行' }
+  }
+  const page = normalizeNotices({
+    ec: 0,
+    role: 2,
+    inst: [notice],
+    ui: { 10001: { n: '小&nbsp;明' } }
+  })
+  assert.equal(page.data.items[0].author, '小 明')
+  assert.equal(page.data.items[0].text, '第一行 \n第二行')
+  assert.equal(page.data.items[0].pinned, true)
+  assert.equal(page.data.items[0].toNew, true)
+  assert.equal(page.data.items[0].readLabel, '0 人已读')
+  const confirmed = { ...notice, settings: { confirm_required: 1 }, is_all_confirm: 1 }
+  assert.equal(
+    normalizeNotices({ ec: 0, role: 2, feeds: [confirmed] }).data.items[0].readLabel,
+    '全部已确认'
+  )
+  assert.equal(
+    normalizeNotices({ ec: 0, role: 1, feeds: [{ ...confirmed, is_read: 0 }] }).data.items[0]
+      .readLabel,
+    '待确认'
+  )
+  for (const invalid of [
+    { ec: 0 },
+    { ec: 0, feeds: 'error' },
+    { ec: 0, feeds: [{}] },
+    { ec: 0, total: null }
+  ])
+    assert.notEqual(normalizeNotices(invalid).code, 0)
+  for (const empty of [
+    { ec: 0, sta: 1 },
+    { ec: 0, total: 0 },
+    { ec: 0, feeds: null }
+  ])
+    assert.deepEqual(normalizeNotices(empty).data.items, [])
+})
+
+test('QQ 文本逐层解码后只显示文字与已知表情，离线网页不执行这些标记', async () => {
+  assert.equal(qzoneText('甲&amp;nbsp;乙&#10;丙&#x1F60A;'), '甲 乙\n丙😊')
+  assert.equal(qzoneText('&#55296;&#99999999;'), '&#55296;&#99999999;')
+  assert.equal(qzoneLabel('甲&#10;乙[em]e257876[/em]'), '甲 乙[表情]')
+  const title = '&amp;lt;img src=x onerror=alert(1)&amp;gt;[EM]E327995[/EM]'
+  const tokens = parseRichText(title)
+  assert.equal(tokens.length, 2)
+  assert.equal(tokens[0].content, '<img src=x onerror=alert(1)>')
+  assert.equal(tokens[1].code, 'e327995')
+  assert.equal(parseRichText('[em]../x[/em]')[0].type, 'text')
+  const { html } = await exportHistory('apps', [{ id: 'app', name: title }])
+  assert.doesNotMatch(html, /<img src=x/i)
+  assert.match(html, /&lt;img src=x/)
+})
+
+test('群资料保留有效 Q 龄、入群时间和翻页位置，缺失值不显示为零', () => {
+  const page = normalizeMemberProfiles({
+    ec: 0,
+    count: 5,
+    mems: [
+      { uin: 10001, qage: 12, join_time: 1600000000 },
+      { uin: 10002, qage: null, join_time: 0 },
+      { uin: 10003, qage: 0 },
+      { uin: 'invalid' }
+    ]
+  })
+  assert.deepEqual(page.data.items, [
+    { uin: '10001', qqAge: 12, joined: 1600000000 },
+    { uin: '10002' },
+    { uin: '10003', qqAge: 0 }
+  ])
+  assert.equal(page.data.next, 4)
+  assert.equal(page.data.hasMore, true)
+  assert.equal(normalizeMemberProfiles({ ec: 2 }).code, -41001)
+  assert.notEqual(normalizeMemberProfiles({ ec: 0 }).code, 0)
+})
+
+test('已删除好友只给出账号可查的时间范围，去重并拒绝无效列表', () => {
+  const data = {
+    delFriendList: {
+      3: { vecUin: [10001, 10001] },
+      182: { vecUin: [10002] },
+      364: { vecUin: [10003] }
+    }
+  }
+  assert.deepEqual(recoveryPeriods(data).items, [{ days: 3, uins: ['10001'] }])
+  assert.equal(recoveryPeriods({ ...data, isVip: 1 }).items.length, 2)
+  assert.equal(recoveryPeriods({ ...data, isSvip: 1 }).items.length, 3)
+  assert.deepEqual(recoveryPeriods({ isVip: 0 }).items, [])
+  assert.notEqual(recoveryPeriods({}).code, 0)
+  assert.notEqual(recoveryPeriods({ delFriendList: { 3: { vecUin: ['invalid'] } } }).code, 0)
+})
+
+test('跨过第 100 张继续读取面孔墙，剔除重复图片，不保留标记者身份', async () => {
+  const photo = (id) => ({ lloc: String(id), url: 'https://a.qpic.cn/' + id + '.jpg' })
+  const photos = Array.from({ length: 100 }, (_, i) => photo(i + 1))
+  const pages = []
+  let state
+  await collectAlbumFaces({
+    albumId: 'a',
+    source: {
+      first: () => ({ photos, hasMore: true, nextPageStart: 100 }),
+      read: async (album, start) => {
+        pages.push([album, start])
+        return { success: true, photos: [photo(100), photo(101)], hasMore: false }
+      }
+    },
+    read: async ({ picKey }) =>
+      albumFaceCounts(
+        {
+          data: {
+            photos: (picKey === '1' ? photos : [photo(101)]).map((p) => ({
+              picKey: p.lloc,
+              albumId: 'a',
+              faceList:
+                p.lloc === '101'
+                  ? [
+                      { x: 100, y: 500, w: 2000, h: 1000, faceid: 'private' },
+                      { x: 9900, y: 0, w: 400, h: 500 }
+                    ]
+                  : []
+            }))
+          }
+        },
+        'a'
+      ),
+    active: () => true,
+    progress: (v) => {
+      state = v
+    }
+  })
+  assert.deepEqual(pages, [['a', 100]])
+  assert.equal(state.checked, 101)
+  assert.equal(state.items.length, 1)
+  assert.equal(state.items[0].count, 2)
+  assert.deepEqual(state.items[0].boxes, [{ left: 1, top: 5, width: 20, height: 10 }])
+  assert.doesNotMatch(JSON.stringify(state), /private|faceid/)
 })

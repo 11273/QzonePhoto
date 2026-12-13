@@ -38,8 +38,8 @@
         <header class="mp-topbar" @click.self="closeOnBackdrop">
           <div class="mp-caption">
             <span class="mp-cap-index">{{ currentIndex + 1 }} / {{ total }}</span>
-            <span v-if="current?.title" class="mp-cap-title" :title="current.title">
-              {{ current.title }}
+            <span v-if="current?.title" class="mp-cap-title" :title="qzoneLabel(current.title)">
+              <QzoneDisplayName :name="current.title" />
             </span>
           </div>
 
@@ -282,7 +282,7 @@
             <dl>
               <template v-for="row in currentDetailRows" :key="row.label">
                 <dt>{{ row.label }}</dt>
-                <dd :title="row.value">{{ row.value }}</dd>
+                <dd :title="qzoneLabel(row.value)"><QzoneDisplayName :name="row.value" /></dd>
               </template>
             </dl>
           </aside>
@@ -389,6 +389,8 @@
 </template>
 
 <script setup>
+import { qzoneLabel } from '@shared/qzone-text.mjs'
+import QzoneDisplayName from '@renderer/components/QzoneDisplayName/index.vue'
 import { ref, computed, watch, nextTick, onUnmounted } from 'vue'
 import { ElFocusTrap } from 'element-plus/es/components/focus-trap/index'
 import { Loading, Picture, VideoPlay, WarningFilled, Hide } from '@element-plus/icons-vue'

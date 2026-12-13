@@ -67,7 +67,7 @@
               >
                 <el-icon class="item-icon"><FolderOpened /></el-icon>
                 <div class="item-info">
-                  <span class="item-name">{{ a.name }}</span>
+                  <span class="item-name"><QzoneDisplayName :name="a.name" /></span>
                   <span class="item-meta">{{ a.total || 0 }}张 · {{ a.className || '其他' }}</span>
                 </div>
                 <el-icon v-if="a.id === effectiveAlbumId" class="item-check">
@@ -624,6 +624,7 @@
 </template>
 
 <script setup>
+import QzoneDisplayName from '@renderer/components/QzoneDisplayName/index.vue'
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getVideoMetadata } from '@renderer/utils/video-helper'
