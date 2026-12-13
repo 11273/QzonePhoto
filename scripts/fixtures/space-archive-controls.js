@@ -59,7 +59,7 @@ const interaction = (uin, id, title = '赞了你的说说') => ({
     cell_comm: { appid: 311, time: 1700000000 },
     cell_id: { cellid: id },
     cell_userinfo: { user: { uin: actor, nickname: '归档测试' } },
-    cell_summary: { summary: '原动态测试正文' }
+    cell_summary: { summary: '原动态测试正文 @{uin:30003,nick:小企鹅} @{uin:40004}' }
   }
 })
 window.archiveQA = { calls, results: [], tasks: {}, events: [], attempts: 0, failBlog: false }
@@ -431,22 +431,32 @@ window.QzoneAPI = {
     ],
     hasMore: false
   }),
-  getMobileInteractions: call('mobileInteractions', ({ cursor, stream }) => ({
-    code: 0,
-    feeds:
-      stream === 2
-        ? []
-        : cursor
-          ? [interaction('40004', 'older-post', '在说说中提到了你')]
-          : [
-              interaction(person, 'shared-post'),
-              ...Array.from({ length: 24 }, (_, i) =>
-                interaction(String(21000 + i), 'other-post-' + i)
-              )
-            ],
-    hasMore: stream === 1 && !cursor,
-    pager: { cursor: stream === 1 && !cursor ? 'older' : '' }
-  })),
+  getMobileInteractions: call('mobileInteractions', ({ cursor, stream }) => {
+    if (
+      stream === 2 &&
+      calls.filter((call) => call.name === 'mobileInteractions' && call.payload.stream === 2)
+        .length === 1
+    )
+      return { code: 503, message: '服务暂时异常' }
+    if (cursor && window.archiveQA.failInteractionPage)
+      return { code: 503, message: '服务暂时异常' }
+    return {
+      code: 0,
+      feeds:
+        stream === 2
+          ? []
+          : cursor
+            ? [interaction('40004', 'older-post', '在说说中提到了你')]
+            : [
+                interaction(person, 'shared-post'),
+                ...Array.from({ length: 24 }, (_, i) =>
+                  interaction(String(21000 + i), 'other-post-' + i)
+                )
+              ],
+      hasMore: stream === 1 && !cursor,
+      pager: { cursor: stream === 1 && !cursor ? 'older' : '' }
+    }
+  }),
   getLastYearFeeds: call('lastYear', { code: 0, feeds: [], hasMore: false }),
   getScheduledShuoshuo: call('scheduled', { code: 0, msglist: [], total: 0, hasMore: false }),
   getShareList: call('shares', ({ page, friends = false }) => ({

@@ -5,20 +5,21 @@
       <span v-if="segment.type === 'text'" class="text-segment">{{ segment.content }}</span>
 
       <!-- @提及 -->
-      <el-tooltip
-        v-else-if="segment.type === 'mention'"
-        :content="`QQ: ${segment.uin}`"
-        placement="top"
-      >
-        <button
-          type="button"
-          class="mention-segment"
-          :aria-label="`查看 ${segment.nick} 的空间`"
-          @click="handleMentionClick(segment)"
-        >
-          @<QzoneDisplayName :name="segment.nick" />
-        </button>
-      </el-tooltip>
+      <template v-else-if="segment.type === 'mention'">
+        <el-tooltip v-if="interactiveMentions" :content="`QQ: ${segment.uin}`" placement="top">
+          <button
+            type="button"
+            class="mention-segment"
+            :aria-label="`查看 ${segment.nick} 的空间`"
+            @click="handleMentionClick(segment)"
+          >
+            @<QzoneDisplayName :name="segment.nick" />
+          </button>
+        </el-tooltip>
+        <span v-else class="mention-preview"
+          >@<QzoneDisplayName :name="segment.nick === segment.uin ? 'QQ 用户' : segment.nick"
+        /></span>
+      </template>
 
       <!-- 表情 -->
       <img
@@ -43,7 +44,8 @@ const props = defineProps({
   text: {
     type: String,
     default: ''
-  }
+  },
+  interactiveMentions: { type: Boolean, default: true }
 })
 
 const emit = defineEmits(['mention-click'])
@@ -73,6 +75,10 @@ const failed = ref(new Set())
   color: inherit;
   display: inline;
   vertical-align: baseline;
+}
+
+.mention-preview {
+  color: var(--theme-info);
 }
 
 .mention-segment {

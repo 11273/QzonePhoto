@@ -5,6 +5,7 @@ import { parseSetCookie } from '@main/utils'
 import { buildPhotoDeleteCodelist, normalizeAlbumPrivacy } from '@shared/photo-delete'
 import { buildQzoneBlogListParams } from '@shared/qzone-blog-query'
 import {
+  isEmptyQzoneMobileInteractionPage,
   isValidQzoneAlbumListResponse,
   normalizeQzoneReadResponse
 } from '@shared/qzone-read-response'
@@ -1194,34 +1195,36 @@ export async function get_mobile_interactions(
     .filter(([, value]) => typeof value === 'string' && /^[^;\s]+$/.test(value))
     .map(([name, value]) => `${name}=${value}`)
     .join('; ')
-  const { data: body } = await request.get('https://mobile.qzone.qq.com/get_feeds', {
-    maxRedirects: 0,
-    maxContentLength: 8 * 1024 * 1024,
-    params: {
-      g_tk: getGTK(p_skey),
-      res_type: stream,
-      refresh_type: cursor ? 2 : 1,
-      ...(cursor ? { res_attach: cursor } : {}),
-      format: 'json'
-    },
-    headers: {
-      Cookie: cookie,
-      Origin: 'https://user.qzone.qq.com',
-      Referer: 'https://user.qzone.qq.com/'
-    }
-  })
+  const { data: body } = await request
+    .get('https://mobile.qzone.qq.com/get_feeds', {
+      maxRedirects: 0,
+      maxContentLength: 8 * 1024 * 1024,
+      params: {
+        g_tk: getGTK(p_skey),
+        res_type: stream,
+        refresh_type: cursor ? 2 : 1,
+        ...(cursor ? { res_attach: cursor } : {}),
+        format: 'json'
+      },
+      headers: {
+        Cookie: cookie,
+        Origin: 'https://user.qzone.qq.com',
+        Referer: 'https://user.qzone.qq.com/'
+      }
+    })
+    .catch((error) => {
+      throw Object.assign(new Error('移动端互动请求失败'), {
+        code: error?.status || error?.code || 500
+      })
+    })
   const code = responseCode(body)
   const data = body?.data
-  if (code !== 0 || !Array.isArray(data?.vFeeds)) {
-    return {
-      ...invalidContentResponse('移动端互动'),
-      code: code || -1,
-      message: '暂时无法读取移动端互动'
-    }
-  }
+  if (code !== 0) return { code, message: '暂时无法读取移动端互动' }
+  if (!Array.isArray(data?.vFeeds) && !isEmptyQzoneMobileInteractionPage(body))
+    return invalidContentResponse('移动端互动')
   return {
     code: 0,
-    feeds: data.vFeeds.filter(isRecord),
+    feeds: cleanArray(data.vFeeds).filter(isRecord),
     hasMore: hasMoreFlag(data.hasmore),
     pager: { cursor: typeof data.attachinfo === 'string' ? data.attachinfo : '' }
   }

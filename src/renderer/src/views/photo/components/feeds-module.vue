@@ -439,9 +439,11 @@
                 >
                   <span class="fc-link-body">
                     <strong>查看原动态</strong>
-                    <span v-if="feed.interaction.original.content">
-                      <QzoneDisplayName :name="feed.interaction.original.content" />
-                    </span>
+                    <RichText
+                      v-if="feed.interaction.original.content"
+                      :text="feed.interaction.original.content"
+                      :interactive-mentions="false"
+                    />
                   </span>
                   <ChevronRight :size="15" aria-hidden="true" />
                 </button>
@@ -806,7 +808,10 @@
           v-if="interactionOriginal.interaction.original.content"
           class="fc-content fc-content-rich"
         >
-          <RichText :text="interactionOriginal.interaction.original.content" />
+          <RichText
+            :text="interactionOriginal.interaction.original.content"
+            :interactive-mentions="false"
+          />
         </div>
         <div v-if="interactionOriginal.media.length" class="interaction-original-media">
           <button
@@ -1136,8 +1141,13 @@ const createSources = ({
       emptyDesc: '这里显示 QQ 空间网页端和移动端当前可读取的记录',
       kind: 'interaction',
       initialPager: initialInteractionPager,
-      load: (p) =>
-        loadInteractionPage(p, { read, normalizeWeb: normalizeWebInteraction, pageSize: PAGE_SIZE })
+      load: (p, isCurrent) =>
+        loadInteractionPage(p, {
+          read,
+          normalizeWeb: normalizeWebInteraction,
+          pageSize: PAGE_SIZE,
+          isCurrent
+        })
     },
     {
       key: 'lastYear',
@@ -4454,7 +4464,7 @@ const loadPage = async ({ reset = false } = {}) => {
   else loadingMore.value = true
 
   try {
-    const res = await source.load(pager.value)
+    const res = await source.load(pager.value, isCurrentLoad)
     if (!isCurrentLoad()) return
     if (source.kind === 'interaction' && res?.pager) {
       pager.value = res.pager
@@ -4465,6 +4475,10 @@ const loadPage = async ({ reset = false } = {}) => {
     }
     const ok = Number(res?.code ?? 0) === 0
     if (!res || !ok) {
+      if (source.kind === 'interaction' && res?.pager && feeds.value.length) {
+        loadFailureState.value = null
+        return false
+      }
       return handleLoadFailure(source, res || { message: 'QQ 空间响应异常' }, pageKey)
     }
     loadFailureState.value = null
@@ -4836,6 +4850,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  requestSeq.value += 1
   sourceResizeObserver?.disconnect()
   sourceResizeObserver = null
 })

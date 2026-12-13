@@ -137,7 +137,7 @@ test('a failed source keeps its cursor and can be retried without reloading an e
     calls.push([method, params])
     if (method === 'getAboutMeFeeds') return { code: 0, hasMore: false, feeds: [{ tid: 'web' }] }
     if (params.stream === 2) return { code: 0, hasMore: false, feeds: [] }
-    if (failMobile) throw new Error('untrusted details')
+    if (failMobile) throw Object.assign(new Error('untrusted details'), { code: 403 })
     return { code: 0, hasMore: true, pager: { cursor: 'next' }, feeds: [item('赞了你的说说')] }
   }
   const helpers = { read, pageSize: 10, normalizeWeb: (record) => record }
@@ -155,6 +155,32 @@ test('a failed source keeps its cursor and can be retried without reloading an e
   const repeated = await loadInteractionPage(second.pager, helpers)
   assert.equal(repeated.hasMore, false)
   assert.match(repeated.warnings[0], /没有返回下一页位置/)
+})
+
+test('automatically retries a mobile page with the same cursor and serializes mobile reads', async () => {
+  const pager = initialInteractionPager()
+  pager.web.done = true
+  pager.mobilePosts.params.cursor = 'older'
+  const attempts = []
+  let active = 0
+  const result = await loadInteractionPage(pager, {
+    pageSize: 10,
+    read: async (_method, { stream, cursor }) => {
+      assert.equal(active++, 0)
+      await Promise.resolve()
+      active--
+      attempts.push([stream, cursor])
+      if (stream === 2 && attempts.length === 2) return { code: 503, message: '服务暂时异常' }
+      return { code: 0, hasMore: false, feeds: [] }
+    }
+  })
+  assert.deepEqual(attempts, [
+    [1, ''],
+    [2, 'older'],
+    [2, 'older']
+  ])
+  assert.equal(result.code, 0)
+  assert.deepEqual(result.warnings, [])
 })
 
 test('history export deduplicates before the count limit and renders a local original and type filter', async () => {

@@ -33,6 +33,17 @@ export const readQzoneResponseCode = (payload) => {
   return successful === undefined ? 0 : Number(successful)
 }
 
+export const isEmptyQzoneMobileInteractionPage = (body) => {
+  const data = body?.data
+  return (
+    [0, '0'].includes(body?.code) &&
+    readQzoneResponseCode(body) === 0 &&
+    isRecord(data) &&
+    [false, 0, '0'].includes(data.hasmore) &&
+    data.vFeeds == null
+  )
+}
+
 export const readQzoneResponseMessage = (...values) =>
   (() => {
     const messages = values

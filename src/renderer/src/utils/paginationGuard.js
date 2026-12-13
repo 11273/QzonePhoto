@@ -58,7 +58,7 @@ export const isNearScrollEnd = (scrollElement, threshold = 100) => {
 
 export const retryPageRequest = async (
   request,
-  { attempts = 3, delayMs = 350, onRetry = null } = {}
+  { attempts = 3, delayMs = 350, onRetry = null, shouldRetry = () => true } = {}
 ) => {
   let lastError
   const maxAttempts = Math.max(1, Number(attempts) || 1)
@@ -68,7 +68,7 @@ export const retryPageRequest = async (
       return await request(attempt)
     } catch (error) {
       lastError = error
-      if (attempt >= maxAttempts) break
+      if (attempt >= maxAttempts || !shouldRetry(error)) break
       onRetry?.(error, attempt)
       if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs * attempt))
     }

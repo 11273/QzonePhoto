@@ -1359,9 +1359,22 @@ app
       )
       await evaluate(`${button('与我相关')}.click()`)
       await wait('document.querySelectorAll(".fc-interaction-original").length === 25')
+      assert.equal(
+        await evaluate(
+          'window.archiveQA.calls.filter(entry=>entry.name==="mobileInteractions" && entry.payload.stream===2).length'
+        ),
+        2
+      )
+      assert.equal(await evaluate('!!document.querySelector(".content-partial-notice")'), false)
+      const mentions = `(el) => [el.textContent.includes('@小企鹅'), el.textContent.includes('@QQ 用户'), /@\\{uin:|30003|40004/.test(el.textContent)]`
+      assert.deepEqual(
+        await evaluate(`(${mentions})(document.querySelector('.fc-interaction-original'))`),
+        [true, true, false]
+      )
       const initialInteractionCalls = await evaluate(
         'window.archiveQA.calls.filter(entry=>entry.name==="mobileInteractions").length'
       )
+      await evaluate('window.archiveQA.failInteractionPage = true')
       await evaluate(`(() => {
         const el=document.querySelector('.fm-scroll .el-scrollbar__wrap');
         el.scrollTop=el.scrollHeight;
@@ -1369,6 +1382,16 @@ app
       })()`)
       await wait(
         `window.archiveQA.calls.filter(entry=>entry.name==="mobileInteractions").length > ${initialInteractionCalls}`
+      )
+      await wait(
+        'document.querySelector(".content-partial-notice")?.textContent.includes("移动端通知")'
+      )
+      assert.equal(
+        await evaluate('document.querySelectorAll(".fc-interaction-original").length'),
+        25
+      )
+      await evaluate(
+        'window.archiveQA.failInteractionPage=false; document.querySelector(".content-partial-notice button").click()'
       )
       await wait('document.querySelectorAll(".fc-interaction-original").length === 26')
       await evaluate(
@@ -1378,6 +1401,10 @@ app
       await evaluate('document.querySelector(".fc-interaction-original").click()')
       await wait(
         'document.querySelector(".interaction-original-body")?.textContent.includes("原动态测试正文")'
+      )
+      assert.deepEqual(
+        await evaluate(`(${mentions})(document.querySelector('.interaction-original-body'))`),
+        [true, true, false]
       )
       await evaluate(
         'document.querySelector(".interaction-original-body").closest(".el-dialog").querySelector(".el-dialog__headerbtn").click()'

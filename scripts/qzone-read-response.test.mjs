@@ -3,10 +3,24 @@ import test from 'node:test'
 
 import {
   getQzoneReadFailure,
+  isEmptyQzoneMobileInteractionPage,
   isValidQzoneAlbumListResponse,
   normalizeQzoneReadResponse,
   readQzoneResponseMessage
 } from '../src/shared/qzone-read-response.js'
+
+test('移动端互动已读完时可以省略列表，读取错误或仍有后页时不能当作读完', () => {
+  const tail = { code: 0, subcode: 0, data: { hasmore: 0, attachinfo: 'end', newcnt: 0 } }
+  assert.equal(isEmptyQzoneMobileInteractionPage(tail), true)
+  assert.equal(isEmptyQzoneMobileInteractionPage({ ...tail, subcode: -3000 }), false)
+  assert.equal(isEmptyQzoneMobileInteractionPage({ ...tail, data: { hasmore: 1 } }), false)
+  assert.equal(isEmptyQzoneMobileInteractionPage({ code: 0, data: {} }), false)
+  assert.equal(isEmptyQzoneMobileInteractionPage({ data: { hasmore: 0 } }), false)
+  assert.equal(
+    isEmptyQzoneMobileInteractionPage({ code: 0, data: { hasmore: 0, vFeeds: {} } }),
+    false
+  )
+})
 
 test('读取接口保留官方业务错误和嵌套原因', () => {
   const response = normalizeQzoneReadResponse(
