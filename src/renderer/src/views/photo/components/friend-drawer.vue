@@ -322,24 +322,6 @@
           </button>
         </div>
 
-        <div
-          v-if="friendStore.currentScope === CONTACT_SCOPE.FRIENDS && upcoming.length"
-          class="birthday-list"
-        >
-          <div v-for="entry in upcoming" :key="entry.uin">
-            <button type="button" @click="handleEnter(entry)">
-              {{ entry.name }} · {{ entry.label }}
-            </button>
-            <button
-              type="button"
-              title="取消生日提醒"
-              aria-label="取消生日提醒"
-              @click="changeBirthday(entry.uin, null)"
-            >
-              ×
-            </button>
-          </div>
-        </div>
         <!-- 好友列表 -->
         <div
           v-if="friendStore.currentScope !== CONTACT_SCOPE.GROUPS"
@@ -505,11 +487,7 @@
       >
     </el-dialog>
     <!-- 输入 QQ 号进入空间 -->
-    <EnterByUinDialog
-      v-model:visible="enterByUinVisible"
-      @enter-friend="handleEnterFromUin"
-      @birthday-change="refreshBirthdays"
-    />
+    <EnterByUinDialog v-model:visible="enterByUinVisible" @enter-friend="handleEnterFromUin" />
   </div>
 </template>
 
@@ -519,7 +497,6 @@ import {
   CONTENT_LOAD_STATUS,
   CONTENT_LOAD_REASON
 } from '@shared/content-load-state'
-import { useBirthdays } from '@renderer/utils/birthdayReminders'
 import GroupIdentity from './group-identity.vue'
 import { ref, computed, inject, watch, nextTick, onMounted, onUnmounted, toRaw } from 'vue'
 import { ElMessage } from 'element-plus'
@@ -619,14 +596,6 @@ watch([groupSection, () => friendStore.qqGroups], ([section, groups]) => {
   if (section && groups.length && !friendStore.selectedQQGroup) selectGroup(groups[0])
 })
 const isExpanded = ref(!!groupSection.value)
-const {
-  upcoming,
-  refresh: refreshBirthdays,
-  change: changeBirthday
-} = useBirthdays(() => resolveSelfQzoneUin(userStore))
-watch(isExpanded, (open) => {
-  if (open) refreshBirthdays()
-})
 const enterByUinVisible = ref(false)
 const backupStarting = ref(false)
 const contactListRef = ref(null)
@@ -2353,26 +2322,6 @@ defineExpose({ toggleDrawer, closeDrawer })
   .drawer-friend-item:hover {
     transform: none !important;
   }
-}
-
-.birthday-list {
-  max-height: 94px;
-  overflow: auto;
-  padding: 0 10px;
-}
-.birthday-list div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.birthday-list button {
-  font-size: 12px;
-  padding: 6px;
-  color: var(--ds-text-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
 }
 
 .audit-summary {

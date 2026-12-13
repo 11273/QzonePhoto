@@ -145,8 +145,7 @@ export const useUserStore = defineStore('user', () => {
     }
   }
 
-  const login = async (jumpUrl) => {
-    const { p_skey, uin, cookies } = await window.QzoneAPI.getLoginInfo(jumpUrl)
+  const applyLogin = async ({ p_skey, uin, cookies }) => {
     if (!p_skey || !uin) throw new Error('登录失败')
 
     setLocalUserInfo(p_skey, uin, cookies)
@@ -154,7 +153,23 @@ export const useUserStore = defineStore('user', () => {
     qzUin.value = uin
     qzCookies.value = cookies || {}
     await syncQzoneWindowAuth()
+  }
+
+  const login = async (jumpUrl) => {
+    await applyLogin(await window.QzoneAPI.getLoginInfo(jumpUrl))
     await getUserInfo()
+  }
+
+  const renewGroupLogin = async (jumpUrl, active) => {
+    const account = qzUin.value
+    const session = await window.QzoneAPI.getLoginInfo(jumpUrl)
+    if (!active() || !account || qzUin.value !== account) return 'cancelled'
+    const normalize = (id) => String(id || '').replace(/^o0*/, '')
+    if (normalize(session?.uin) !== normalize(account)) return 'mismatch'
+    if (!session.cookies?.skey) return 'unavailable'
+    await applyLogin(session)
+    await bindCurrentUser(session.uin, session.p_skey)
+    return 'verified'
   }
 
   const logout = async () => {
@@ -193,6 +208,7 @@ export const useUserStore = defineStore('user', () => {
     sessionRestoreError,
     getUserInfo,
     login,
+    renewGroupLogin,
     logout,
     initFromLocal
   }

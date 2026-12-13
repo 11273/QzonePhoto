@@ -42,7 +42,11 @@
           @click="downloadCurrentPageFeeds"
         >
           <LucideDownload :size="14" />
-          <span>{{ downloadingPage ? '加入下载…' : `下载全部 ${downloadableMediaCount}` }}</span>
+          <span>{{
+            downloadingPage
+              ? '加入下载…'
+              : (friendFiltering ? '下载筛选结果 ' : '下载全部 ') + downloadableMediaCount
+          }}</span>
         </AppActionButton>
         <AppRefreshButton :loading="loading" :disabled="loading" @click="handleRefresh" />
       </template>
@@ -146,14 +150,18 @@
               title="仅显示已读取的影像"
               @retry="loadMoreFeeds"
             />
+            <p v-else-if="hasMore && friendFiltering">仅筛选已加载的影像，清除筛选后可继续浏览</p>
             <div v-else-if="hasMore" ref="loadMoreTrigger" class="load-more-trigger"></div>
           </div>
 
           <!-- ========== 好友照片：网格卡片布局 ========== -->
           <div v-else-if="isFriendPhotos" class="friend-photos-grid">
-            <SpringGridSnow v-if="activeThemeId === 'spring-festival-dark'" :count="feeds.length" />
+            <SpringGridSnow
+              v-if="activeThemeId === 'spring-festival-dark'"
+              :count="filteredFeeds.length"
+            />
             <div
-              v-for="feed in feeds"
+              v-for="feed in filteredFeeds"
               :key="feed.id"
               class="friend-photo-card"
               :class="{ 'privacy-mode': privacyStore.privacyMode }"
@@ -221,14 +229,22 @@
                   @click.stop="onCommentAuthorClick(feed.owner)"
                 >
                   <img
+                    v-if="!privacyStore.privacyMode"
                     :src="feed.owner.face || getAvatarUrl(feed.owner.uin)"
+                    alt=""
                     class="card-avatar"
                     @error="handleAvatarError"
                   />
-                  <span class="card-nick">{{ feed.owner?.nick || '未知' }}</span>
+                  <span class="card-nick">{{
+                    privacyStore.privacyMode
+                      ? privateAuthor(feed.owner.uin)
+                      : feed.owner?.nick || '未知'
+                  }}</span>
                 </button>
                 <div class="card-meta">
-                  <span v-if="feed.albumName" class="card-album">{{ feed.albumName }}</span>
+                  <span v-if="feed.albumName && !privacyStore.privacyMode" class="card-album">{{
+                    feed.albumName
+                  }}</span>
                   <span class="card-time">{{ formatFeedTime(feed.time) }}</span>
                 </div>
                 <button
@@ -244,6 +260,13 @@
               </div>
             </div>
 
+            <div
+              v-if="!filteredFeeds.length && !loadingMore"
+              class="no-more grid-no-more"
+              role="status"
+            >
+              已加载的影像中没有匹配项
+            </div>
             <!-- 加载更多 -->
             <div v-if="loadingMore" class="loading-more grid-loading">
               <el-icon class="loading-icon"><Loading /></el-icon>
@@ -255,11 +278,20 @@
               title="好友照片只显示了已经读取的内容"
               @retry="loadMoreFeeds"
             />
-            <div v-else-if="!hasMore && feeds.length > 0" class="no-more grid-no-more">
+            <div
+              v-else-if="!hasMore && filteredFeeds.length > 0 && !friendFiltering"
+              class="no-more grid-no-more"
+            >
               <span>已加载全部好友照片</span>
             </div>
             <div
-              v-if="hasMore && !loading && !loadingMore"
+              v-if="friendFiltering && hasMore && !loadingMore && !loadFailureState"
+              class="no-more grid-no-more"
+            >
+              仅筛选已加载的影像，清除筛选后可继续浏览
+            </div>
+            <div
+              v-if="!friendFiltering && hasMore && !loading && !loadingMore"
               ref="loadMoreTrigger"
               class="load-more-trigger"
             ></div>
@@ -1001,8 +1033,30 @@ const detectFeedMedia = (feed) => {
 const calendar = ref(false)
 const calendarShot = ref(false)
 const calendarMonth = ref('')
+const filters = computed(() =>
+  isFriendPhotos.value ? leftRef?.value?.friendPhotoFilters : leftRef?.value?.photoFilters
+)
+const friendFiltering = computed(
+  () =>
+    isFriendPhotos.value &&
+    filters.value &&
+    (Boolean(filters.value.owner) || filters.value.year !== 'all' || filters.value.media !== 'all')
+)
+const authorNumbers = computed(() => {
+  const positions = new Map()
+  if (isFriendPhotos.value) {
+    for (const feed of feeds.value) {
+      const id = normalizeQzoneUin(feed.owner?.uin)
+      if (id && !positions.has(id)) positions.set(id, positions.size + 1)
+    }
+  }
+  return positions
+})
+const privateAuthor = (uin) => '好友 ' + authorNumbers.value.get(normalizeQzoneUin(uin))
+const ownerMatches = (feed) =>
+  !filters.value?.owner || normalizeQzoneUin(feed.owner?.uin) === filters.value.owner
 const calendarData = computed(() => {
-  const filters = !isFriendPhotos.value && leftRef?.value?.photoFilters
+  const active = filters.value
   const months = new Set()
   const years = new Set()
   const days = new Map()
@@ -1014,11 +1068,12 @@ const calendarData = computed(() => {
       const day = photoDay(photoTimestamp(media, calendarShot.value))
       const year = day ? Number(day.slice(0, 4)) : 0
       if (year) years.add(year)
-      if (filters?.year && filters.year !== 'all' && year !== filters.year) continue
+      if (!ownerMatches(feed)) continue
+      if (active?.year && active.year !== 'all' && year !== active.year) continue
       if (
-        filters?.media &&
-        filters.media !== 'all' &&
-        filters.media !== (isVideoMedia(media) ? 'video' : 'photo')
+        active?.media &&
+        active.media !== 'all' &&
+        active.media !== (isVideoMedia(media) ? 'video' : 'photo')
       )
         continue
       const month = day.slice(0, 7) || 'unknown'
@@ -1042,39 +1097,30 @@ const calendarData = computed(() => {
 const calendarDays = computed(() => calendarData.value.days)
 const calendarMonths = computed(() => calendarData.value.months)
 const calendarCount = computed(() => calendarData.value.count)
-watch([calendar, calendarShot], () => {
-  if (leftRef?.value?.photoFilters) leftRef.value.photoFilters.year = 'all'
+watch([calendar, calendarShot], ([open, shot], [wasOpen, previousShot]) => {
+  if (filters.value && (!isFriendPhotos.value || (open && shot) !== (wasOpen && previousShot)))
+    filters.value.year = 'all'
   calendarMonth.value = ''
   updateLeftPhotoStats()
 })
-watch(
-  [
-    calendar,
-    calendarShot,
-    calendarMonth,
-    () => leftRef?.value?.photoFilters?.year,
-    () => leftRef?.value?.photoFilters?.media
-  ],
-  () => {
-    timelineScrollbarRef.value?.setScrollTop(0)
-  }
-)
-watch([() => leftRef?.value?.photoFilters?.year, () => leftRef?.value?.photoFilters?.media], () => {
+watch([() => filters.value?.year, () => filters.value?.media, () => filters.value?.owner], () => {
   calendarMonth.value = ''
+  timelineScrollbarRef.value?.setScrollTop(0)
 })
-// 应用 sidebar 筛选（仅 my-photos 时生效）
+watch([calendar, calendarShot, calendarMonth], () => timelineScrollbarRef.value?.setScrollTop(0))
+const feedYear = (feed) => {
+  if (!isFriendPhotos.value) return feed.date ? new Date(feed.date).getFullYear() : null
+  const timestamp = photoTimestamp(feed.media[0])
+  return timestamp ? new Date(timestamp).getFullYear() : null
+}
 const filteredFeeds = computed(() => {
-  if (isFriendPhotos.value) return feeds.value
-  const f = leftRef?.value?.photoFilters || {}
-  let list = feeds.value
+  const f = filters.value || {}
+  let list = f.owner ? feeds.value.filter(ownerMatches) : feeds.value
   if (f.media && f.media !== 'all') {
     list = list.filter((feed) => detectFeedMedia(feed) === f.media)
   }
   if (f.year && f.year !== 'all') {
-    list = list.filter((feed) => {
-      const t = feed.date ? new Date(feed.date).getFullYear() : null
-      return t === f.year
-    })
+    list = list.filter((feed) => feedYear(feed) === f.year)
   }
   return list
 })
@@ -1207,25 +1253,59 @@ const setFeedDownloading = (feedId, downloading) => {
 
 // 推送聚合统计到 sidebar
 const updateLeftPhotoStats = () => {
-  if (!leftRef?.value?.updatePhotoStats || isFriendPhotos.value) return
-  const yearsSet = new Set()
+  if (!leftRef?.value?.updatePhotoStats) return
+  const years = new Set()
+  const authors = new Map()
+  let videos = 0
   let commentSum = 0
   let likeSum = 0
-  feeds.value.forEach((feed) => {
-    if (feed.date) yearsSet.add(new Date(feed.date).getFullYear())
-    commentSum += feed.commentCount || 0
-    likeSum += feed.likeCount || 0
-  })
+  for (const feed of feeds.value) {
+    const year = feedYear(feed)
+    if (year) years.add(year)
+    if (isFriendPhotos.value) {
+      if (detectFeedMedia(feed) === 'video') videos++
+      const uin = normalizeQzoneUin(feed.owner?.uin)
+      if (!uin) continue
+      if (!authors.has(uin))
+        authors.set(uin, {
+          uin,
+          name: privacyStore.privacyMode ? privateAuthor(uin) : feed.owner.nick || '未命名好友',
+          avatar: privacyStore.privacyMode ? '' : feed.owner.face || getAvatarUrl(uin),
+          count: 0
+        })
+      authors.get(uin).count++
+    } else {
+      commentSum += feed.commentCount || 0
+      likeSum += feed.likeCount || 0
+    }
+  }
+  const visibleYears = calendar.value ? calendarData.value.years : years
+  if (isFriendPhotos.value && filters.value && feeds.value.length) {
+    if (!authors.has(filters.value.owner)) filters.value.owner = ''
+    if (!visibleYears.has(filters.value.year)) filters.value.year = 'all'
+  }
   leftRef.value.updatePhotoStats({
     feedsCount: feeds.value.length,
     commentSum,
     likeSum,
-    years: [...(calendar.value ? calendarData.value.years : yearsSet)].sort((a, b) => b - a)
+    authors: [...authors.values()].sort((a, b) => b.count - a.count),
+    photos: isFriendPhotos.value ? feeds.value.length - videos : 0,
+    videos,
+    years: [...visibleYears].sort((a, b) => b - a)
   })
 }
 
-watch(() => feeds.value.length, updateLeftPhotoStats)
-watch(() => props.photoType, updateLeftPhotoStats)
+watch(
+  [
+    feeds,
+    () => feeds.value.length,
+    () => props.photoType,
+    () => leftRef?.value,
+    () => privacyStore.privacyMode
+  ],
+  updateLeftPhotoStats,
+  { flush: 'post' }
+)
 
 // 滚动加载相关
 const loadMoreTrigger = ref(null)
@@ -2508,6 +2588,7 @@ const setupIntersectionObserver = () => {
 }
 
 const handleTimelineScroll = ({ scrollTop }) => {
+  if (friendFiltering.value) return
   const wrapElement = timelineScrollbarRef.value?.wrapRef
   if (!wrapElement || !hasMore.value || loading.value || loadingMore.value) return
   if (
@@ -2537,7 +2618,7 @@ const processFriendPhotos = (photos) => {
     .filter((p) => p)
     .map((photo) => {
       const media = []
-      if (photo.is_video === '1' || photo.is_video === 1) {
+      if (isVideoMedia(photo)) {
         media.push({
           type: 'video',
           url: '', // 需要通过 floatview 接口获取
@@ -2572,12 +2653,11 @@ const processFriendPhotos = (photos) => {
         })
       }
 
-      const timestamp = parseInt(photo.uploadtime) || 0
-      const feedDate = new Date(timestamp * 1000)
+      const timestamp = Math.floor(photoTimestamp(photo) / 1000)
 
       return {
         id: photo.lloc || `${photo.owner?.uin}_${timestamp}_${photo.number}`,
-        date: feedDate.toISOString().split('T')[0],
+        date: photoDay(timestamp * 1000),
         time: timestamp.toString(),
         text: photo.desc || '',
         media,
@@ -2614,7 +2694,14 @@ const checkAndLoadMore = async () => {
     await nextTick()
     const scrollbarEl = timelineScrollbarRef.value?.wrapRef
     if (!scrollbarEl || scrollbarEl.scrollHeight > scrollbarEl.clientHeight) return
-    if (!hasMore.value || loading.value || isScrollLoading.value || feeds.value.length === 0) return
+    if (
+      friendFiltering.value ||
+      !hasMore.value ||
+      loading.value ||
+      isScrollLoading.value ||
+      feeds.value.length === 0
+    )
+      return
     const beforeKey = getFeedPageKey()
     await loadMoreFeeds()
     if (getFeedPageKey() === beforeKey) return
@@ -2638,6 +2725,7 @@ const debouncedSetupObserver = () => {
 
 const resetFeedsAndLoad = () => {
   calendarMonth.value = ''
+  calendarShot.value = false
   // 切换照片来源或好友 host 时，旧分页结果必须作废，避免把上一个人的数据拼进来。
   currentLoadId++
   hoverPreviewRequestId += 1

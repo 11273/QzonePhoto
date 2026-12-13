@@ -10,7 +10,9 @@
     <div v-if="currentAlbum && filterOpen" class="album-filters">
       <select v-if="groupAlbum" v-model="uploadOwner" aria-label="按上传人筛选">
         <option value="">全部上传人</option>
-        <option :value="groupAccount">我上传的</option>
+        <option :value="groupAccount">
+          {{ uploadOwner === groupAccount ? '仅我的上传' : '只看我上传的' }}
+        </option>
         <option v-for="[id, name] in uploaders" :key="id" :value="id">{{ name }}</option>
       </select>
       <select
@@ -47,7 +49,13 @@
             : ''
         }}</span
       >
-      <button type="button" @click="resetAlbumFilters">清除</button>
+      <button type="button" @click="resetAlbumFilters">
+        {{
+          groupAlbum && uploadOwner === groupAccount && !albumDate && !uploadBatchId
+            ? '显示全部上传人'
+            : '清除筛选'
+        }}
+      </button>
     </div>
     <!-- 照片网格区域 -->
     <div ref="photoContainerRef" class="photo-container">
@@ -75,13 +83,6 @@
             @click="emit('retry-albums')"
           >
             重新加载
-          </el-button>
-          <el-button
-            v-if="!isFriendContext && !groupAlbum && !props.dialogMode"
-            plain
-            @click="topRef?.openRecycle()"
-          >
-            相册回收站
           </el-button>
         </EmptyState>
       </template>

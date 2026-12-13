@@ -177,13 +177,6 @@
             <span class="detail-key">生日</span>
             <span class="detail-val">
               {{ birthdayText }}
-              <el-button
-                v-if="cardInfo.birthmonth && cardInfo.birthday"
-                text
-                size="small"
-                @click="toggleBirthday"
-                >{{ reminders[inputUin.trim()] ? '取消提醒' : '生日提醒' }}</el-button
-              >
               <span v-if="ageText" class="muted">（{{ ageText }}）</span>
             </span>
           </div>
@@ -236,13 +229,6 @@
           <el-icon><Monitor /></el-icon>
           网页打开
         </el-button>
-        <el-button
-          v-if="cardInfo && inputUin.trim() !== resolveSelfQzoneUin(userStore)"
-          text
-          class="footer-link"
-          @click="memories = true"
-          >共同回忆</el-button
-        >
         <div class="footer-spacer"></div>
         <el-button size="default" @click="handleClose">取消</el-button>
         <el-button
@@ -258,12 +244,9 @@
       </div>
     </template>
   </el-dialog>
-  <MemoryDialog v-if="memories" v-model="memories" :peer="inputUin.trim()" />
 </template>
 
 <script setup>
-import { useBirthdays } from '@renderer/utils/birthdayReminders'
-import MemoryDialog from './memory-dialog.vue'
 import { ref, computed, nextTick, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
@@ -287,23 +270,9 @@ import { ALBUM_LOAD_STATUS, resolveAlbumResponseState } from '@shared/album-load
 const props = defineProps({
   visible: { type: Boolean, default: false }
 })
-const emit = defineEmits(['update:visible', 'enter-friend', 'birthday-change'])
+const emit = defineEmits(['update:visible', 'enter-friend'])
 
 const userStore = useUserStore()
-const memories = ref(false)
-const {
-  reminders,
-  change,
-  refresh: refreshReminders
-} = useBirthdays(() => resolveSelfQzoneUin(userStore))
-const toggleBirthday = () => {
-  const id = inputUin.value.trim()
-  const enabled = !reminders.value[id]
-  if (!change(id, enabled ? cardInfo.value : null)) return ElMessage.error('未能保存提醒设置')
-  emit('birthday-change')
-  ElMessage.success(enabled ? '已开启生日提醒，未来七天内的生日会显示在好友列表' : '已关闭生日提醒')
-}
-
 const inputRef = ref()
 const inputUin = ref('')
 const loading = ref(false)
@@ -415,10 +384,7 @@ const hasDetails = computed(() => {
 watch(
   () => props.visible,
   (v) => {
-    if (v) {
-      refreshReminders()
-      nextTick(() => inputRef.value?.focus?.())
-    } else memories.value = false
+    if (v) nextTick(() => inputRef.value?.focus?.())
   }
 )
 
@@ -606,7 +572,6 @@ const handleVisibleChange = (v) => emit('update:visible', v)
 watch(
   () => resolveSelfQzoneUin(userStore),
   () => {
-    memories.value = false
     reset()
   }
 )

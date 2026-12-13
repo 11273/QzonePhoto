@@ -49,6 +49,13 @@ const home = {
 window.archiveQA = { calls, results: [], tasks: {}, events: [], attempts: 0, failBlog: false }
 window.QzoneAPI = {
   demoMode: true,
+  getAuthQRCode: async () => ({ img: image, qrsig: 'test', pt_login_sig: 'test' }),
+  checkLoginState: async () => ({ code: 0, data: 'fixture' }),
+  getLoginInfo: async () => {
+    const uin = window.archiveQA.verifyAccount
+    if (uin === actor) window.archiveQA.fileLoginNeeded = false
+    return { uin, p_skey: 'fixture', cookies: { skey: 'fixture' } }
+  },
   getQQGroups: async () => ({
     code: 0,
     data: {
@@ -89,6 +96,11 @@ window.QzoneAPI = {
     }
     if (section === 'fileStats') return { code: 0, data: { count: 78, used: 4096, total: 8192 } }
     if (section === 'files' && window.archiveQA.browsing) {
+      if (
+        window.archiveQA.fileLoginNeeded === true ||
+        (window.archiveQA.fileLoginNeeded === 'next-page' && start > 0)
+      )
+        throw Object.assign(new Error('请重新登录'), { code: -41001 })
       const items =
         folderId === '/'
           ? start
@@ -203,6 +215,19 @@ window.QzoneAPI = {
     nickname: payload.targetUin === actor ? '归档测试' : '测试好友',
     signature: '保留每一段回忆[em]e100[/em]'
   })),
+  getFriendPhotos: call('friend-photos', {
+    code: 0,
+    data: {
+      hasmore: false,
+      photos: [person, actor, person].map((uin, index) => ({
+        owner: { uin, nick: '同名', face: image },
+        is_video: index === 1 ? 1 : 0,
+        medium_url: image,
+        lloc: 'sample-' + index,
+        uploadtime: index === 0 ? 1600000000 : 1700000000
+      }))
+    }
+  }),
   getFeeds: call('photo-timeline', {
     code: 0,
     data: {
@@ -414,7 +439,15 @@ window.QzoneAPI = {
 const pinia = createPinia()
 const host = ref(new URLSearchParams(location.search).get('friend') ? person : '')
 const feedsVisible = ref(true)
-const left = ref({ updateFeedsStats() {} })
+const photoType = ref('my-photos')
+const left = ref({
+  updateFeedsStats() {},
+  updatePhotoStats(stats) {
+    window.archiveQA.stats = stats
+  },
+  friendPhotoFilters: { year: 'all', media: 'all', owner: '' }
+})
+window.archiveQA.filters = left.value.friendPhotoFilters
 const calendar = new URLSearchParams(location.search).has('calendar')
 const group = new URLSearchParams(location.search).has('group')
 const groupSection = ref('')
@@ -439,7 +472,12 @@ const app = createApp({
               })
           ])
         : calendar
-          ? h(PhotoModule)
+          ? h(PhotoModule, {
+              photoType: photoType.value,
+              onPhotoTypeChange: (value) => {
+                photoType.value = value
+              }
+            })
           : feedsVisible.value
             ? h(Feeds)
             : h('div', '正在浏览其他内容'),

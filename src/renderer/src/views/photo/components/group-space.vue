@@ -117,7 +117,7 @@
           aria-label="删除日期"
         />
         <button v-if="section === 'feeds'" :aria-pressed="mine" type="button" @click="toggleMine">
-          我上传的
+          {{ mine ? '显示全部动态' : '只看我上传的' }}
         </button>
         <small v-if="collectionQuery || mine || deletionDay || deletionKind"
           >{{ shown.length }} 项匹配</small
@@ -195,7 +195,7 @@
         </button>
         <button
           type="button"
-          :disabled="loading || (scanning && allFiles === null)"
+          :disabled="loading || fileLoginRequired || (scanning && allFiles === null)"
           @click="toggleGlobal"
         >
           {{ allFiles !== null ? '返回目录' : '搜索全群' }}
@@ -204,6 +204,9 @@
       <div v-if="allFiles !== null" class="global-status" role="status">
         {{ globalStatus }} · 已查 {{ allFiles.length }} 个文件
         <button v-if="scanning" type="button" @click="stopSearch">停止</button>
+        <button v-else-if="searchLoginRequired" type="button" @click="verifying = true">
+          扫码验证
+        </button>
       </div>
       <div v-if="members && group" class="album-path">
         <span>点击成员查看空间</span>
@@ -364,7 +367,12 @@
         </div>
         <div v-else-if="section === 'files'" class="files">
           <EmptyState
-            v-if="(items.length || allFiles !== null) && !visibleFiles.length && !error"
+            v-if="
+              (items.length || allFiles !== null) &&
+              !visibleFiles.length &&
+              !error &&
+              !searchLoginRequired
+            "
             size="small"
             :icon="Search"
             :title="
@@ -591,12 +599,15 @@
         </div>
         <EmptyState
           v-if="error"
-          title="读取失败"
+          :title="fileLoginRequired ? '群文件需要重新登录' : '读取失败'"
           :description="error"
           semantic-role="alert"
           size="small"
         >
-          <el-button @click="load">重试</el-button>
+          <el-button v-if="fileLoginRequired" type="primary" @click="verifying = true"
+            >扫码验证</el-button
+          >
+          <el-button @click="retryPage">重试</el-button>
         </EmptyState>
         <div v-if="canContinue" ref="loadTrigger" class="more" role="status">
           {{ loading ? '正在读取…' : '' }}
@@ -611,6 +622,7 @@
         </template>
       </div>
     </div>
+    <GroupLoginDialog v-if="verifying" @close="verifying = false" @verified="onVerified" />
     <GroupFileDialog
       v-if="selectedFile && group"
       :file="selectedFile"
@@ -654,6 +666,7 @@ import {
 } from '@lucide/vue'
 import GroupIdentity from './group-identity.vue'
 import Main from './main.vue'
+import GroupLoginDialog from './group-login-dialog.vue'
 import GroupFileDialog from './group-file-dialog.vue'
 import GroupArchiveAction from './group-archive-action.vue'
 import AppRefreshButton from '@renderer/components/AppRefreshButton/index.vue'
@@ -668,7 +681,7 @@ import { copyToClipboard, generateUniqueAlbumName } from '@renderer/utils'
 import { formatBytes, formatDateWithYear, formatTime } from '@renderer/utils/formatters'
 import { buildMediaDetailRows } from '@renderer/utils/mediaDetails'
 import { resolveSelfQzoneUin } from '@renderer/utils/qzone-identity'
-import { groupFileSorts, groupFileType } from '@shared/group-file.mjs'
+import { groupFileLoginRequired, groupFileSorts, groupFileType } from '@shared/group-file.mjs'
 import { toIpcSafeValue } from '@shared/ipc-payload'
 import { batchTaskIds } from '@renderer/utils/downloadBatch'
 
@@ -741,6 +754,7 @@ const shown = computed(() =>
 )
 const allFiles = shallowRef(null)
 const globalStatus = ref('')
+const searchLoginRequired = ref(false)
 const visibleFiles = computed(() => {
   const files = allFiles.value ?? items.value
   if (!filtering.value) return files
@@ -762,6 +776,8 @@ const album = ref(null)
 const albumView = ref(null)
 const loading = ref(false)
 const error = ref('')
+const verifying = ref(false)
+const fileLoginRequired = ref(false)
 const scroll = ref(null)
 const preview = shallowRef({ visible: false, items: [], index: 0 })
 const hasMore = ref(false)
@@ -791,6 +807,7 @@ const load = async () => {
   const current = generation
   loading.value = true
   error.value = ''
+  fileLoginRequired.value = false
   try {
     const read = () =>
       window.QzoneAPI.getGroupPage(
@@ -827,7 +844,10 @@ const load = async () => {
     start = data.next
     cursor = data.cursor
   } catch (e) {
-    if (current === generation) error.value = e.message || '请检查网络和群访问权限后重试'
+    if (current !== generation) return
+    fileLoginRequired.value =
+      props.section === 'files' && Number(e.code) === groupFileLoginRequired.code
+    error.value = e.message || '请检查网络和群访问权限后重试'
   } finally {
     if (current === generation) loading.value = false
   }
@@ -838,6 +858,7 @@ const stopSearch = () => {
   if (scanning.value && allFiles.value !== null) globalStatus.value = '已停止，仅显示已查文件'
   searchId++
   scanning.value = false
+  searchLoginRequired.value = false
 }
 const toggleGlobal = async () => {
   stopSearch()
@@ -860,7 +881,7 @@ const toggleGlobal = async () => {
           { groupId, section: 'files', folderId, start, sort: sort.value },
           { background: true }
         )
-        if (response.code) throw new Error()
+        if (response.code) throw Object.assign(new Error(response.message), { code: response.code })
         return response.data
       },
       onPage: (files) => {
@@ -868,8 +889,12 @@ const toggleGlobal = async () => {
       }
     })
     if (active()) globalStatus.value = '全群搜索完成'
-  } catch {
-    if (active()) globalStatus.value = '部分目录未读完，请返回目录重试'
+  } catch (err) {
+    if (!active()) return
+    searchLoginRequired.value = Number(err.code) === groupFileLoginRequired.code
+    globalStatus.value = searchLoginRequired.value
+      ? '请验证群文件登录，完成后将重新搜索'
+      : '部分目录未读完，请返回目录重试'
   } finally {
     if (active()) scanning.value = false
   }
@@ -977,6 +1002,20 @@ const fetchFileStats = async () => {
     if (version === statsVersion) statsPending.value = false
   }
 }
+const retryPage = () => {
+  if (props.section === 'files' && !fileStats.value && !statsPending.value) fetchFileStats()
+  load()
+}
+const onVerified = () => {
+  verifying.value = false
+  if (props.section === 'files' && group.value) {
+    fetchFileStats()
+    if (searchLoginRequired.value) {
+      allFiles.value = null
+      toggleGlobal()
+    } else load()
+  }
+}
 const reload = (force = false, preserveQuery = false) => {
   stopSearch()
   allFiles.value = null
@@ -1030,6 +1069,8 @@ const restore = async (page) => {
 watch(
   [() => props.section, () => group.value?.id],
   ([key, id], [previous, oldId]) => {
+    verifying.value = false
+    fileLoginRequired.value = false
     stopSearch()
     allFiles.value = null
     collectionQuery.value = ''
@@ -1056,7 +1097,7 @@ watch(
     folders.value = saved?.folders || []
     if (saved) {
       restore(saved)
-      if (saved.pending && !saved.items.length) load()
+      if (saved.error || (saved.pending && !saved.items.length)) retryPage()
     } else reload()
   },
   { immediate: true }
@@ -1797,6 +1838,15 @@ footer {
   border-radius: 7px;
   padding: 4px 9px;
   font: inherit;
+}
+.collection-filter button[aria-pressed] {
+  padding: 4px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--ds-border-light);
+}
+.collection-filter button[aria-pressed]:hover {
+  background: var(--theme-surface-soft);
+  text-decoration: none;
 }
 .collection-filter button[aria-pressed='true'] {
   color: var(--ds-primary);

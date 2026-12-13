@@ -1,4 +1,4 @@
-import { groupFileSorts } from '@shared/group-file.mjs'
+import { groupFileSorts, groupFileLoginRequired } from '@shared/group-file.mjs'
 import request from '@main/api/utils/request'
 import { getGTK } from '@main/api/utils/helpers'
 import { isGroupAlbumId, normalizeGroupPage, readGroupFeedPage } from '@shared/group-space'
@@ -82,7 +82,7 @@ async function queryGroup(payload, { uin, p_skey, cookies = {} }) {
     const sort = groupFileSorts.find((s) => s.value === (payload.sort ?? 'default'))
     if (!sort) throw new Error('群文件排序方式不正确')
     // 群文件使用 QQ 网页通用会话，不能把 QQ 空间专用凭据发往其他域。
-    if (!cookies.skey) throw new Error('群文件登录状态已失效，请重新登录 QQ 空间')
+    if (!cookies.skey) return { ...groupFileLoginRequired }
     const panHeaders = {
       Cookie: `uin=${uin};skey=${cookies.skey}`,
       Referer: `https://pan.qun.qq.com/clt_filetab/groupShareClientNew.html?gid=${groupId}&type=102&uri=share`

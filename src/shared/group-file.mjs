@@ -1,3 +1,8 @@
+export const groupFileLoginRequired = {
+  code: -41001,
+  message: '请用当前账号扫码验证，完成后将自动重试。'
+}
+
 // 腾讯群文件列表支持按整个目录排序，页码和排序方式共同标识一页。
 export const groupFileSorts = [
   { value: 'default', label: '默认排序', params: { filter_code: 0 } },

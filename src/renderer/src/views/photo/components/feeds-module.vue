@@ -3,13 +3,6 @@
     <ModuleHeader :title="activeSourceTitle" :subtitle="headerCountText">
       <template #actions>
         <AppActionButton
-          v-if="activeKey === 'home'"
-          variant="ghost"
-          ui-size="compact"
-          @click="memoryOpen = true"
-          >{{ isFriendContext ? '共同回忆' : '空间旧貌' }}</AppActionButton
-        >
-        <AppActionButton
           v-if="supportsFeedArchive"
           ui-size="compact"
           :disabled="loading && !archiving"
@@ -100,18 +93,6 @@
         <option value="">全部月份</option>
         <option v-for="month in blogMonths" :key="month" :value="month">{{ month }}</option>
       </select>
-      <template v-if="!isFriendContext">
-        <button
-          v-for="(label, catalog) in journalLinks"
-          :key="catalog"
-          class="fm-fav-filter"
-          type="button"
-          title="在 QQ 空间中打开"
-          @click="openExternalLink('https://rc.qzone.qq.com/blog?catalog=' + catalog)"
-        >
-          {{ label }} ↗
-        </button>
-      </template>
     </nav>
     <nav v-if="activeKey === 'fav'" class="fm-fav-filters" aria-label="收藏分类">
       <button
@@ -731,11 +712,6 @@
       </div>
     </el-scrollbar>
 
-    <MemoryDialog
-      v-if="memoryOpen"
-      v-model="memoryOpen"
-      :peer="isFriendContext ? String(activeHostUin) : ''"
-    />
     <SpaceArchiveDialog
       v-model="archiveOptionsVisible"
       :active-key="activeKey === 'share' ? shareScope : activeKey"
@@ -756,8 +732,6 @@
 </template>
 
 <script setup>
-import MemoryDialog from './memory-dialog.vue'
-const memoryOpen = ref(false)
 import { resolveVideoDownloadSource } from '@shared/video-download-source.mjs'
 import { ref, reactive, computed, inject, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -892,7 +866,6 @@ const shareViews = [
   { key: 'share', label: '我的分享' },
   { key: 'friendShares', label: '好友分享' }
 ]
-const journalLinks = { draft: '草稿箱', recycle: '日志回收站', private: '私密日记' }
 const blogCategory = ref('')
 const blogMonth = ref('')
 const boardIntro = ref('')
@@ -4551,7 +4524,6 @@ const switchFavoriteFilter = async (type) => {
 watch(
   () => activeHostUin.value,
   async () => {
-    memoryOpen.value = false
     activeKey.value = 'home'
     await loadPage({ reset: true })
     await ensureScrollable()

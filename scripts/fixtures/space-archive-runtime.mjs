@@ -218,32 +218,6 @@ app
       assert.equal(payload.feeds.filter((feed) => feed.archiveSection === 'home').length, 2)
       assert.equal(await evaluate('!!window.__archiveAttack'), false)
 
-      await evaluate(`${button('空间旧貌')}.click()`)
-      await wait('!!document.querySelector(".memories input")')
-      await evaluate(`{
-        const input = document.querySelector('.memories input')
-        const files = new DataTransfer()
-        for (const value of ['过去的签名','新的签名']) {
-          const data={owner:{uin:'10001',fields:[{label:'签名',value}]},createdAt:1700000000000+files.files.length,records:[]}
-          files.items.add(new File([JSON.stringify(data)], '动态记录.json',{type:'application/json'}))
-        }
-        input.files=files.files
-        input.dispatchEvent(new Event('change',{bubbles:true}))
-      }`)
-      await wait(
-        'document.querySelectorAll(".memory-timeline article").length===2',
-        '本地对比两次资料'
-      )
-      assert.ok(
-        await evaluate(
-          'document.querySelector(".memory-timeline article").textContent.includes("新的签名")'
-        )
-      )
-      await evaluate(
-        'document.querySelector(".memories").closest(".el-dialog").querySelector(".el-dialog__headerbtn").click()'
-      )
-      await wait('!document.querySelector(".memories")')
-
       await open()
       await evaluate(`document.querySelector('.archive-scope input[value=loaded]').click()`)
       const homeBefore = await evaluate(
@@ -884,6 +858,37 @@ app
       await wait('!document.querySelector(".media-preview-mask")')
       await evaluate(`${button('时间线')}.click()`)
       await wait('!!document.querySelector(".photo-module .feed-card")')
+      await evaluate(`${button('好友照片')}.click()`)
+      await wait(
+        'window.archiveQA.stats?.authors.length === 2 && document.querySelectorAll(".friend-photo-card").length===3',
+        '好友照片统计'
+      )
+      assert.deepEqual(
+        await evaluate(
+          '[window.archiveQA.stats.photos,window.archiveQA.stats.videos,window.archiveQA.stats.authors[0].count]'
+        ),
+        [2, 1, 2]
+      )
+      await evaluate('window.archiveQA.privacy.setPrivacyMode(true)')
+      await wait(
+        'window.archiveQA.stats.authors[0].name === "好友 1" && !document.querySelector(".card-avatar")'
+      )
+      await evaluate('window.archiveQA.privacy.setPrivacyMode(false)')
+      await wait('window.archiveQA.stats.authors[0].name === "同名"')
+      await evaluate('window.archiveQA.privacy.setPrivacyMode(true)')
+      await evaluate("window.archiveQA.filters.owner='20002'")
+      await wait('document.querySelectorAll(".friend-photo-card").length===2', '同名好友按账号区分')
+      await evaluate('window.archiveQA.filters.year=2020')
+      await wait('document.querySelectorAll(".friend-photo-card").length===1')
+      await evaluate(`${button('日历')}.click()`)
+      await wait(
+        'document.querySelectorAll(".calendar-grid button").length===1 && window.archiveQA.filters.year === 2020',
+        '日历保留同一时间依据的年份筛选'
+      )
+      await evaluate("window.archiveQA.filters.media='video'")
+      await wait('document.querySelector(".photo-calendar")?.textContent.includes("没有匹配")')
+      await evaluate("window.archiveQA.filters.owner='';window.archiveQA.filters.year='all'")
+      await wait('document.querySelectorAll(".calendar-grid button").length===1')
 
       await win.loadURL(
         process.env.QZONE_SPACE_URL + '/scripts/fixtures/space-archive-controls.html?friend=1'
@@ -951,6 +956,9 @@ app
         await groupClick(selector)
         await wait('window.archiveQA.visited === ' + JSON.stringify(uin), selector)
       }
+      await evaluate(`${button('只看我上传的')}.click()`)
+      await wait(`!!${button('显示全部动态')}`)
+      await evaluate(`${button('显示全部动态')}.click()`)
       await visit('.post-author img', '20002')
       await visit('.post-likes .identity-label', '30003')
       await visit('.comment-line .identity-label', '30003')
@@ -967,6 +975,10 @@ app
       await evaluate('window.archiveQA.privacy.setPrivacyMode(false)')
       await visit('.photo-uploader .identity-label', '20002')
       await evaluate(`${button('筛选', 'document.querySelector(".group-album")')}.click()`)
+      await changeSelect('按上传人筛选', '10001')
+      await wait(`!!${button('显示全部上传人')}`)
+      await evaluate(`${button('显示全部上传人')}.click()`)
+      await wait('document.querySelectorAll(".group-album .photo-item").length === 2')
       await changeSelect('按上传人筛选', '20002')
       await wait('document.querySelectorAll(".group-album .photo-item").length === 1', '筛选上传人')
       await changeSelect('按上传人筛选', '')
@@ -1040,6 +1052,30 @@ app
         await evaluate('document.querySelector(".group-space").textContent.includes("离线保存")'),
         false
       )
+      await evaluate("window.archiveQA.fileLoginNeeded=true;window.archiveQA.verifyAccount='20002'")
+      await groupClick('.group-tabs [aria-label="群文件"]')
+      await wait(`!!${button('扫码验证')}`)
+      await groupClick('.group-tabs [aria-label="群动态"]')
+      await evaluate('window.archiveQA.fileLoginNeeded=false')
+      await groupClick('.group-tabs [aria-label="群文件"]')
+      await wait('!!document.querySelector(".open-folder")', '切换标签后重试失败的目录')
+      await evaluate('window.archiveQA.fileLoginNeeded=true')
+      await groupClick('.open-folder')
+      await wait(`!!${button('扫码验证')}`)
+      await evaluate(`${button('扫码验证')}.click()`)
+      await wait(
+        'document.querySelector(".group-login-dialog")?.textContent.includes("账号不同")',
+        '拒绝切换为不同账号'
+      )
+      await evaluate("window.archiveQA.verifyAccount='10001'")
+      await evaluate(`${button('重新获取二维码')}.click()`)
+      await wait(
+        '!document.querySelector(".group-login-dialog") && document.querySelector(".open-file")?.title === "计划.txt"',
+        '验证后停留在原文件夹'
+      )
+      await groupClick('.group-tabs [aria-label="群动态"]')
+      await groupClick('.group-directory button:nth-child(2)')
+      await groupClick('.group-directory button:first-child')
       await evaluate("window.archiveQA.hold='files'")
       await groupClick('.group-tabs [aria-label="群文件"]')
       await wait('document.querySelector(".file-stats")?.textContent.includes("78")')
@@ -1113,7 +1149,11 @@ app
         '{const el=document.querySelector(".group-scroll"); el.scrollTop=el.scrollHeight}'
       )
       await wait('document.querySelectorAll(".file-row").length===31', '滚动自动翻页')
+      await evaluate("window.archiveQA.fileLoginNeeded='next-page'")
       await evaluate(`${button('搜索全群')}.click()`)
+      await wait('document.querySelector(".global-status")?.textContent.includes("扫码验证")')
+      assert.equal(await evaluate('document.querySelectorAll(".file-row").length'), 30)
+      await evaluate(`${button('扫码验证')}.click()`)
       await wait(
         'document.querySelector(".global-status")?.textContent.includes("全群搜索完成")',
         '全群搜索'

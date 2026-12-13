@@ -1,3 +1,4 @@
+import { groupFileLoginRequired } from './group-file.mjs'
 import { readQzoneResponseCode, readQzoneResponseMessage } from './qzone-read-response.js'
 
 const number = (value) => Math.max(0, Number(value) || 0)
@@ -125,12 +126,16 @@ export function normalizeGroupPage(body, { section, groupId, albumId, start = 0,
   const files = section === 'files'
   const code = files ? Number(body?.ec ?? -1) : readQzoneResponseCode(body)
   if (!Number.isFinite(code)) return failure('腾讯没有返回有效的群内容，请刷新重试')
+  if (files && code) {
+    const reason = label(body?.em) || readQzoneResponseMessage(body)
+    if (/login|log[ _-]?in|登录|登陆|session.*expired/i.test(reason))
+      return { ...groupFileLoginRequired }
+    if (/权限|无权|非群成员|denied|permission/i.test(reason))
+      return failure('当前账号无权查看这个群的文件', code)
+    return failure('群文件暂时无法读取，请稍后重试', code)
+  }
   if (code)
-    return failure(
-      readQzoneResponseMessage(body, body?.data) ||
-        (files ? '无法读取群文件，请检查登录状态和群权限' : 'QQ 空间暂时无法读取这个群'),
-      code
-    )
+    return failure(readQzoneResponseMessage(body, body?.data) || 'QQ 空间暂时无法读取这个群', code)
   const data = files ? body : body?.data
   let rows, total, transform, albumInfo
   if (files) {

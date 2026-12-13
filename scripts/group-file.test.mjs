@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { groupFileType } from '../src/shared/group-file.mjs'
+import { groupFileLoginRequired, groupFileType } from '../src/shared/group-file.mjs'
 import { normalizeGroupPage } from '../src/shared/group-space.js'
 
 test('群文件只提供列表和详情所需的字段', () => {
@@ -59,4 +59,13 @@ test('文件类型筛选根据完整扩展名区分文件和目录，不把图�
   assert.equal(groupFileType({ name: '视频.mov' }), '影音')
   assert.equal(groupFileType({ name: '照片.tar.gz' }), '压缩包')
   assert.equal(groupFileType({ name: '照片.png.exe' }), '其他')
+})
+
+test('群文件的登录错误、权限限制与空目录分开处理', () => {
+  const read = (body) => normalizeGroupPage(body, { section: 'files' })
+  assert.deepEqual(read({ ec: 1, em: 'not login' }), groupFileLoginRequired)
+  assert.deepEqual(read({ ec: 1, em: '请重新登录' }), groupFileLoginRequired)
+  assert.match(read({ ec: 1, em: 'permission denied' }).message, /无权/)
+  assert.doesNotMatch(read({ ec: 1 }).message, /扫码/)
+  assert.deepEqual(read({ ec: 0, total_cnt: 0 }).data.items, [])
 })

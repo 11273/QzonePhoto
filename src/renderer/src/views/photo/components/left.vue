@@ -805,18 +805,40 @@
 
         <!-- 照片模块：来源在内容区以二级 Tab 切换；侧栏只保留筛选和统计 -->
         <div v-else-if="currentModule === 'photo'" class="photo-side">
+          <div v-if="friendPhotosActive" class="filter-block friend-photo-summary">
+            <div class="filter-title">
+              已加载
+              <button v-if="friendFiltersActive" type="button" @click="clearFriendPhotoFilters">
+                清除筛选
+              </button>
+            </div>
+            <div class="video-stat-row">
+              <div class="video-stat">
+                <div class="num">{{ photoStats.authors.length }}</div>
+                <div class="lab">好友</div>
+              </div>
+              <div class="video-stat">
+                <div class="num">{{ photoStats.photos }}</div>
+                <div class="lab">照片</div>
+              </div>
+              <div class="video-stat">
+                <div class="num">{{ photoStats.videos }}</div>
+                <div class="lab">视频</div>
+              </div>
+            </div>
+          </div>
           <!-- 媒体类型 -->
-          <div v-if="selectedPhotoType === 'my-photos'" class="filter-block">
+          <div class="filter-block">
             <div class="filter-title">媒体</div>
             <div class="chip-row">
               <button
-                v-for="opt in PHOTO_MEDIA_OPTIONS"
+                v-for="opt in photoMediaOptions"
                 :key="opt.key"
                 type="button"
                 class="chip"
-                :class="{ active: photoFilters.media === opt.key }"
-                :aria-pressed="photoFilters.media === opt.key"
-                @click="photoFilters.media = opt.key"
+                :class="{ active: activePhotoFilters.media === opt.key }"
+                :aria-pressed="activePhotoFilters.media === opt.key"
+                @click="activePhotoFilters.media = opt.key"
               >
                 {{ opt.label }}
               </button>
@@ -824,20 +846,15 @@
           </div>
 
           <!-- 年份筛选 -->
-          <div
-            v-if="
-              selectedPhotoType === 'my-photos' && photoStats.years && photoStats.years.length > 0
-            "
-            class="filter-block"
-          >
+          <div v-if="photoStats.years.length > 0" class="filter-block">
             <div class="filter-title">年份</div>
             <div class="chip-row chip-row-wrap">
               <button
                 type="button"
                 class="chip"
-                :class="{ active: photoFilters.year === 'all' }"
-                :aria-pressed="photoFilters.year === 'all'"
-                @click="photoFilters.year = 'all'"
+                :class="{ active: activePhotoFilters.year === 'all' }"
+                :aria-pressed="activePhotoFilters.year === 'all'"
+                @click="activePhotoFilters.year = 'all'"
               >
                 全部
               </button>
@@ -846,11 +863,52 @@
                 :key="y"
                 type="button"
                 class="chip"
-                :class="{ active: photoFilters.year === y }"
-                :aria-pressed="photoFilters.year === y"
-                @click="photoFilters.year = y"
+                :class="{ active: activePhotoFilters.year === y }"
+                :aria-pressed="activePhotoFilters.year === y"
+                @click="activePhotoFilters.year = y"
               >
                 {{ y }}
+              </button>
+            </div>
+          </div>
+
+          <div
+            v-if="friendPhotosActive && photoStats.authors.length"
+            class="filter-block photo-authors"
+          >
+            <div class="filter-title">按好友筛选</div>
+            <div class="fd-people-stack">
+              <button
+                type="button"
+                class="fd-person"
+                :aria-pressed="!friendPhotoFilters.owner"
+                @click="friendPhotoFilters.owner = ''"
+              >
+                <Users :size="16" aria-hidden="true" />
+                <span>全部好友</span>
+                <strong>{{ photoStats.feedsCount }}</strong>
+              </button>
+              <button
+                v-for="person in photoStats.authors"
+                :key="person.uin"
+                type="button"
+                class="fd-person"
+                :aria-pressed="friendPhotoFilters.owner === person.uin"
+                @click="
+                  friendPhotoFilters.owner =
+                    friendPhotoFilters.owner === person.uin ? '' : person.uin
+                "
+              >
+                <img
+                  v-if="person.avatar"
+                  :src="person.avatar"
+                  alt=""
+                  loading="lazy"
+                  referrerpolicy="no-referrer"
+                />
+                <Users v-else :size="16" aria-hidden="true" />
+                <QzoneDisplayName :name="person.name" />
+                <strong>{{ person.count }}</strong>
               </button>
             </div>
           </div>
@@ -1323,7 +1381,7 @@ import {
   QuestionFilled,
   ChatLineRound
 } from '@element-plus/icons-vue'
-import { ClipboardList, MessageCircle, Heart } from '@lucide/vue'
+import { ClipboardList, MessageCircle, Heart, Users } from '@lucide/vue'
 import { ElMessage } from 'element-plus'
 import DownloadManager from '@renderer/components/DownloadManager/index.vue'
 import FriendDrawer from './friend-drawer.vue'
@@ -1690,6 +1748,9 @@ const formatTotalDuration = (seconds) => {
 
 // 照片统计 + 筛选（被 photo-module.vue 通过 leftRef 推送/读取）
 const photoStats = ref({
+  authors: [],
+  photos: 0,
+  videos: 0,
   feedsCount: 0,
   commentSum: 0,
   likeSum: 0,
@@ -1707,6 +1768,25 @@ const PHOTO_MEDIA_OPTIONS = [
   { key: 'video', label: '视频' },
   { key: 'text', label: '文字' }
 ]
+
+const friendPhotosActive = computed(() => selectedPhotoType.value === 'friend-photos')
+const emptyFriendFilters = () => ({ media: 'all', year: 'all', owner: '' })
+const friendPhotoFilters = reactive(emptyFriendFilters())
+const clearFriendPhotoFilters = () => Object.assign(friendPhotoFilters, emptyFriendFilters())
+const friendFiltersActive = computed(
+  () =>
+    Boolean(friendPhotoFilters.owner) ||
+    friendPhotoFilters.media !== 'all' ||
+    friendPhotoFilters.year !== 'all'
+)
+const activePhotoFilters = computed(() =>
+  friendPhotosActive.value ? friendPhotoFilters : photoFilters
+)
+const photoMediaOptions = computed(() =>
+  friendPhotosActive.value
+    ? PHOTO_MEDIA_OPTIONS.filter((opt) => opt.key !== 'text')
+    : PHOTO_MEDIA_OPTIONS
+)
 
 // TAB 配置
 const tabs = [
@@ -3380,6 +3460,7 @@ defineExpose({
   updateFeedsStats, // FeedsModule 调用回填统计
   videoFilters,
   photoFilters,
+  friendPhotoFilters,
   menuList // 暴露分类后的相册列表给 UploadDialog 切换上传目标
 })
 </script>
@@ -6155,6 +6236,44 @@ defineExpose({
   &.chip-row-wrap .chip {
     flex: 0 0 auto;
     min-width: 42px;
+  }
+}
+
+.friend-photo-summary .filter-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 26px;
+  button {
+    border: 0;
+    background: transparent;
+    color: var(--theme-info-text);
+    font: inherit;
+    cursor: pointer;
+    padding: 4px 6px;
+  }
+}
+.photo-authors {
+  .fd-people-stack {
+    gap: 2px;
+  }
+  .fd-person {
+    padding: 6px 8px;
+    border-radius: 8px;
+    svg {
+      justify-self: center;
+      color: var(--theme-text-muted);
+    }
+    &:hover {
+      background: color-mix(in srgb, var(--theme-text-primary) 6%, transparent);
+    }
+    &[aria-pressed='true'] {
+      background: color-mix(in srgb, var(--theme-info) 13%, transparent);
+      span,
+      svg {
+        color: var(--theme-info-text);
+      }
+    }
   }
 }
 
