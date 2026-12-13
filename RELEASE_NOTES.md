@@ -1,8 +1,8 @@
-# 🎉 Release v2.9.0
+# 🎉 Release v2.10.0
 
-[![总下载量](https://img.shields.io/github/downloads/11273/QzonePhoto/total?style=flat-square&logo=github&color=blue)](https://github.com/11273/QzonePhoto/releases/tag/v2.9.0) [![下载统计](https://img.shields.io/github/downloads/11273/QzonePhoto/v2.9.0/total?style=flat-square&logo=github&color=green)](https://github.com/11273/QzonePhoto/releases/tag/v2.9.0) [![访问统计](https://komarev.com/ghpvc/?username=11273-QzonePhoto-v2-9-0&label=Views&color=brightgreen&style=flat-square)](https://github.com/11273/QzonePhoto/releases/tag/v2.9.0)
+[![总下载量](https://img.shields.io/github/downloads/11273/QzonePhoto/total?style=flat-square&logo=github&color=blue)](https://github.com/11273/QzonePhoto/releases/tag/v2.10.0) [![下载统计](https://img.shields.io/github/downloads/11273/QzonePhoto/v2.10.0/total?style=flat-square&logo=github&color=green)](https://github.com/11273/QzonePhoto/releases/tag/v2.10.0) [![访问统计](https://komarev.com/ghpvc/?username=11273-QzonePhoto-v2-10-0&label=Views&color=brightgreen&style=flat-square)](https://github.com/11273/QzonePhoto/releases/tag/v2.10.0)
 
-[![Windows](https://img.shields.io/badge/Windows-0078D6?style=flat-square&logo=windows&logoColor=white)](https://github.com/11273/QzonePhoto/releases/tag/v2.9.0) [![macOS](https://img.shields.io/badge/macOS-000000?style=flat-square&logo=apple&logoColor=white)](https://github.com/11273/QzonePhoto/releases/tag/v2.9.0) [![Linux](https://img.shields.io/badge/Linux-FCC624?style=flat-square&logo=linux&logoColor=black)](https://github.com/11273/QzonePhoto/releases/tag/v2.9.0)
+[![Windows](https://img.shields.io/badge/Windows-0078D6?style=flat-square&logo=windows&logoColor=white)](https://github.com/11273/QzonePhoto/releases/tag/v2.10.0) [![macOS](https://img.shields.io/badge/macOS-000000?style=flat-square&logo=apple&logoColor=white)](https://github.com/11273/QzonePhoto/releases/tag/v2.10.0) [![Linux](https://img.shields.io/badge/Linux-FCC624?style=flat-square&logo=linux&logoColor=black)](https://github.com/11273/QzonePhoto/releases/tag/v2.10.0)
 
 ---
 
@@ -20,53 +20,75 @@ macOS 15 及以上不能再通过右键放行；较早系统可尝试按住 Cont
 
 [完整安装帮助](https://qzonephoto.getgit.one/privacy/#macos-first-open) · [Apple 官方说明](https://support.apple.com/zh-cn/102445)。不需要在终端输入命令。
 
-## [2.9.0](https://github.com/11273/QzonePhoto/compare/v2.8.0...v2.9.0) (2026-10-20)
+## [2.10.0](https://github.com/11273/QzonePhoto/compare/v2.9.0...v2.10.0) (2026-12-13)
 
 ### ✨ Features | 新功能
 
-* **album:** 优化侧栏信息与相册展示 ([45c30d7](https://github.com/11273/QzonePhoto/commit/45c30d7d03427d3c52faec6e6378a294d996baeb))
-* **data:** 补充空间访客与内容数据 ([81f4be9](https://github.com/11273/QzonePhoto/commit/81f4be933cb19a5140800913cad97123d727e34a))
-* **download-ui:** 优化任务布局并支持本地媒体预览 ([36cbc5f](https://github.com/11273/QzonePhoto/commit/36cbc5fe01cd909b22ca24916b1d4b4807364f11))
-* **feedback:** 支持查看设备反馈回复 ([23b2c81](https://github.com/11273/QzonePhoto/commit/23b2c81a3b7a9333e2767f2e99a26256e532fe08))
-* **feedback:** add private conversation center ([29370c6](https://github.com/11273/QzonePhoto/commit/29370c68dd173296b502ca4effc8595c9be4c648))
-* **feeds:** 支持动态置顶与删除 ([a980db8](https://github.com/11273/QzonePhoto/commit/a980db8d7f44f4d6b7e66c3e089ba07846806eb6))
-* **photo:** 支持框选和连续选择照片 ([7e9cf77](https://github.com/11273/QzonePhoto/commit/7e9cf77da4e83461aff6e6a4def4cf2be6f85374))
-* **ui:** 优化动态数据与媒体预览体验 ([1b6b44c](https://github.com/11273/QzonePhoto/commit/1b6b44c6b489939d232f52e3badf1e9d39099b6c))
-* **upload:** 支持 HEIC 本地转换上传 ([9a0f6e8](https://github.com/11273/QzonePhoto/commit/9a0f6e805f3f5bd8e0b612293b8013d311e6c373)), closes [#55](https://github.com/11273/QzonePhoto/issues/55)
+* 按上传批次筛选群相册，支持全群文件检索和相册回收站入口 ([1e0aa11](https://github.com/11273/QzonePhoto/commit/1e0aa1127fef5f7fda3a81a1ce9b1244fe2f571c))
+* 离线归档支持按月日和参与人回顾、定位群上传批次 ([52343ed](https://github.com/11273/QzonePhoto/commit/52343eda2e71dfdfa583378bd6e55c793f39054d))
+* 完善好友照片筛选与群文件登录恢复，精简空间入口 ([dae70a5](https://github.com/11273/QzonePhoto/commit/dae70a53f82551f0c092ffdcd1e9183215fe39d3))
+* 修复访客记录，新增群公告、老应用、历史装扮、好友纪念日和面孔墙离线保存 ([c63ed66](https://github.com/11273/QzonePhoto/commit/c63ed6604e62ec24583cacf50396d22ef7e645fe))
+* 在与我相关中查看和离线保存互动记录 ([c9b7f14](https://github.com/11273/QzonePhoto/commit/c9b7f14c59d84c378c5bba6b2bf4163e7c16fb98))
+* 在照片日历中按拍摄或上传时间回顾影像 ([2ab1c11](https://github.com/11273/QzonePhoto/commit/2ab1c11f8d648488ec58bc427377879ad73417b5))
+* 增加好友分享、日志整理和空间旧貌对比 ([7bae0a1](https://github.com/11273/QzonePhoto/commit/7bae0a1e96342b947305f48621d36a32c9dd5e62))
+* 增加好友生日提醒、共同回忆入口和分组备份检查 ([9819cea](https://github.com/11273/QzonePhoto/commit/9819cea1e6061b2fe784b59a3fa2d09f824b19f9))
+* 支持群空间、我的分享和离线保存 ([4039680](https://github.com/11273/QzonePhoto/commit/40396804b97240e77db75ee5b7b4c443e614f994))
+* **archive:** 按栏目离线保存日志留言与好友空间 ([048ad0a](https://github.com/11273/QzonePhoto/commit/048ad0afa281826f3b53b59c1e392c9c13d0d059))
+* **archive:** 补齐离线归档生命周期埋点 ([9c42b39](https://github.com/11273/QzonePhoto/commit/9c42b39d64a5fd90689fda1fc2909b3b316aaec1))
+* **archive:** 离线保存完整评论回复与点赞名单 ([6aeb843](https://github.com/11273/QzonePhoto/commit/6aeb843d9912d39c4519940c054ee9a56c7c9c02))
+* **archive:** 限定信息流读取条数并显示折叠实时进度 ([449b512](https://github.com/11273/QzonePhoto/commit/449b512d8278b4ca8b328e1f0a859a743e4957ed))
+* **archive:** 增加日志正文和评论的只读接口 ([ce96037](https://github.com/11273/QzonePhoto/commit/ce9603773654dc7870c1a8a7cff3736a746cf905))
+* **archive:** 支持按需选择离线归档内容 ([89471e9](https://github.com/11273/QzonePhoto/commit/89471e93c2f348b646282cc1d8071eb6ed9c52cd))
+* **archive:** 支持动态 HTML 离线归档 ([b722463](https://github.com/11273/QzonePhoto/commit/b7224636293017aa94fc2549dcbc988025925d72)), closes [#60](https://github.com/11273/QzonePhoto/issues/60)
+* **archive:** 支持后台采集并自动保存已读取内容 ([2268090](https://github.com/11273/QzonePhoto/commit/22680902275d463556af6abf56eeed49d448a417))
+* **archive:** 支持视频离线播放并优化图片布局 ([36e9acd](https://github.com/11273/QzonePhoto/commit/36e9acd401ad86108929389324ce1175cbbff029))
+* **archive:** 重做空间主页布局并离线保存表情 ([eb6b2c1](https://github.com/11273/QzonePhoto/commit/eb6b2c1ca272fd98020c8de896069c8a0936c466))
+* **privacy:** 支持长按记住隐私模式偏好 ([6bd8831](https://github.com/11273/QzonePhoto/commit/6bd883117616ae8fd6a5ac5bff116d64a72b642d))
+* **theme:** 按登录时机送福签并沿遮挡边缘随机积雪 ([99f22af](https://github.com/11273/QzonePhoto/commit/99f22afce1a4a90da7ed957e0b49dd293f1b8c31))
+* **theme:** 定稿元旦朱砂映梅皮肤并锁定显示时间 ([6f7ce72](https://github.com/11273/QzonePhoto/commit/6f7ce7273ffc7cea553fd9ee9498101bcf2d84ca))
+* **theme:** 更新新春福签并为客户端和官网加入滚动清雪 ([e874046](https://github.com/11273/QzonePhoto/commit/e87404636b99a45c80095d906f304ee36e9e7f44))
+* **theme:** 联动客户端与官网节日皮肤并统计节日互动 ([5d5bc42](https://github.com/11273/QzonePhoto/commit/5d5bc4299ed1259e82aa59efce93b8e442e66c54))
+* **transfer:** 支持下载与上传独立总限速 ([5c2620d](https://github.com/11273/QzonePhoto/commit/5c2620d149882b2e8cb68c1b01df753b94f6e34b))
+* **update-ui:** 重塑更新弹窗视觉与轻量动效 ([45e1454](https://github.com/11273/QzonePhoto/commit/45e1454dfdf933259799f075cfba936f0296d387))
 
 ### 🐛 Bug Fixes | Bug 修复
 
-* **album:** 同步刷新后的照片数量 ([85ac8aa](https://github.com/11273/QzonePhoto/commit/85ac8aa0c32f764cfbec424e8bfe23db1e79156a))
-* **ci:** 修复 Electron 回归脚本在 Linux 下的路径解析 ([0fd14bd](https://github.com/11273/QzonePhoto/commit/0fd14bd90bbf910a5545ce974659c7f7a79a06d9))
-* **content:** 完善接口失败与空状态提示 ([9943ed3](https://github.com/11273/QzonePhoto/commit/9943ed318762ea627a9f0a0d0a5bfa0f7ee93336))
-* **content:** 完善数据读取状态与错误提示 ([f534f5c](https://github.com/11273/QzonePhoto/commit/f534f5cf3da7a68f3015fd69631883f1599698a2))
-* **download:** 稳定任务状态统计与实时进度更新 ([487b2fc](https://github.com/11273/QzonePhoto/commit/487b2fc34d8e95d508c019cf5123c2e1870d7384))
-* **download:** correct batch speed reporting and prevent progress color flicker ([#56](https://github.com/11273/QzonePhoto/issues/56)) ([bdad9dd](https://github.com/11273/QzonePhoto/commit/bdad9ddb3cd483f622c27e40af15957978f2943b))
-* **feedback:** 修复反馈页签切换卡住 ([872623c](https://github.com/11273/QzonePhoto/commit/872623cdc579ffd8f57024d836137115d099352e))
-* **feeds:** 区分往年边界检查与真实加载失败 ([21dc731](https://github.com/11273/QzonePhoto/commit/21dc73134b3c0f81215e67167df009813d2bb405))
-* **feeds:** 修复日志列表请求失败与乱码提示 ([e64e53b](https://github.com/11273/QzonePhoto/commit/e64e53b6e4afe72ff627625bfe746d9355f3b905))
-* **feeds:** 修正动态游标分页提前结束 ([24eda90](https://github.com/11273/QzonePhoto/commit/24eda9093de494a3fa05d04ef376ef36c4773f13))
-* **feeds:** 正确识别官方删除成功响应 ([dab5857](https://github.com/11273/QzonePhoto/commit/dab5857e2804d0d2c0c61e368e32c416bfa8b83b))
-* **ipc:** 修复登录状态判定与跨桥错误传递 ([599090a](https://github.com/11273/QzonePhoto/commit/599090ae30798938cda3886c7420a2dc745325f5))
-* **logging:** 限制日志体积并读取近期诊断片段 ([8085c53](https://github.com/11273/QzonePhoto/commit/8085c538856fd59d4da4d133cc67e45c09231f3a))
-* **notice:** 静默处理后台断连并合并退避重试 ([81093fe](https://github.com/11273/QzonePhoto/commit/81093fe448ee088810875c9f11a63dbd0e74d9e8))
-* **photo:** 正确提示旧相册访问限制 ([e40a950](https://github.com/11273/QzonePhoto/commit/e40a950a60e0b2a8bd0fa0131a32bf7c94782865))
-* **release:** 使用明确的 Cloudflare 区域 ([10881ea](https://github.com/11273/QzonePhoto/commit/10881ead2342fa6f10c440f1011c71b6d2955ca1))
-* **release:** 修复无证书 macOS 包启动 ([73bc17f](https://github.com/11273/QzonePhoto/commit/73bc17fc93c4b87f98d57e6cfd82ae67801b562f)), closes [#53](https://github.com/11273/QzonePhoto/issues/53)
-* **release:** 支持 R2 回退与安全覆盖 ([7d664a4](https://github.com/11273/QzonePhoto/commit/7d664a4e55d48b5997b6213f2be523ad10e61e2c))
-* **release:** 支持手动清理覆盖缓存 ([d74b7ff](https://github.com/11273/QzonePhoto/commit/d74b7ffb3026074c44dbb193915f8fc63af5c891))
-* **setting:** 修复“动态信息”设置失效的问题 ([#54](https://github.com/11273/QzonePhoto/issues/54)) ([04ebac8](https://github.com/11273/QzonePhoto/commit/04ebac84eaa8442b8ab8401e64600519778deec0))
-* **update:** 以 GitHub 正式版本校验更新源 ([2467b7e](https://github.com/11273/QzonePhoto/commit/2467b7e0de2285e8af1d3edbb75c6a02f785e825))
-* **website:** 完善下载状态与桌面端体验 ([50a4484](https://github.com/11273/QzonePhoto/commit/50a448486744bda11297d91ad0736ad1750355e3))
+* 群相册首排逐张积雪，群空间滚动时拂落积雪 ([4f60457](https://github.com/11273/QzonePhoto/commit/4f60457f9dd0ac9e2ac888b84edefd5e3d56b9d4))
+* 修复互动预览提及和分页结束提示 ([3c6ee72](https://github.com/11273/QzonePhoto/commit/3c6ee728806c026c162bd4f687c13549626e598c))
+* **archive:** 稳定浮层布局并完善关闭与数量输入 ([f8355d7](https://github.com/11273/QzonePhoto/commit/f8355d776ea7124e4dd53edb931b722fc4fb7038))
+* **archive:** 修复采集切换、重复分页与进度提示 ([4ebe42e](https://github.com/11273/QzonePhoto/commit/4ebe42eaa0c5849d25554791e79d8b203a0a24f2))
+* **archive:** 修复日志全文乱码、评论读取与离线排版 ([6ff4d31](https://github.com/11273/QzonePhoto/commit/6ff4d31d12131eac5f52a713a67ae52d5cb9d689))
+* **build:** 修复打包界面的组件初始化顺序 ([bcdfe56](https://github.com/11273/QzonePhoto/commit/bcdfe56ce0b4f4f86dc7335d3e4ce9ee690448c5))
+* **build:** 修复正式包启动时登录页空白 ([3a38460](https://github.com/11273/QzonePhoto/commit/3a38460b868898b56a8dd22db593dc50f40e18bf))
+* **ci:** 修复 Linux 启动测试的临时目录传递 ([8a692b0](https://github.com/11273/QzonePhoto/commit/8a692b0c19c471032a4aeec547ac4fa3aaaae6df))
+* **deps:** 修复 Electron 与网络依赖的安全告警 ([2ceafca](https://github.com/11273/QzonePhoto/commit/2ceafcab683f8b5e8c9be24deeca1bb3f2531645))
+* **download:** 补齐各状态删除入口并等待备份写入结束 ([8616089](https://github.com/11273/QzonePhoto/commit/8616089bee3dd17e5a69cf342dee565f61e24822))
+* **download:** 统一视频来源并及时中断限速任务 ([f2df1a8](https://github.com/11273/QzonePhoto/commit/f2df1a8c9318f126295dc3338b912c5737feb56b))
+* **download:** 支持 HLS 视频分段下载与合并 ([45b5afb](https://github.com/11273/QzonePhoto/commit/45b5afb99fa8f822ece5831521709d6d5b15d8ca))
+* **feeds-ui:** 固定分类图标尺寸并移除未读角标 ([6525b76](https://github.com/11273/QzonePhoto/commit/6525b76dbb4c9a77623b2d0c70839e153961a4be))
+* **linux:** 修复视频合并工具并稳定发布检查 ([d01facb](https://github.com/11273/QzonePhoto/commit/d01facbe86c4dd02e54bcc003e1fdd6b6d17dcd3))
+* **macos:** 完善安装指引并修复帮助页定位 ([c2ab782](https://github.com/11273/QzonePhoto/commit/c2ab782603179dcd29efe6e194e12e595c1a96ab))
+* **media-preview:** 支持点击空白关闭并避免拖动误触 ([1bcf65a](https://github.com/11273/QzonePhoto/commit/1bcf65a0aa4a4cd86e5cf4fede0cbb6881cc1f1d))
+* **r2:** 避免安装包分片合并失败并增加上传重试 ([8bc011b](https://github.com/11273/QzonePhoto/commit/8bc011b19e55a9265ba7d8c8d199f43704d48a99))
+* **security:** 限制主窗口跳转与图片凭据发送范围 ([b186324](https://github.com/11273/QzonePhoto/commit/b186324f77908cf52c6ce6469037e7d5b909d788))
+* **theme:** 保留官网首屏节日点击并覆盖并发首次烟花 ([6e07ad4](https://github.com/11273/QzonePhoto/commit/6e07ad4527e5d991a17b32178b083ce0ac9c34e7))
+* **upload-ui:** 补齐视频封面与单项重试参数 ([a674d0d](https://github.com/11273/QzonePhoto/commit/a674d0d8089b94597b01302c8c9cb61997c40f44))
+* **upload:** 校验完整分片读取并阻止未初始化内存上传 ([8ee3bfb](https://github.com/11273/QzonePhoto/commit/8ee3bfbf24dd2d7fb6db33be971519791849f645))
+* **upload:** 修复限速上传的暂停恢复与分片取消 ([456288b](https://github.com/11273/QzonePhoto/commit/456288b340ace2a3736fecb2f759d27e8770a04a))
 
-### ⚡ Performance Improvements | 性能优化
+### 📝 Documentation | 文档
 
-* **download:** 优化自适应并发与限流重试 ([2cd1b78](https://github.com/11273/QzonePhoto/commit/2cd1b78d9d5ba7a0d5667361fd071f6ca250488e))
+* 补充群空间、好友和离线回顾功能介绍 ([c68f4c7](https://github.com/11273/QzonePhoto/commit/c68f4c7d01324ae2545eb8da9bb2084f14759933))
+* 补充与我相关的互动记录介绍 ([2007b58](https://github.com/11273/QzonePhoto/commit/2007b58796a13d9d0464b5222d475008a995bd9a))
+* **archive:** 补充离线归档说明与历史签名验证结果 ([91f431f](https://github.com/11273/QzonePhoto/commit/91f431f5f18cdf2cdf87e1cdc5d94a549c31425f))
+* **archive:** 补充浏览器实测与签名服务边界 ([8503782](https://github.com/11273/QzonePhoto/commit/8503782df8e960e73beff7166555bdc7f22b32a6))
+* **website:** 补充离线归档介绍并更新客户端截图 ([437b7f1](https://github.com/11273/QzonePhoto/commit/437b7f137e43abfc113609fea53be26defa55c49))
 
-### 💄 Styles | 代码格式
+### ✅ Tests | 测试
 
-* **tasks:** 精简上传下载管理器状态布局 ([cafb3c5](https://github.com/11273/QzonePhoto/commit/cafb3c5d7b710e8b3f7cf6da076fbd456e3050cd))
+* 验证分享归档、资料对比、照片日历和群空间操作 ([8b03fe0](https://github.com/11273/QzonePhoto/commit/8b03fe09346a418ad06e4cf1be99dc6aac6feb50))
+* **upload:** 等待服务端收到取消帧后检查连接 ([59128dd](https://github.com/11273/QzonePhoto/commit/59128dd52efad51e63558508ca388031bce80e5f))
 
 ### 🔧 Continuous Integration | CI 配置
 
-* **pr:** 规范贡献提交流程与审查检查 ([c7f5706](https://github.com/11273/QzonePhoto/commit/c7f57064418a15df0fb385b8b03fe82078fb9961))
+* **release:** 将 macOS ARM64 构建环境升级至 macOS 15 ([bbdefdb](https://github.com/11273/QzonePhoto/commit/bbdefdbc613543093b55da33718ed2d300d095db))
