@@ -236,7 +236,13 @@
         class="collection-loading"
         :text="'正在读取' + title + '…'"
       />
-      <div v-else :key="folders.at(-1)?.id || '/'" ref="scroll" class="group-scroll">
+      <div
+        v-else
+        :key="folders.at(-1)?.id || '/'"
+        ref="scroll"
+        class="group-scroll"
+        data-snow-scroll
+      >
         <template v-if="members">
           <EmptyState
             v-if="friends.groupError"
@@ -292,6 +298,7 @@
           </li>
         </ul>
         <div v-else-if="section === 'recyclePhotos'" class="album-grid recycle-grid">
+          <SpringGridSnow v-if="spring" :count="shown.length" />
           <div v-for="item in shown" :key="item.id" class="album-tile">
             <button
               class="album-cover"
@@ -330,8 +337,8 @@
           </div>
         </div>
         <div v-else-if="section === 'albums' || section === 'recycleAlbums'" class="album-grid">
-          <div v-for="(item, i) in shown" :key="item.id" class="album-tile">
-            <SeasonalSnowCap v-if="spring && !i" place="feed" />
+          <SpringGridSnow v-if="spring" :count="shown.length" />
+          <div v-for="item in shown" :key="item.id" class="album-tile">
             <component
               :is="recycling ? 'div' : 'button'"
               class="album-cover"

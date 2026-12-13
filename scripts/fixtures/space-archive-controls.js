@@ -9,6 +9,9 @@ import '@renderer/styles/themes/qzone-dark.css'
 import '@renderer/styles/element-theme.css'
 import Feeds from '@renderer/views/photo/components/feeds-module.vue'
 import PhotoModule from '@renderer/views/photo/components/photo-module.vue'
+import '@renderer/styles/themes/spring-festival-dark.css'
+import SpringGridSnow from '@renderer/components/SpringGridSnow.vue'
+import SpringSnowCap from '@renderer/components/SpringSnowCap.vue'
 import GroupSpace from '@renderer/views/photo/components/group-space.vue'
 import FriendDrawer from '@renderer/views/photo/components/friend-drawer.vue'
 import ArchiveProgress from '@renderer/components/ArchiveProgress/index.vue'
@@ -189,6 +192,11 @@ window.QzoneAPI = {
         { id: 'd', kind: '影像', title: '滑雪', uin: '40004', name: '小丽', time: 1700000000 }
       ],
       files: [{ id: 'item', name: '出游计划.pdf', size: 2048, owner: '小明' }]
+    }
+    if (window.archiveQA.browsing && (section === 'albums' || section === 'feeds')) {
+      const list = rows[section]
+      for (let i = 1; i < (section === 'albums' ? 12 : 4); i++)
+        list.push({ ...list[0], id: 'extra-' + i })
     }
     return {
       code: 0,
@@ -486,6 +494,10 @@ const app = createApp({
 })
   .use(pinia)
   .use(ElementPlus)
+app.component('SpringGridSnow', SpringGridSnow)
+app.component('SeasonalSnowCap', SpringSnowCap)
+window.archiveQA.theme = ref('')
+app.provide('activeThemeId', window.archiveQA.theme)
 app.provide('groupSection', groupSection)
 app.provide('hostUinOverride', host)
 app.provide('leftRef', left)

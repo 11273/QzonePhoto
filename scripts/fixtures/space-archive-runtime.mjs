@@ -939,8 +939,59 @@ app
       await wait('!document.querySelector(".group-space")')
       await groupClick('button[aria-label="群"]')
       await wait('!!document.querySelector(".album-cover")')
+      assert.equal(
+        await evaluate('!!document.querySelector(".group-scroll .spring-snow-cap")'),
+        false
+      )
+      await evaluate(`{
+        document.documentElement.dataset.themeFamily = 'festival'
+        document.documentElement.dataset.theme = window.archiveQA.theme.value = 'spring-festival-dark'
+        window.archiveQA.cleared = 0
+        document.addEventListener('qzone-holiday-action', event => {
+          if (event.detail === 'snow_scroll') window.archiveQA.cleared++
+        })
+      }`)
+      const checkSnowRow = async (columns) => {
+        await wait(
+          `(() => {
+          const rects = selector => Array.from(document.querySelectorAll(selector), node => node.getBoundingClientRect())
+          const covers = rects('.album-grid .cover')
+          const row = covers.filter(cover => cover.top === covers[0].top)
+          const snow = rects('.album-grid .spring-snow-piece')
+          const onCover = (r, c) => r.left >= c.left && r.right <= c.right && r.top < c.top && r.bottom > c.top
+          return row.length === ${columns} && row.every(c => snow.some(r => onCover(r, c)))
+            && snow.every(r => row.some(c => onCover(r, c)))
+        })()`,
+          '只在首排每个封面上积雪，避开列间隙'
+        )
+      }
+      const clearSnow = async (selector, top, hits) => {
+        await wait(`!!document.querySelector('${selector} .spring-snow-piece')`)
+        await evaluate(`document.querySelector('.group-scroll').scrollTop = ${top}`)
+        await wait(
+          `window.archiveQA.cleared === ${hits} && !document.querySelector('${selector} .spring-snow-mound')`,
+          '滚动到搜索栏清雪'
+        )
+        await evaluate("document.querySelector('.group-scroll').scrollTop = 0")
+        await wait(`!!document.querySelector('${selector} .spring-snow-mound')`, '回到顶部重新积雪')
+      }
+      await checkSnowRow(4)
+      await evaluate("document.querySelector('.album-grid').style.maxWidth = '510px'")
+      await checkSnowRow(3)
+      await evaluate("document.querySelector('.album-grid').style.maxWidth = ''")
+      await checkSnowRow(4)
+      await clearSnow('.album-grid', 100, 1)
       await groupClick('.group-tabs [aria-label="群动态"]')
       await wait('document.querySelector(".post-replies")?.textContent.includes("下次见")')
+      await wait('!!document.querySelector(".post .spring-snow-piece")')
+      assert.equal(await evaluate('document.querySelectorAll(".post .spring-snow-cap").length'), 1)
+      await clearSnow('.post', 22, 2)
+      await evaluate(`{
+        window.archiveQA.theme.value = ''
+        delete document.documentElement.dataset.theme
+        delete document.documentElement.dataset.themeFamily
+      }`)
+      await wait('!document.querySelector(".group-scroll .spring-snow-cap")')
       assert.equal(
         await evaluate('document.querySelector(".group-heading .is-group img")?.src'),
         'https://p.qlogo.cn/gh/555555/555555/100'

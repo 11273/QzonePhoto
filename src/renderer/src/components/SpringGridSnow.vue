@@ -41,7 +41,7 @@ function measureRows() {
     const tiles = []
     for (let i = start + covered; i < Math.min(cells.length, start + columns); i++) {
       const cell = cells[i]
-      if (!cell.matches('.photo-item, .video-card, .friend-photo-card')) break
+      if (!cell.matches('.photo-item, .video-card, .friend-photo-card, .album-tile')) break
       const rect = cell.getBoundingClientRect()
       tiles.push({ left: rect.left - origin.left, width: rect.width })
     }
@@ -72,7 +72,7 @@ onBeforeUnmount(() => {
 </script>
 
 <style>
-:is(.photo-timeline, .video-list, .friend-photos-grid):has(> .spring-grid-snow) {
+:is(.photo-timeline, .video-list, .friend-photos-grid, .album-grid):has(> .spring-grid-snow) {
   position: relative;
 }
 .spring-grid-snow {

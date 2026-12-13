@@ -136,7 +136,7 @@ function scatterSnow(button, pieces, edge) {
 export function watchSnowEdge(button, place, signal, onHit, onReturn, headerHeight = 0) {
   const onPage = place === 'product' || place === 'download'
   const header = onPage && document.querySelector('.site-header')
-  const pane = button.closest('.el-scrollbar__wrap')
+  const pane = button.closest('.el-scrollbar__wrap, [data-snow-scroll]')
   if (!pane && !header) return
   const scrollTop = () => (pane ? pane.scrollTop : window.scrollY)
   let previous = scrollTop()
