@@ -156,6 +156,23 @@ app
       await evaluate('window.archiveQA.privacy.setPrivacyMode(true)')
       await evaluate('document.querySelector(".friend-recovery .el-dialog__headerbtn").click()')
       await wait('!document.querySelector(".deleted-list")')
+      await evaluate('window.archiveQA.hold="history";window.archiveQA.emptyFaces=true')
+      await pointerClick(button('面孔墙'))
+      const checkWallCenter = async (selector) => {
+        await wait(`!!document.querySelector('.wall-body ${selector}')`)
+        const offset = await evaluate(`(() => {
+          const wall = document.querySelector('.wall-body').getBoundingClientRect()
+          const message = document.querySelector('.wall-body ${selector}').getBoundingClientRect()
+          return Math.abs((wall.top + wall.bottom - message.top - message.bottom) / 2)
+        })()`)
+        assert.ok(offset < 2, selector + ' 应在面孔墙内容区垂直居中')
+      }
+      await checkWallCenter('.loading-content')
+      await evaluate('window.archiveQA.hold="";window.archiveQA.release()')
+      await checkWallCenter('.empty-content')
+      await evaluate('document.querySelector(".album-face-wall .el-dialog__headerbtn").click()')
+      await wait('!document.querySelector(".wall-body")')
+      await evaluate('window.archiveQA.emptyFaces=false')
       await pointerClick(button('面孔墙'))
       await wait(
         'document.querySelector(".album-face-wall figcaption")?.textContent.includes("2 处面孔记录")'

@@ -252,6 +252,13 @@ figcaption {
   overflow: auto;
   overscroll-behavior: contain;
 }
+.wall-body > :is(.empty-state, .loading-state) {
+  box-sizing: border-box;
+  height: 100%;
+}
+.wall-body :deep(.empty-title) {
+  margin-bottom: 0;
+}
 .wall-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(134px, 1fr));

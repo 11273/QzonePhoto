@@ -447,8 +447,11 @@
           v-if="currentModule === 'album' && albumLoadState.status === ALBUM_LOAD_STATUS.READY"
           class="album-display-toolbar"
         >
+          <span class="album-display-summary" :title="albumDisplaySummary + ' 个相册'">{{
+            albumDisplaySummary
+          }}</span>
           <div class="album-summary-row">
-            <span class="album-display-summary">{{ albumDisplaySummary }}</span>
+            <span class="album-count-unit">个相册</span>
             <el-popover
               v-if="albumPartialWarning"
               placement="right-start"
@@ -2562,11 +2565,10 @@ const albumDisplaySummary = computed(() => {
     (sum, category) => sum + (category.albums?.length || 0),
     0
   )
-  if (!albumPartialWarning.value) return `${albumCount} 个相册`
   const reportedTotal = Number(total.value)
-  return Number.isFinite(reportedTotal) && reportedTotal > albumCount
-    ? `已显示 ${albumCount} / ${reportedTotal} 个相册`
-    : `已显示 ${albumCount} 个相册`
+  return albumPartialWarning.value && Number.isFinite(reportedTotal) && reportedTotal > albumCount
+    ? `${albumCount}/${reportedTotal}`
+    : String(albumCount)
 })
 
 const albumDisplayViewLabel = computed(
@@ -4166,16 +4168,15 @@ defineExpose({
   margin: 0 12px;
   padding: 0 2px;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 3px;
+  color: var(--theme-text-muted);
+  font-size: 11px;
   border-bottom: 1px solid var(--theme-border-subtle);
   background: transparent;
 
   .album-display-summary {
     min-width: 0;
     overflow: hidden;
-    color: var(--theme-text-muted);
-    font-size: 11px;
     font-variant-numeric: tabular-nums;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -4183,8 +4184,10 @@ defineExpose({
 
   .album-display-trigger {
     display: inline-flex;
+    flex: none;
+    white-space: nowrap;
     height: 28px;
-    padding: 0 5px 0 7px;
+    padding: 0 4px;
     align-items: center;
     gap: 4px;
     border: 1px solid transparent;
@@ -4224,9 +4227,17 @@ defineExpose({
 
 .album-summary-row {
   display: flex;
+  flex: 1;
+  container-type: inline-size;
   align-items: center;
-  min-width: 0;
+  min-width: 22px;
+  white-space: nowrap;
   gap: 3px;
+}
+@container (max-width: 60px) {
+  .album-summary-row:has(.album-warning-icon) .album-count-unit {
+    display: none;
+  }
 }
 .album-warning-icon {
   display: grid;

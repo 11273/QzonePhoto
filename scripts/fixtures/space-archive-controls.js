@@ -438,7 +438,7 @@ window.QzoneAPI = {
   getFavList: call('fav', { code: 0, favList: [], total: 0 }),
   getFeedsCount: async () => ({ code: 0, counts: {} }),
   getVisitorStatus: async () => ({ code: 0, data: { module_3: {} } }),
-  getSpaceHistory: async ({ kind }) => ({
+  getSpaceHistory: call('history', ({ kind }) => ({
     code: 0,
     items:
       kind === 'recovery'
@@ -450,7 +450,7 @@ window.QzoneAPI = {
           ? [
               {
                 key: 'one',
-                count: 2,
+                count: window.archiveQA.emptyFaces ? 0 : 2,
                 boxes: [
                   { left: 10, top: 20, width: 15, height: 10 },
                   { left: 60, top: 10, width: 20, height: 15 }
@@ -465,7 +465,7 @@ window.QzoneAPI = {
                 pictures: ['https://a.qq.com/cover.gif'],
                 count: 3
               }))
-  }),
+  })),
   getVisitorDetail: async () => ({ code: 0, data: {} }),
   getVisitorMore: async () => ({ code: 0, items: [], total: 0 }),
   download: {
